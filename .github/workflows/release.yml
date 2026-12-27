@@ -85,7 +85,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: core/third_party/bin/${{ matrix.target }}
-          key: ffmpeg-${{ matrix.target }}-${{ hashFiles('core/third_party/ffmpeg.lock', 'core/third_party/dav1d.lock', 'scripts/build-ffmpeg/*.go') }}
+          key: ffmpeg-${{ matrix.target }}-${{ hashFiles('core/third_party/ffmpeg.lock', 'core/third_party/dav1d.lock', 'scripts/build-ffmpeg/*.go', 'ui/src-tauri/player/*') }}
       - name: Build tools
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
@@ -102,11 +102,18 @@ jobs:
       - name: Build ffmpeg
         if: steps.cache.outputs.cache-hit != 'true'
         run: go -C scripts/build-ffmpeg run . -target ${{ matrix.target }}
+      # The app's own H.265 player: libraries for macOS, vnvr-player.exe for Windows.
+      - name: Build the video player
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: go -C scripts/build-ffmpeg run . -player -target ${{ matrix.target }}
       - uses: actions/upload-artifact@v4
         with:
           name: ffmpeg-${{ matrix.target }}
           if-no-files-found: error
-          path: core/third_party/bin/${{ matrix.target }}/ffmpeg*
+          path: |
+            core/third_party/bin/${{ matrix.target }}/ffmpeg*
+            core/third_party/bin/${{ matrix.target }}/player
+            core/third_party/bin/${{ matrix.target }}/vnvr-player*
 
   bundle:
     needs: ffmpeg
@@ -295,7 +302,9 @@ jobs:
         run: |
           # Keep a self-hosted Mac's folders, and its user's name, out of the program.
           if [ "${{ runner.os }}" = macOS ]; then export RUSTFLAGS="--remap-path-prefix=$HOME=/home"; fi
-          pnpm bundle --target ${{ matrix.triple }} --bundles ${{ matrix.bundles }} ${SIGN_CONFIG:+--config "$SIGN_CONFIG"} ${UPDATER_CONFIG:+--config "$UPDATER_CONFIG"}
+          PLAYER_CONFIG=
+          if [ "${{ matrix.target }}" = windows_amd64 ]; then PLAYER_CONFIG=src-tauri/tauri.bundle.windows.conf.json; fi
+          pnpm bundle ${PLAYER_CONFIG:+--config "$PLAYER_CONFIG"} --target ${{ matrix.triple }} --bundles ${{ matrix.bundles }} ${SIGN_CONFIG:+--config "$SIGN_CONFIG"} ${UPDATER_CONFIG:+--config "$UPDATER_CONFIG"}
 
       # The maintainers accepted Microsoft's licence for the Windows SDK and C
       # runtime that cargo-xwin downloads (see the script).

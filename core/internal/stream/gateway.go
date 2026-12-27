@@ -132,6 +132,7 @@ func NewGateway(up Upstream, opts GatewayOptions) (*HTTPGateway, error) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/webrtc/{track}", g.handleWebRTC)
 	mux.HandleFunc("/mse/{track}", g.handleMSE)
+	mux.HandleFunc("/mp4/{track}", g.handleMP4)
 	mux.HandleFunc("/file/{token}", g.handleFile)
 	g.srv = &http.Server{
 		Handler:           g.guard(mux),
@@ -392,6 +393,36 @@ func (g *HTTPGateway) handleMSE(w http.ResponseWriter, r *http.Request) {
 		g.serveSource(w, r, t)
 		return
 	}
+	g.proxy(w, r, t, "/api/ws", url.Values{"src": {t.stream}})
+}
+
+// handleMP4 is the same stream as fragmented MP4 over plain HTTP, for the
+// app's own player (ui/src-tauri/player). It takes the same single-use ticket.
+func (g *HTTPGateway) handleMP4(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		w.Header().Set("Allow", "GET")
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	t, err := g.redeem(r.PathValue("track"), r.URL.Query().Get("token"))
+	if err != nil {
+		g.log.Warn("player refused: invalid or expired ticket", "track", r.PathValue("track"))
+		http.Error(w, err.Error(), http.StatusUnauthorized)
+		return
+	}
+	if t.src != nil {
+		// Another Hub's camera, or a converted one: only over MSE.
+		http.Error(w, "not available for this stream", http.StatusNotFound)
+		return
+	}
+	g.log.Info("own player connected", "track", t.id)
+	// mp4=flac: also the sound of cameras that send G.711, so the player can
+	// tell whether there is any.
+	g.proxy(w, r, t, "/api/stream.mp4", url.Values{"src": {t.stream}, "mp4": {"flac"}})
+}
+
+// proxy passes the ticket's stream on from go2rtc until either side ends it.
+func (g *HTTPGateway) proxy(w http.ResponseWriter, r *http.Request, t *track, path string, query url.Values) {
 	ep, err := g.up.Endpoint()
 	if err != nil {
 		http.Error(w, "media server not running", http.StatusServiceUnavailable)
@@ -407,12 +438,12 @@ func (g *HTTPGateway) handleMSE(w http.ResponseWriter, r *http.Request) {
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			pr.Out.URL.Scheme = target.Scheme
 			pr.Out.URL.Host = target.Host
-			pr.Out.URL.Path = "/api/ws"
+			pr.Out.URL.Path = path
 			pr.Out.URL.RawPath = ""
-			pr.Out.URL.RawQuery = url.Values{"src": {t.stream}}.Encode()
+			pr.Out.URL.RawQuery = query.Encode()
 			pr.Out.Host = target.Host
-			// Nothing from the webview reaches go2rtc but the WebSocket
-			// handshake itself.
+			// Nothing from the player reaches go2rtc but the request
+			// (for MSE the WebSocket handshake) itself.
 			for _, h := range []string{"Origin", "Cookie", "Authorization", "Referer"} {
 				pr.Out.Header.Del(h)
 			}
@@ -422,10 +453,11 @@ func (g *HTTPGateway) handleMSE(w http.ResponseWriter, r *http.Request) {
 			g.log.Warn("video engine did not take the player", "track", t.id)
 			http.Error(w, "media server error", http.StatusBadGateway)
 		},
-		ErrorLog: nil,
+		ErrorLog:      nil,
+		FlushInterval: -1, // live: every fragment at once
 	}
-	// Close(trackID) cancels t.ctx; ReverseProxy then closes the upgraded
-	// connection to go2rtc, which ends the copy to the webview.
+	// Close(trackID) cancels t.ctx; ReverseProxy then closes the
+	// connection to go2rtc, which ends the copy to the player.
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
 	stop := context.AfterFunc(t.ctx, cancel)

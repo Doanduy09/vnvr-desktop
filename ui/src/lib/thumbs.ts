@@ -65,14 +65,17 @@ export async function refreshThumb(core: CoreClient, key: string, deviceId: stri
  * time someone watched the channel.
  */
 export function saveThumbFromVideo(key: string, video: HTMLVideoElement): Thumb | null {
-  const w = video.videoWidth;
-  const h = video.videoHeight;
+  return saveThumbFrom(key, video, video.videoWidth, video.videoHeight);
+}
+
+/** The same for a picture of the app's own player. */
+export function saveThumbFrom(key: string, picture: CanvasImageSource, w: number, h: number): Thumb | null {
   if (!w || !h) return null;
   const c = document.createElement('canvas');
   c.width = Math.min(WIDTH, w);
   c.height = Math.round((h * c.width) / w);
   try {
-    c.getContext('2d')!.drawImage(video, 0, 0, c.width, c.height);
+    c.getContext('2d')!.drawImage(picture, 0, 0, c.width, c.height);
     const thumb = { url: c.toDataURL('image/jpeg', 0.72), at: Date.now() };
     saveThumb(key, thumb);
     return thumb;

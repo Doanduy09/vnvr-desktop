@@ -11,7 +11,7 @@
     nsExec::ExecToLog '"$INSTDIR\vnvr-core.exe" service stop'
   ; A core that crashed can leave its helpers running: stop the ones in this
   ; folder only, so their files are not locked.
-  nsExec::ExecToLog `powershell -NoProfile -NonInteractive -Command "Get-Process go2rtc,vnvr-ai -ErrorAction SilentlyContinue | Where-Object { $$_.Path -like '$INSTDIR\*' } | Stop-Process -Force"`
+  nsExec::ExecToLog `powershell -NoProfile -NonInteractive -Command "Get-Process go2rtc,vnvr-ai,vnvr-player -ErrorAction SilentlyContinue | Where-Object { $$_.Path -like '$INSTDIR\*' } | Stop-Process -Force"`
   Pop $0
 !macroend
 

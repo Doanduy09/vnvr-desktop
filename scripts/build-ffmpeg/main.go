@@ -28,6 +28,8 @@
 //	linux_amd64    Linux with gcc and nasm (cross: gcc-x86-64-linux-gnu)
 //	linux_arm64    Linux with gcc (cross: gcc-aarch64-linux-gnu)
 //
+// With -player it builds the app's native video player instead (player.go).
+//
 // The tarball is kept in core/third_party/build/ (gitignored) between runs;
 // the build tree there is made anew each time and removed after a good build
 // unless -keep. It only uses the Go standard
@@ -76,10 +78,11 @@ func main() {
 		jobs    = flag.Int("jobs", runtime.NumCPU(), "parallel make jobs")
 		keep    = flag.Bool("keep", false, "keep the build tree in core/third_party/build/ (for config.log)")
 		print   = flag.Bool("print-configure", false, "print the configure arguments for -target and exit")
+		player  = flag.Bool("player", false, "build the app's native video player instead of ffmpeg (player.go)")
 	)
 	flag.Parse()
 	if *print {
-		args, err := configureArgs(*tgt)
+		args, err := argsFor(*tgt, *player)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "build-ffmpeg:", err)
 			os.Exit(1)
@@ -87,20 +90,27 @@ func main() {
 		fmt.Println(strings.Join(args, "\n"))
 		return
 	}
-	if err := run(*root, *tgt, *archive, *jobs, *keep); err != nil {
+	if err := run(*root, *tgt, *archive, *jobs, *keep, *player); err != nil {
 		fmt.Fprintln(os.Stderr, "build-ffmpeg:", err)
 		os.Exit(1)
 	}
 }
 
-func run(root, tgt, archive string, jobs int, keep bool) error {
+func argsFor(tgt string, player bool) ([]string, error) {
+	if player {
+		return playerArgs(tgt)
+	}
+	return configureArgs(tgt)
+}
+
+func run(root, tgt, archive string, jobs int, keep, player bool) error {
 	if root == "" {
 		var err error
 		if root, err = findRoot(); err != nil {
 			return err
 		}
 	}
-	args, err := configureArgs(tgt)
+	args, err := argsFor(tgt, player)
 	if err != nil {
 		return err
 	}
@@ -128,6 +138,10 @@ func run(root, tgt, archive string, jobs int, keep bool) error {
 	data, err := source(tarball, archive == "", l)
 	if err != nil {
 		return err
+	}
+
+	if player {
+		return buildPlayer(root, work, tgt, data, l, args, jobs, keep)
 	}
 
 	dav1d, dl, err := buildDav1d(root, work, tgt, jobs, keep)

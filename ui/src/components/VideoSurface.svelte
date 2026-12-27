@@ -23,11 +23,13 @@
   import { app } from '../lib/app.svelte.ts';
   import { createPlayer, type Player } from '../lib/video/player.ts';
   import { CLOSED, NO_VIDEO, supportedCodecs, UNSUPPORTED } from '../lib/video/mse.ts';
+  import { native, NativePlayer } from '../lib/video/native.svelte.ts';
+  import { NATIVE_STEADY_MS, NativeChoice, pictureLost } from '../lib/video/native-choice.ts';
   import { graphics, HISTORY, STUCK_MS, videoReport, type VideoStep } from '../lib/video/diag.ts';
   import { updates } from '../lib/updates.svelte.ts';
   import type { PictureZoom } from '../lib/zoom.svelte.ts';
-  import { saveThumbFromVideo } from '../lib/thumbs.ts';
-  import { ErrorCode, RpcError, type Codec, type StreamKind } from '../core/index.ts';
+  import { saveThumbFrom, saveThumbFromVideo } from '../lib/thumbs.ts';
+  import { ErrorCode, RpcError, type Codec, type LiveTicket, type StreamKind } from '../core/index.ts';
 
   interface Props {
     /** Plays the stream's audio. */
@@ -71,8 +73,10 @@
     /** This computer cannot play H.265: 'converted' it arrives as H.264, 'sub'
      *  the SD stream plays instead, 'none' nothing can. */
     fallback?: '' | 'converted' | 'sub' | 'none';
+    /** The page can be opened behind this surface: H.265 may play in the app's own player, under it. */
+    under?: boolean;
   }
-  let { deviceId, channel, stream, status = $bindable('connecting'), codec = $bindable(''), quality = $bindable(''), kbps = $bindable(0), fit = 'fill', aspect, playbackStart, speed = 1, thumbKey, track = $bindable(null), shown = $bindable(false), zoom, failed = $bindable(false), notice = true, held = $bindable(false), sound = false, hasSound = $bindable(false), report = $bindable(null), fallback = $bindable('') }: Props = $props();
+  let { deviceId, channel, stream, status = $bindable('connecting'), codec = $bindable(''), quality = $bindable(''), kbps = $bindable(0), fit = 'fill', aspect, playbackStart, speed = 1, thumbKey, track = $bindable(null), shown = $bindable(false), zoom, failed = $bindable(false), notice = true, held = $bindable(false), sound = false, hasSound = $bindable(false), report = $bindable(null), fallback = $bindable(''), under = false }: Props = $props();
 
   /** The frame on screen as a full-size JPEG (base64, no data: prefix), or null before the first frame. */
   export function frameJpeg(): string | null {
@@ -82,6 +86,14 @@
     c.height = video.videoHeight;
     c.getContext('2d')!.drawImage(video, 0, 0);
     return c.toDataURL('image/jpeg', 0.92).split(',')[1] ?? null;
+  }
+
+  /** The same picture whichever player shows it. */
+  export async function frame(): Promise<string | null> {
+    const own = mine ?? leaving;
+    if (!own || !bare) return frameJpeg();
+    const c = await own.picture();
+    return c?.toDataURL('image/jpeg', 0.92).split(',')[1] ?? null;
   }
 
   /** Seconds the picture on screen runs behind what was received. */
@@ -111,6 +123,14 @@
 
   let video = $state<HTMLVideoElement>() as HTMLVideoElement;
   let player: Player | null = null;
+  let box = $state<HTMLDivElement>() as HTMLDivElement;
+  /** `player`, when it is the app's own. */
+  let mine: NativePlayer | null = null;
+  /** The one before: its last picture stays up until the next player has one. */
+  let leaving: NativePlayer | null = null;
+  /** The picture shows through the page: the canvas is out of the way. */
+  let bare = $state(false);
+  const choice = new NativeChoice();
   let trackId: string | null = null;
   let attempt = 0;
   let playingSince = 0;
@@ -254,6 +274,17 @@
     });
   }
 
+  const streamKey = (s: StreamKind): string => `${key}/${s}`;
+
+  /** Whether the app's own player should take the stream wanted now. */
+  function wantsOwn(): boolean {
+    const found = app.lookup(key);
+    // Converted was chosen for this camera: the webview has it.
+    if (how === 'converted') return false;
+    const hevc = found.channel?.[stream]?.codec === 'h265' || h265.has(stream) || native.isHevc(streamKey(stream));
+    return choice.wants({ available: native.available, under, playback: !!playbackStart, remote: !!found.device?.remote, sound, hevc, avoid: native.avoids(streamKey(stream)) });
+  }
+
   /** Opens again by another plan: what was tried cannot be shown here. */
   function replan(): void {
     teardown();
@@ -266,6 +297,7 @@
     if (converting || h265.has(used)) tellChoiceFailed();
     if (converting || h265.has(used)) unconverted.add(used);
     h265.add(used);
+    native.sawHevc(streamKey(used));
     replan();
   }
 
@@ -311,20 +343,84 @@
       decoding.forget(key);
       h265.clear();
       unconverted.clear();
+      native.retry(streamKey(stream));
       return reopen('offline', '', 'H.265 neither decoded nor converted');
     }
     teardown();
+    dropLeaving();
+    bare = false;
     fallback = 'none';
     status = 'offline';
     if (playbackStart) failed = true;
   }
 
+  /** Our player failed: the webview takes the tile, unless the picture had been fine until now. */
+  function ownFailed(msg: string): void {
+    const played = playingSince ? Date.now() - playingSince : 0;
+    if (choice.failed(played, msg)) {
+      note(`${msg}, webview next`);
+      playingSince = 0;
+      replan();
+    } else reopen('reconnecting', '', msg);
+    if (!pictureLost(msg)) return;
+    // Back to the still picture, not a hole in the page.
+    dropLeaving();
+    bare = held = false;
+  }
+
+  /** The last picture of the player before is no longer needed. */
+  function dropLeaving(): void {
+    leaving?.stop();
+    leaving = null;
+  }
+
+  /** Plays the ticket in the app's own player. */
+  async function openOwn(gen: number, ticket: LiveTicket): Promise<void> {
+    codec = 'h265';
+    quality = ticket.quality ?? '';
+    const p = new NativePlayer(
+      ticket,
+      // -1: the picture's own shape, where the camera did not say.
+      { box, view: () => ({ zoom: zoom?.view ?? { s: 1, x: 0, y: 0 }, aspect: fit === 'contain' ? aspect || -1 : 0 }) },
+      (msg) => {
+        if (gen === generation) ownFailed(msg);
+      },
+    );
+    player = mine = p;
+    try {
+      await p.start();
+    } catch (e) {
+      if (gen === generation) ownFailed(e instanceof Error ? e.message : String(e));
+      return;
+    }
+    if (gen !== generation) return;
+    await p.show();
+    if (gen !== generation) return;
+    hasSound = p.hasAudio();
+    bare = true;
+    shown = held = true;
+    dropLeaving();
+    playing();
+    void keepThumb(p);
+  }
+
+  /** The picture of our player as the channel's last one. */
+  async function keepThumb(p: NativePlayer): Promise<void> {
+    if (!thumbKey) return;
+    const key = thumbKey;
+    const c = await p.picture(320);
+    if (c) saveThumbFrom(key, c, c.width, c.height);
+  }
+
   async function open(gen: number): Promise<void> {
+    await native.ready;
+    if (gen !== generation) return;
+    const own = wantsOwn();
     const found = app.lookup(key).channel;
     const next = plan(stream, (k) => h265.has(k) || found?.[k]?.codec === 'h265', playsHevc, (k) => unconverted.has(k));
-    if (!next) return unplayable();
-    used = next.stream;
-    converting = next.transcode;
+    if (!own && !next) return unplayable();
+    used = own ? stream : next!.stream;
+    converting = !own && next!.transcode;
     fallback = used !== stream ? 'sub' : converting ? 'converted' : '';
     const transcode = converting ? { transcode: true } : {};
     tries++;
@@ -345,6 +441,12 @@
       }
       trackId = ticket.trackId;
       track = trackId;
+      if (own) {
+        // Opened for our player, but only the webview can read it after all.
+        if (ticket.webrtcUrl === '') return ownFailed('native: not a local stream');
+        return void openOwn(gen, ticket);
+      }
+      if (ticket.codec === 'h265') native.sawHevc(streamKey(used));
       // H.265 that would arrive as it is: ask again, converted or another stream.
       if (ticket.codec === 'h265' && !playsHevc(used) && !ticket.converted) return failedH265();
       watchFirstFrame(gen);
@@ -381,6 +483,8 @@
       hasSound = p.hasAudio?.() ?? false;
       captureOnce(gen);
       if (gen !== generation) return;
+      // The next opening may then use our player.
+      if (!converting && p.isHevc?.()) native.sawHevc(streamKey(used));
       playing();
     } catch (e) {
       if (gen !== generation) return;
@@ -425,11 +529,21 @@
   // Marks the surface shown when the first decoded frame reaches the screen,
   // so the last picture can stay up until then instead of a black gap.
   function watchFirstFrame(gen: number): void {
+    const up = () => {
+      shown = held = true;
+      if (choice.webviewPlays()) native.avoid(streamKey(stream));
+      setTimeout(() => {
+        if (gen === generation && status === 'playing' && !sound && native.available && choice.takeBack()) replan();
+      }, NATIVE_STEADY_MS);
+      // The canvas covers our player's last picture, which can go now.
+      bare = false;
+      requestAnimationFrame(() => requestAnimationFrame(() => gen === generation && dropLeaving()));
+    };
     // Wait one more frame after the first: WebKit can report a different size
     // (sample aspect ratio applied) right after the first frame, and the video
     // stays hidden until its final size is in place, so no squeeze is seen.
     const done = () => {
-      if (gen === generation && video.videoWidth) shown = held = true;
+      if (gen === generation && video.videoWidth) up();
     };
     const v = video as HTMLVideoElement & { requestVideoFrameCallback?: (cb: () => void) => number };
     if (v.requestVideoFrameCallback) {
@@ -442,6 +556,7 @@
 
   /** Tears down the current track and, unless it is time to stop, opens a new one. */
   function reopen(next: RetryKind, why = '', log = why): void {
+    if (!mine && !shown) choice.webviewFailed();
     const played = playingSince ? Date.now() - playingSince : 0;
     if (played >= STEADY_MS) attempt = 0;
     restarts = played >= STEADY_MS ? 0 : restarts + 1;
@@ -468,7 +583,7 @@
     // untrack: the effect that (re)opens calls this, and must not rerun when a
     // picture appears.
     untrack(() => {
-      if (shown && thumbKey && !playbackStart) saveThumbFromVideo(thumbKey, video);
+      if (shown && thumbKey && !playbackStart && !mine) saveThumbFromVideo(thumbKey, video);
     });
     shown = false;
     hasSound = false;
@@ -476,8 +591,9 @@
     lastBytes = 0;
     kbps = 0;
     clearTimeout(retryTimer);
-    player?.stop();
-    player = null;
+    if (mine && untrack(() => bare) && !leaving) leaving = mine;
+    else player?.stop();
+    player = mine = null;
     if (trackId) {
       const id = trackId;
       trackId = null;
@@ -491,6 +607,19 @@
     if (video) video.muted = !sound;
   });
 
+  // Our player has no sound: listening moves the tile to the webview, and
+  // back again. The picture stays up meanwhile.
+  $effect(() => {
+    void sound;
+    void native.available;
+    untrack(() => {
+      if (player && status === 'playing' && !!mine !== wantsOwn()) replan();
+    });
+  });
+
+  /** The channel last opened: another one must not keep this one's picture. */
+  let openedKey = '';
+
   // (Re)open whenever the channel or stream changes.
   $effect(() => {
     void deviceId;
@@ -500,6 +629,11 @@
     void speed;
     void how;
     teardown();
+    if (openedKey && openedKey !== key) {
+      dropLeaving();
+      bare = false;
+    }
+    openedKey = key;
     status = 'connecting';
     untrack(start);
   });
@@ -512,6 +646,7 @@
     h265.clear();
     unconverted.clear();
     told = false;
+    choice.reset();
     fallback = '';
     reason = '';
     check = false;
@@ -529,12 +664,14 @@
   // Closing the window does not unmount components: release the track anyway.
   function onPageHide() {
     teardown();
+    dropLeaving();
   }
 
   onDestroy(() => {
     report = null;
     unsubscribe();
     teardown();
+    dropLeaving();
   });
 </script>
 
@@ -544,7 +681,8 @@
      always fills its box (see lib/paintVideo.ts). -->
 <!-- svelte-ignore a11y_media_has_caption -->
 <video bind:this={video} class="app-decoder" muted playsinline autoplay disablepictureinpicture></video>
-<canvas class="app-picture" style:opacity={shown || held ? null : 0} use:paintVideo={{ video, fit, aspect, view: zoom?.view }}></canvas>
+<div class="app-under" bind:this={box}></div>
+<canvas class="app-picture" style:opacity={(shown || held) && !bare ? null : 0} use:paintVideo={{ video, fit, aspect, view: zoom?.view }}></canvas>
 {#if failed && notice}
   <div data-theme="dark" class="vn-tile__state app-tile__state--off app-tile__state--failed">
     <VideoOff />
