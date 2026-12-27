@@ -248,6 +248,7 @@ html, body { overflow: hidden; }
 .app-dialog .vn-tabs { padding: 0 var(--space-5); margin-top: var(--space-3); }
 .app-found { display: flex; flex-direction: column; }
 .app-found .vn-row__main span { font-family: var(--font-mono); font-size: 12px; }
+.app-found input[type='checkbox'], .app-found__nobox { flex: none; width: 16px; height: 16px; margin: 0; }
 
 /* Menu (popover) */
 .app-menu-wrap { position: relative; }

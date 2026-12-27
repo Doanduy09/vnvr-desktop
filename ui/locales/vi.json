@@ -3594,5 +3594,11 @@
   "Backups already made stay, and connected accounts stay connected.": "Các bản đã tạo vẫn còn, tài khoản đã kết nối vẫn giữ.",
   "Keep it on": "Giữ bật",
   "Saved. Automatic backup is still off.": "Đã lưu. Sao lưu tự động vẫn đang tắt.",
-  "Backup schedule": "Lịch sao lưu"
+  "Backup schedule": "Lịch sao lưu",
+  "Add {name} with the others": "Thêm {name} cùng với các thiết bị khác",
+  "Change the login if it was the reason, then try again. Devices you skip are left out.": "Nếu do tài khoản thì sửa lại rồi thử tiếp. Thiết bị bạn bỏ qua sẽ không được thêm.",
+  "Clear selection": "Bỏ chọn",
+  "Select all": "Chọn tất cả",
+  "Skip": "Bỏ qua",
+  "Try all again ({count})": "Thử lại tất cả ({count})"
 }
