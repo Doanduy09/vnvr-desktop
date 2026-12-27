@@ -22,7 +22,7 @@ html, body { overflow: hidden; }
 .app-main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 
 /* Left icon rail: main destinations */
-.app-rail { width: 72px; flex-shrink: 0; display: flex; flex-direction: column; align-items: center; gap: var(--space-1); padding: var(--space-2) 0; background: var(--bg-100); border-right: 1px solid var(--line-100); box-sizing: border-box; overflow-y: auto; }
+.app-rail { width: 72px; flex-shrink: 0; display: flex; flex-direction: column; align-items: center; gap: var(--space-1); padding: var(--space-2) 0; background: var(--bg-100); border-right: 1px solid var(--line-100); box-sizing: border-box; overflow: hidden auto; }
 .app-rail__item { font: inherit; width: 60px; min-height: 52px; padding: 6px 2px; border: 0; border-radius: var(--radius-lg); background: transparent; color: var(--ink-muted); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; cursor: pointer; font-size: 11px; font-weight: 600; line-height: 14px; text-align: center; }
 .app-rail__item:hover { background: var(--bg-200); color: var(--ink); }
 .app-rail__item[aria-current="page"] { background: var(--brand-soft); color: var(--ink); }
@@ -47,7 +47,7 @@ html, body { overflow: hidden; }
 
 /* Live wall: device tree + toolbar + tile grid */
 .app-wall { flex: 1; min-height: 0; display: flex; }
-.app-wall__tree { flex-shrink: 0; overflow: auto; border-right: 1px solid var(--line-100); box-sizing: border-box; background: var(--bg-100); }
+.app-wall__tree { flex-shrink: 0; display: flex; min-height: 0; border-right: 1px solid var(--line-100); box-sizing: border-box; background: var(--bg-100); }
 .app-wall__strip { flex-shrink: 0; width: 64px; display: flex; background: var(--bg-100); border-right: 1px solid var(--line-100); box-sizing: border-box; }
 /* Collapsed device column: camera icon + number per channel */
 .app-strip { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: var(--space-1); padding-top: var(--space-2); }
@@ -154,7 +154,13 @@ html, body { overflow: hidden; }
 @keyframes app-spin { to { transform: rotate(360deg); } }
 
 /* Device tree additions */
-.app-tree { width: 100%; min-height: 100%; box-sizing: border-box; }
+.app-tree { flex: 1; width: auto; min-width: 0; min-height: 0; box-sizing: border-box; padding-right: 0; }
+.app-tree > :not(.app-tree__list) { flex: none; margin-right: var(--space-2); }
+.app-tree__list { flex: 1; min-height: 0; overflow: auto; scrollbar-gutter: stable; display: flex; flex-direction: column; gap: 2px; padding-right: 2px; }
+.app-tree__list > * { flex: none; }
+/* The list column's edge, dragged to make it wider or narrower. */
+.app-resizer { flex: none; width: 5px; cursor: col-resize; touch-action: none; user-select: none; }
+.app-resizer:hover, .app-resizer:focus-visible, .app-resizer--on { background: var(--brand); outline: none; }
 .app-tree__head { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-2) var(--space-1); }
 .app-tree__head .vn-overline { flex: 1; }
 .app-tree__group { font: inherit; border: 0; background: transparent; color: var(--ink); cursor: pointer; width: 100%; text-align: left; border-radius: var(--radius-md); }
@@ -248,6 +254,7 @@ html, body { overflow: hidden; }
 .app-dialog .vn-tabs { padding: 0 var(--space-5); margin-top: var(--space-3); }
 .app-found { display: flex; flex-direction: column; }
 .app-found .vn-row__main span { font-family: var(--font-mono); font-size: 12px; }
+.app-found input[type='checkbox'], .app-found__nobox { flex: none; width: 16px; height: 16px; margin: 0; }
 
 /* Menu (popover) */
 .app-menu-wrap { position: relative; }
@@ -310,8 +317,11 @@ html, body { overflow: hidden; }
 .app-pb__ai { position: absolute; bottom: 0; width: 2px; height: 45%; margin-left: -1px; border-radius: 1px; background: var(--brand); pointer-events: none; }
 .app-pb__ai--vehicle { background: var(--warn); }
 .app-pb__ai-key { display: inline-block; width: 2px; height: 10px; margin-right: 6px; background: var(--brand); vertical-align: middle; }
-.app-pb__list .app-tf { padding: 0 0 var(--space-2); }
-.app-pb__list { border-right: 1px solid var(--line-100); overflow: auto; padding: var(--space-3) var(--space-2); display: flex; flex-direction: column; gap: 2px; background: var(--bg-100); }
+.app-pb__list .app-tf { flex: none; padding: 0 var(--space-2) var(--space-2); }
+.app-pb__list { border-right: 1px solid var(--line-100); display: flex; min-width: 0; min-height: 0; max-width: 45vw; background: var(--bg-100); }
+.app-pb__col { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; padding-top: var(--space-3); }
+.app-pb__cams { flex: 1; min-height: 0; overflow: auto; padding: 0 var(--space-2) var(--space-3); display: flex; flex-direction: column; gap: 2px; }
+.app-pb__cams > * { flex: none; }
 .app-pb__device { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-subtle); padding: var(--space-3) var(--space-2) var(--space-1); }
 .app-pb__chan { display: flex; align-items: center; gap: var(--space-2); padding: 7px var(--space-2); border: 0; border-radius: var(--radius-md); background: none; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
 .app-pb__name { min-width: 0; overflow-wrap: anywhere; }
@@ -538,7 +548,7 @@ html, body { overflow: hidden; }
 
 /* Side panels have fixed widths: their content (a selected row, a long name, a
    scrollbar) must never change the video stage's size. */
-.app-wall__tree { width: var(--side-col); scrollbar-gutter: stable; }
+.app-wall__tree { width: var(--side-col); max-width: 45vw; }
 .app-wall__tree .vn-tree__item, .app-wall__tree .vn-tree__group { min-width: 0; }
 /* Long names wrap inside the fixed width; they are never cut. */
 .app-wall__tree .vn-tree__item > *, .app-wall__tree .vn-tree__group > * { min-width: 0; overflow-wrap: anywhere; }
@@ -1055,3 +1065,42 @@ html[data-chrome] .app-setup__inner { padding-top: 48px; }
 /* Tabs keep their words on one line; a narrow row scrolls sideways. */
 .app-page .vn-tabs { overflow-x: auto; flex-shrink: 0; }
 .app-page .vn-tabs button { white-space: nowrap; flex-shrink: 0; }
+
+/* Second screen: the toolbar button, and the window itself (MonitorRoot). */
+.app-toolbar--wall:is([data-tight="1"], [data-tight="2"], [data-tight="3"]) .app-toolbar__screen-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.app-toolbar--wall:is([data-tight="1"], [data-tight="2"], [data-tight="3"]) .app-toolbar__screen { width: var(--control-md); justify-content: center; }
+.app-monitor { position: fixed; inset: 0; background: #000; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+.app-monitor--idle, .app-monitor--idle * { cursor: none; }
+.app-monitor__stage { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+.app-monitor__grid { display: grid; }
+.app-monitor__grid .app-cell { min-width: 0; min-height: 0; }
+.app-monitor__grid .app-cell > .vn-tile { width: 100%; height: 100%; aspect-ratio: auto; }
+.app-monitor__solo { position: absolute; z-index: 5; }
+.app-monitor__note { color: #e5e7eb; text-align: center; padding: var(--space-4); }
+.app-monitor__bar { position: absolute; z-index: 20; left: 50%; bottom: var(--space-4); transform: translateX(-50%); display: flex; align-items: center; gap: var(--space-2); max-width: calc(100% - 2 * var(--space-4)); box-sizing: border-box; padding: var(--space-2) var(--space-3); border-radius: var(--radius-lg); background: var(--bg-100); border: 1px solid var(--line-100); color: var(--ink); white-space: nowrap; transition: opacity .15s; }
+.app-monitor--idle .app-monitor__bar:not(:focus-within) { opacity: 0; pointer-events: none; }
+.app-monitor__title { font-weight: 600; min-width: 0; white-space: normal; }
+
+/* CPU and RAM at the foot of the rail. */
+.app-usage { flex-shrink: 0; margin-bottom: var(--space-1); }
+/* A framed readout, not one more item of the menu; pressing it shows the parts. */
+.app-usage__btn { font: inherit; box-sizing: border-box; width: 62px; padding: 0 4px; border: 1px solid var(--line-100); border-radius: var(--radius-md); background: var(--bg-200); color: var(--ink); cursor: pointer; display: flex; flex-direction: column; align-items: stretch; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.app-usage__btn:hover, .app-usage__btn[aria-expanded="true"] { border-color: var(--ink-subtle); }
+.app-usage__stat { display: flex; flex-direction: column; align-items: center; padding: 5px 0; }
+.app-usage__stat + .app-usage__stat { border-top: 1px solid var(--line-100); }
+.app-usage__stat small { font-size: 10px; line-height: 13px; color: var(--ink-muted); }
+.app-usage__stat b { font-size: 12px; line-height: 15px; font-weight: 600; }
+/* Low windows: tighten the rail so the readout does not push it into scrolling. */
+@media (max-height: 820px) {
+  .app-rail { gap: 0; padding: var(--space-1) 0; }
+  .app-rail__item { min-height: 44px; padding: 3px 2px; gap: 2px; }
+  .app-usage__stat { padding: 1px 0; }
+}
+.app-usage__panel { position: fixed; z-index: 70; left: 80px; bottom: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); width: 320px; padding: var(--space-3); background: var(--bg-100); border: 1px solid var(--line-100); border-radius: var(--radius-lg); box-shadow: var(--shadow-overlay); color: var(--ink); font-size: 13px; }
+.app-usage__panel table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.app-usage__panel th, .app-usage__panel td { padding: 3px 0; text-align: right; font-weight: 400; }
+.app-usage__panel th:first-child { text-align: left; }
+.app-usage__panel thead th { color: var(--ink-muted); }
+.app-usage__panel td, .app-usage__panel thead th:not(:first-child) { width: 66px; }
+.app-usage__panel tfoot th, .app-usage__panel tfoot td { font-weight: 600; border-top: 1px solid var(--line-100); }
+.app-usage__panel > small { color: var(--ink-muted); }

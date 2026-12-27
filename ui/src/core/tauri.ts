@@ -64,6 +64,12 @@ export async function setFullscreen(on: boolean): Promise<void> {
   if (!on && document.fullscreenElement) await document.exitFullscreen().catch(() => undefined);
 }
 
+/** Opens the second-screen window, or shows `query` in the one already open. */
+export async function openMonitorWindow(query: string, title: string): Promise<void> {
+  if (isTauri()) await invoke('open_monitor', { query, title });
+  else window.open(`${location.pathname}?${query}`, 'vnvr-monitor', 'popup,width=1280,height=720');
+}
+
 /** Opens a VNVR page (user guide, new issue) in the browser. The shell refuses other sites. */
 export async function openExternal(url: string): Promise<void> {
   if (isTauri()) await invoke('help_open', { url });

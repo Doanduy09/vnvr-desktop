@@ -1,5 +1,7 @@
 <script lang="ts">
   import BulkAddress from './BulkAddress.svelte';
+  import DeviceBatch from './DeviceBatch.svelte';
+  import { batchable, foundKey, type BatchState } from '../lib/device-batch.ts';
   // Add a recorder or camera: pick one found by discovery.scan, enter it by
   // hand, or reach it through the vendor's cloud by serial number.
   import { untrack } from 'svelte';
@@ -7,9 +9,9 @@
   import PasswordInput from './PasswordInput.svelte';
   import { t } from '../lib/i18n.svelte.ts';
   import { app } from '../lib/app.svelte.ts';
-  import { errorText } from '../lib/errors.ts';
+  import { deviceErrorText, errorText } from '../lib/errors.ts';
   import { toast } from '../lib/toast.svelte.ts';
-  import { CLOUD_PROVIDERS, LAN_BRANDS, VENDOR_LABELS, applyBrand, brandRtsp, emptyForm, lanBrand, fromFound, splitRtspUrl, toCloudParams, toParams, validate, validateCloud, type DeviceForm, type FormErrors } from '../lib/device-form.ts';
+  import { CLOUD_PROVIDERS, LAN_BRANDS, VENDOR_LABELS, applyBrand, brandRtsp, emptyForm, lanBrand, fromFound, scanBrand, splitRtspUrl, toCloudParams, toParams, unreachableHint, validate, validateCloud, type DeviceForm, type FormErrors } from '../lib/device-form.ts';
   import type { Found, Vendor } from '../core/index.ts';
   import ScanSearch from '@lucide/svelte/icons/scan-search';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
@@ -45,6 +47,22 @@
   const devicesFound = $derived(found.filter((f) => !f.hub));
   const hubsFound = $derived(found.filter((f) => f.hub));
 
+  // Ticked in the scan, to be added with one login.
+  let ticked = $state<string[]>([]);
+  let states = $state<Record<string, BatchState>>({});
+  let batchOpen = $state(false);
+  const tickable = $derived(devicesFound.filter((f) => !added.has(f.host) && batchable(f)));
+  const chosen = $derived(tickable.filter((f) => ticked.includes(foundKey(f))));
+  const allTicked = $derived(tickable.length > 0 && chosen.length === tickable.length);
+  const tickAll = () => (ticked = allTicked ? [] : tickable.map(foundKey));
+
+  /** The batch dialog is closed; all: every device it was given is dealt with. */
+  function batchDone(all: boolean) {
+    batchOpen = false;
+    ticked = [];
+    if (all) app.addDeviceOpen = false;
+  }
+
   function connectHub() {
     app.addDeviceOpen = false;
     app.openHub('connect');
@@ -63,6 +81,9 @@
       found = [];
       scanned = false;
       bulk = false;
+      ticked = [];
+      states = {};
+      batchOpen = false;
       qrError = '';
       qrDone = '';
       const pick = app.addDevicePick;
@@ -75,6 +96,8 @@
   async function scan() {
     scanning = true;
     scanError = '';
+    states = {};
+    ticked = [];
     try {
       found = await app.core!.scan(3000);
     } catch (e) {
@@ -118,9 +141,11 @@
       app.addDeviceOpen = false;
       toast(t('{name} added: {count, plural, one {# camera} other {# cameras}}.', { name: added.name, count: added.channels.length }));
     } catch (err) {
-      submitError = errorText(err);
+      submitError = deviceErrorText(err, !cloud && form.vendor === 'rtsp');
       // Refused before the device was asked (bad details, already added): nothing to report.
       const { code } = RpcError.from(err);
+      const hint = !cloud && code === ErrorCode.Unreachable ? unreachableHint(form) : undefined;
+      if (hint) submitError = t(hint);
       reportable = code !== ErrorCode.Invalid && code !== ErrorCode.CoreUnavailable;
     } finally {
       busy = false;
@@ -149,6 +174,11 @@
   function onBrand(e: Event) {
     form = applyBrand(form, lanBrand((e.currentTarget as HTMLSelectElement).value));
     errors = {};
+  }
+
+  // Back on the brand's own type: its stream address is filled in again.
+  function onVendor() {
+    if (form.vendor === 'rtsp' && brand?.rtsp && !form.rtspUrl && form.host.trim()) form.rtspUrl = brandRtsp(brand, form.host);
   }
 
   let providerIndex = $state(0);
@@ -274,10 +304,13 @@
 
   {#if tab === 'scan'}
     <div id="panel-scan" role="tabpanel" aria-labelledby="tab-scan" class="vn-col">
-      <div class="app-actions" style:align-items="center">
-        <p class="app-spacer">{t('Looks for recorders and cameras on the networks this computer is connected to. Nothing is sent outside your network.')}</p>
+      <div class="app-actions app-actions--end" style:align-items="center" style:flex-wrap="wrap">
+        <p style:flex-basis="100%">{t('Looks for recorders and cameras on the networks this computer is connected to. Nothing is sent outside your network.')}</p>
         {#if devicesFound.some((f) => !added.has(f.host) && f.vendor && f.vendor !== 'rtsp' && f.activated !== false)}
           <button class="vn-btn vn-btn--ghost" aria-pressed={bulk} onclick={() => (bulk = !bulk)} title={t('Give several new devices their addresses at once, before adding them')}>{t('Set addresses')}</button>
+        {/if}
+        {#if tickable.length > 1 && !bulk}
+          <button class="vn-btn vn-btn--soft" onclick={tickAll}>{allTicked ? t('Clear selection') : t('Select all')}</button>
         {/if}
         <button class="vn-btn" onclick={scan} disabled={scanning}>
           {#if scanning}<LoaderCircle class="app-spin" />{t('Scanning…')}{:else}<ScanSearch />{t('Scan again')}{/if}
@@ -292,9 +325,15 @@
         <div class="vn-card app-found" aria-busy={scanning}>
           {#each devicesFound as f (f.host + (f.mac ?? ''))}
             {@const isAdded = added.has(f.host)}
+            {@const fBrand = scanBrand(f)}
             <div class="vn-row">
+              {#if !isAdded && batchable(f)}
+                <input type="checkbox" value={foundKey(f)} bind:group={ticked} aria-label={t('Add {name} with the others', { name: f.host })} />
+              {:else}
+                <span class="app-found__nobox"></span>
+              {/if}
               <div class="vn-row__main">
-                <b>{f.model ?? t('Unknown model')}{f.brand && lanBrand(f.brand) ? ` · ${lanBrand(f.brand)!.label}` : f.vendor ? ` · ${VENDOR_LABELS[f.vendor]}` : ''}</b>
+                <b>{f.model ?? t('Unknown model')}{fBrand ? ` · ${fBrand.label}` : f.vendor ? ` · ${VENDOR_LABELS[f.vendor]}` : ''}</b>
                 <span>{f.host}{f.port && f.port !== 80 ? `:${f.port}` : ''}{f.mac ? ` · ${f.mac}` : ''} · {f.via === 'port' ? 'TCP' : f.via.toUpperCase()} · {f.interface}</span>
               </div>
               {#if f.activated === false}
@@ -399,7 +438,7 @@
         </div>
         <div class="vn-field">
           <label for="dev-vendor">{t('Type')}</label>
-          <select id="dev-vendor" class="vn-input" bind:value={form.vendor}>
+          <select id="dev-vendor" class="vn-input" bind:value={form.vendor} onchange={onVendor}>
             <option value="">{t('Detect automatically')}</option>
             {#each vendors as v (v)}<option value={v}>{v === 'rtsp' ? t('RTSP stream address') : VENDOR_LABELS[v]}</option>{/each}
           </select>
@@ -463,11 +502,15 @@
       <button class="vn-btn vn-btn--primary vn-btn--lg" type="submit" form="add-device-form" disabled={busy}>
         {#if busy}<LoaderCircle class="app-spin" />{tab === 'cloud' ? t('Connecting through P2P…') : t('Connecting…')}{:else}{t('Add device')}{/if}
       </button>
+    {:else if chosen.length && !bulk}
+      <button class="vn-btn vn-btn--primary vn-btn--lg" onclick={() => (batchOpen = true)}>{t('{count, plural, one {Add # device} other {Add # devices}}', { count: chosen.length })}</button>
     {:else}
       <button class="vn-btn vn-btn--primary vn-btn--lg" onclick={() => selectTab('manual')}>{t('Enter manually')}</button>
     {/if}
   {/snippet}
 </Dialog>
+
+<DeviceBatch open={batchOpen} devices={chosen} bind:states onclose={batchDone} />
 
 <style>
   /* On the far side of the footer: another way in, not a step of this form. */

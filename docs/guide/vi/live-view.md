@@ -15,6 +15,8 @@ Trang **Trực tiếp** có danh sách thiết bị bên trái và màn hình gi
 - **Phóng to chi tiết (tới 10 lần):** khi xem một camera, cuộn chuột tại chỗ cần xem hoặc bấm nút kính lúp, rồi kéo để di chuyển hình. Ở lưới thì giữ thêm Ctrl (Mac: ⌘) khi cuộn và kéo. Bấm vào số lần phóng (ví dụ 2.0×) để về toàn hình. Xem lại và video sự kiện dùng y như vậy. Bật HD để thấy rõ hơn.
 - **Tỉ lệ gốc:** bấm chuột phải vào ô để chuyển giữa kéo giãn vừa ô và tỉ lệ gốc của camera.
 
+Kéo mép phải của danh sách thiết bị để mở rộng hoặc thu hẹp (bấm đúp vào mép để về mặc định); trang Xem lại dùng chung độ rộng này. Chỉ phần danh sách cuộn, ô tìm kiếm và các nút giữ nguyên.
+
 Thu gọn danh sách thiết bị bằng **Ẩn danh sách thiết bị** để có thêm chỗ.
 
 ### HD và SD
@@ -22,6 +24,22 @@ Thu gọn danh sách thiết bị bằng **Ẩn danh sách thiết bị** để 
 Trên lưới nhiều ô, VNVR mở **luồng phụ (SD)** để tiết kiệm băng thông; ở bố cục 1 ô thì mở **luồng chính (HD)**. Khi phóng to một camera từ lưới, luồng không đổi để hình hiện ngay; chọn **HD** trong tab Camera nếu cần đủ độ nét. Ô hiện nhãn HD hoặc SD.
 
 Trạng thái ô: **Đang kết nối…**, **Đang kết nối lại…** (VNVR tự thử lại), **Mất tín hiệu** (camera hoặc kênh đang ngoại tuyến).
+
+## Màn hình ngoài
+
+Để xem camera trên màn hình thứ hai, bấm **Màn hình ngoài** trên thanh công cụ. VNVR mở một cửa sổ riêng chỉ có hình: lưới đang xem, hoặc camera đang xem riêng. Nút cùng tên trên mỗi ô mở riêng camera đó. Kéo cửa sổ sang màn hình kia rồi bấm **Toàn màn hình** (hoặc phím F).
+
+- Rê chuột để hiện thanh điều khiển: tên màn hình hoặc camera, chuyển trang, **Quay lại lưới** và **Toàn màn hình**. Để yên vài giây thì thanh tự ẩn.
+- Bấm đúp vào một ô để xem riêng camera đó, bấm đúp lần nữa để quay lại lưới.
+- Phím: ← / → hoặc Page Up/Page Down để chuyển trang; Esc để thoát toàn màn hình, rồi quay lại lưới.
+- Khi bạn thay đổi cách xếp ở cửa sổ chính, cửa sổ phụ cập nhật theo. **Tự chuyển trang** cũng áp dụng nếu đã bật khi mở cửa sổ phụ.
+- Chỉ có một cửa sổ phụ: bấm nút ở nơi khác thì cửa sổ đó đổi sang nội dung mới. Đóng cửa sổ chính thì cửa sổ phụ cũng đóng.
+- Cửa sổ phụ chỉ để xem: không có âm thanh, chụp ảnh, ghi clip hay khung nhận diện AI. Những việc đó làm ở cửa sổ chính.
+- Mở cả hai cửa sổ cùng xem thì máy phải giải mã video nhiều hơn.
+
+## CPU và RAM đang dùng
+
+Cuối thanh bên trái hiện phần **CPU** và **RAM** mà VNVR đang dùng. Bấm vào để xem từng phần: **Cửa sổ ứng dụng**, **Dịch vụ VNVR**, **Xử lý video và AI** và **Tổng**. CPU tính theo phần trăm của cả máy; không tính các ứng dụng khác.
 
 ## Âm thanh và đàm thoại hai chiều
 

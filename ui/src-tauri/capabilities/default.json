@@ -1,9 +1,10 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The main window: app commands (rpc, user_catalog, set_tray_labels) and core events; the drawn title bar (drag, minimize, maximize, close).",
+  "description": "The main window and the second-screen one: app commands (rpc, user_catalog, set_tray_labels) and core events; the drawn title bar (drag, minimize, maximize, close).",
   "windows": [
-    "main"
+    "main",
+    "monitor"
   ],
   "permissions": [
     "core:default",
@@ -14,6 +15,7 @@
     "core:window:allow-toggle-maximize",
     "core:window:allow-minimize",
     "core:window:allow-close",
+    "core:window:allow-destroy",
     "core:window:allow-is-maximized"
   ]
 }
