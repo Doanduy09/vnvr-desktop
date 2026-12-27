@@ -56,8 +56,8 @@
 {#if total}
   <div class="app-usage" bind:this={root}>
     <button class="app-usage__btn" aria-expanded={open} title={t('Processor and memory used by VNVR')} onclick={() => (open = !open)}>
-      <span><small>CPU</small>{formatCpu(total.cpu)}</span>
-      <span><small>RAM</small>{formatMemory(total.memory)}</span>
+      <span class="app-usage__stat"><small>CPU</small><b>{formatCpu(total.cpu)}</b></span>
+      <span class="app-usage__stat"><small>RAM</small><b>{formatMemory(total.memory)}</b></span>
     </button>
     {#if open}
       <div class="app-usage__panel" role="dialog" aria-label={t('Processor and memory used by VNVR')}>
