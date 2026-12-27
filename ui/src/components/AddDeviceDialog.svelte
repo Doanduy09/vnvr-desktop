@@ -9,7 +9,7 @@
   import PasswordInput from './PasswordInput.svelte';
   import { t } from '../lib/i18n.svelte.ts';
   import { app } from '../lib/app.svelte.ts';
-  import { errorText } from '../lib/errors.ts';
+  import { deviceErrorText, errorText } from '../lib/errors.ts';
   import { toast } from '../lib/toast.svelte.ts';
   import { CLOUD_PROVIDERS, LAN_BRANDS, VENDOR_LABELS, applyBrand, brandRtsp, emptyForm, lanBrand, fromFound, scanBrand, splitRtspUrl, toCloudParams, toParams, unreachableHint, validate, validateCloud, type DeviceForm, type FormErrors } from '../lib/device-form.ts';
   import type { Found, Vendor } from '../core/index.ts';
@@ -141,7 +141,7 @@
       app.addDeviceOpen = false;
       toast(t('{name} added: {count, plural, one {# camera} other {# cameras}}.', { name: added.name, count: added.channels.length }));
     } catch (err) {
-      submitError = errorText(err);
+      submitError = deviceErrorText(err, !cloud && form.vendor === 'rtsp');
       // Refused before the device was asked (bad details, already added): nothing to report.
       const { code } = RpcError.from(err);
       const hint = !cloud && code === ErrorCode.Unreachable ? unreachableHint(form) : undefined;
