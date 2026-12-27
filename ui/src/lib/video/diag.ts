@@ -43,6 +43,8 @@ export interface Facts {
   codec: string;
   /** The core converts the H.265 to H.264. */
   converted?: boolean;
+  /** The user's choice of decoding; 'auto' without one. */
+  chosen?: string;
   playback: boolean;
   step: VideoStep;
   status: string;
@@ -60,7 +62,7 @@ export function videoReport(f: Facts): string {
       `Webview: ${f.userAgent}`,
       `Graphics: ${f.gpu}`,
       `Playable: ${f.codecs || 'none'}`,
-      `Stream: ${f.playback ? 'recording' : 'live'} ${f.stream} ${f.codec || 'codec not known'}${f.converted ? ', converted to H.264' : ''}`,
+      `Stream: ${f.playback ? 'recording' : 'live'} ${f.stream} ${f.codec || 'codec not known'}${f.converted ? ', converted to H.264' : ''}${f.chosen && f.chosen !== 'auto' ? `, decoding chosen: ${f.chosen}` : ''}`,
       `Stuck at: ${f.step} (${f.status}, try ${f.attempts}, ${f.seconds} s without a picture)`,
       `Player: ${f.player || 'none'}`,
       `Video: ${f.video}`,

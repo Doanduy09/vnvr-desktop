@@ -13,13 +13,15 @@
   import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
   import VideoOff from '@lucide/svelte/icons/video-off';
   import { canPlayHevc, plan } from '../lib/video/codec.ts';
+  import { decoding } from '../lib/video/decoding.svelte.ts';
+  import { toast } from '../lib/toast.svelte.ts';
   import { keyOf } from '../lib/wall.ts';
   import { t } from '../lib/i18n.svelte.ts';
   import { errorText } from '../lib/errors.ts';
   import { OPEN_TIMEOUT_MS, quickReopen, retryDelay, STEADY_MS, type RetryKind } from '../lib/video/retry.ts';
   import { app } from '../lib/app.svelte.ts';
   import { createPlayer, type Player } from '../lib/video/player.ts';
-  import { NO_VIDEO, supportedCodecs } from '../lib/video/mse.ts';
+  import { CLOSED, NO_VIDEO, supportedCodecs, UNSUPPORTED } from '../lib/video/mse.ts';
   import { graphics, HISTORY, STUCK_MS, videoReport, type VideoStep } from '../lib/video/diag.ts';
   import { updates } from '../lib/updates.svelte.ts';
   import type { PictureZoom } from '../lib/zoom.svelte.ts';
@@ -97,6 +99,8 @@
     return () => clearInterval(id);
   });
 
+  /** H.265 played this long: a decoder that cannot fails at once. */
+  const WORKS_MS = 10_000;
   /** Give up on a track that has not started playing after this long. */
   const START_TIMEOUT_MS = 15000;
 
@@ -115,6 +119,10 @@
 
   const core = app.core!;
 
+  const key = $derived(keyOf(deviceId, channel));
+  /** The user's choice for this camera; it is done as said, and a failure is told. */
+  const how = $derived(decoding.of(key));
+
   // For the report on a video that does not show (lib/video/diag.ts).
   let history: string[] = [];
   let tries = 0;
@@ -126,6 +134,7 @@
     void stream;
     void playbackStart;
     void speed;
+    void how;
     stuck = false;
     history = [];
     tries = 0;
@@ -137,12 +146,23 @@
     void stream;
     void playbackStart;
     void speed;
+    void how;
     if (shown) {
       stuck = false;
       return;
     }
     since = Date.now();
     const id = setTimeout(() => (stuck = true), STUCK_MS);
+    return () => clearTimeout(id);
+  });
+
+  // H.265 chosen by the user that plays well after all: auto may use it again.
+  $effect(() => {
+    if (!shown || how !== 'direct') return;
+    const k = key;
+    const id = setTimeout(() => {
+      if (player?.isHevc?.()) decoding.forget(k);
+    }, WORKS_MS);
     return () => clearTimeout(id);
   });
 
@@ -162,6 +182,7 @@
       stream: used,
       codec,
       converted: converting,
+      chosen: how,
       playback: !!playbackStart,
       step,
       status,
@@ -198,6 +219,24 @@
   let used: StreamKind = 'main';
   let converting = false;
 
+  /** Whether H.265 of this stream is to be played as it comes. */
+  const playsHevc = (s: StreamKind) => how === 'direct' || (how === 'auto' && decoding.plays(key, s));
+  /** The user was told that the choice does not work. */
+  let told = false;
+
+  /** Offers the way back when the user's own choice does not work here. */
+  function tellChoiceFailed(): void {
+    if (told || how === 'auto') return;
+    told = true;
+    const k = key;
+    const name = app.lookup(k).channel?.name ?? '';
+    toast(how === 'direct' ? t('{name}: this computer cannot play its H.265 directly.', { name }) : t('{name}: its H.265 could not be converted.', { name }), {
+      kind: 'danger',
+      ms: 20_000,
+      action: { label: t('Use Auto (recommended)'), run: () => decoding.set(k, 'auto') },
+    });
+  }
+
   /** Opens again by another plan: what was tried cannot be shown here. */
   function replan(): void {
     teardown();
@@ -207,12 +246,56 @@
 
   /** The player or the core says the H.265 of the open stream does not get through. */
   function failedH265(): void {
+    if (converting || h265.has(used)) tellChoiceFailed();
     if (converting || h265.has(used)) unconverted.add(used);
     h265.add(used);
     replan();
   }
 
+  /**
+   * The player failed: whether that was this computer's H.265 decoder, which
+   * will not take the stream next time either.
+   */
+  function undecodable(p: Player, msg: string): boolean {
+    if (converting || !p.isHevc?.()) return false;
+    const code = msg === UNSUPPORTED ? 4 : (video.error?.code ?? 0);
+    if (code !== 3 && code !== 4 && (msg === CLOSED || p.step?.() !== 'decode')) return false;
+    return decoding.failed(key, used, {
+      code,
+      pictures: !!video.getVideoPlaybackQuality?.().totalVideoFrames,
+      steady: !!playingSince && Date.now() - playingSince >= STEADY_MS,
+    });
+  }
+
+  /** Opens the H.265 that does not decode here converted instead. */
+  function convertInstead(why: string): void {
+    if (how === 'direct') {
+      tellChoiceFailed();
+      return reopen('reconnecting', '', `${why}; H.265 as it is was chosen`);
+    }
+    note(`${why}; not played as it is again`);
+    playingSince = 0;
+    h265.add(used);
+    replan();
+  }
+
+  /** Keeps a failure for the report and for the core's log. */
+  function note(why: string): void {
+    const step = stepNow();
+    const played = playingSince ? Date.now() - playingSince : 0;
+    history = [...history, `${new Date().toLocaleTimeString('en-GB')} ${step}: ${why}`].slice(-HISTORY);
+    // The core logs this with the next try.
+    again = `${step}: ${why}, after ${Math.round(played / 1000)} s`;
+  }
+
   function unplayable(): void {
+    // The webview does say it plays H.265: no last word, start over later.
+    if (canPlayHevc()) {
+      decoding.forget(key);
+      h265.clear();
+      unconverted.clear();
+      return reopen('offline', '', 'H.265 neither decoded nor converted');
+    }
     teardown();
     fallback = 'none';
     status = 'offline';
@@ -220,8 +303,8 @@
   }
 
   async function open(gen: number): Promise<void> {
-    const found = app.lookup(keyOf(deviceId, channel)).channel;
-    const next = plan(stream, (k) => h265.has(k) || found?.[k]?.codec === 'h265', canPlayHevc(), (k) => unconverted.has(k));
+    const found = app.lookup(key).channel;
+    const next = plan(stream, (k) => h265.has(k) || found?.[k]?.codec === 'h265', playsHevc, (k) => unconverted.has(k));
     if (!next) return unplayable();
     used = next.stream;
     converting = next.transcode;
@@ -246,7 +329,7 @@
       trackId = ticket.trackId;
       track = trackId;
       // H.265 that would arrive as it is: ask again, converted or another stream.
-      if (ticket.codec === 'h265' && !canPlayHevc() && !ticket.converted) return failedH265();
+      if (ticket.codec === 'h265' && !playsHevc(used) && !ticket.converted) return failedH265();
       watchFirstFrame(gen);
       codec = ticket.codec;
       quality = ticket.quality ?? '';
@@ -256,8 +339,12 @@
         // it has no H.265 to send. Sound alone means the same: the camera's
         // video is not what it said (ONVIF cannot say H.265).
         if (converting && msg.includes('stream: convert:')) return failedH265();
-        if (!converting && (msg.includes('H265') || msg === NO_VIDEO) && !canPlayHevc()) return failedH265();
-        reopen('reconnecting', '', p.detail ? `${msg} (${p.detail()})` : msg);
+        if (!converting && (msg.includes('H265') || msg === NO_VIDEO) && !playsHevc(used)) return failedH265();
+        const why = p.detail ? `${msg} (${p.detail()})` : msg;
+        // Without a decoder the gateway has nothing to send: the choice cannot work.
+        if (how === 'direct' && (msg.includes('H265') || msg === NO_VIDEO)) tellChoiceFailed();
+        if (undecodable(p, msg)) return convertInstead(why);
+        reopen('reconnecting', '', why);
       }, !playbackStart);
       player = p;
       const res = await within(p.start().then(() => 'ok' as const), START_TIMEOUT_MS);
@@ -266,12 +353,21 @@
         reopen('offline', t('The device did not answer in time.'), `no video in time (${p.detail?.() ?? ''})`);
         return;
       }
+      if (p.isHevc?.()) {
+        decoding.saw(key);
+        // On record as something else, so it was not asked for converted.
+        if (how === 'converted' && !converting) {
+          h265.add(used);
+          return replan();
+        }
+      }
       hasSound = p.hasAudio?.() ?? false;
       captureOnce(gen);
       if (gen !== generation) return;
       playing();
     } catch (e) {
       if (gen !== generation) return;
+      if (player && e instanceof Error && e.message === UNSUPPORTED && undecodable(player, e.message)) return convertInstead(e.message);
       const err = RpcError.from(e);
       if (err.code === ErrorCode.DeviceAuth || err.code === ErrorCode.DeviceLocked) {
         reopen(err.code === ErrorCode.DeviceAuth ? 'login' : 'locked', errorText(e));
@@ -331,14 +427,11 @@
   function reopen(next: RetryKind, why = '', log = why): void {
     const played = playingSince ? Date.now() - playingSince : 0;
     if (played >= STEADY_MS) attempt = 0;
+    note(log || next);
     playingSince = 0;
     const quick = quickReopen(!!playbackStart, next, played);
     const wait = retryDelay(!!playbackStart, next, attempt++);
     const delay = quick ? 0 : wait;
-    const step = stepNow();
-    history = [...history, `${new Date().toLocaleTimeString('en-GB')} ${step}: ${log || next}`].slice(-HISTORY);
-    // The core logs this with the next try.
-    again = `${step}: ${log || next}, after ${Math.round(played / 1000)} s`;
     teardown();
     if (delay === null) {
       reason = why;
@@ -387,6 +480,7 @@
     void stream;
     void playbackStart;
     void speed;
+    void how;
     teardown();
     status = 'connecting';
     untrack(start);
@@ -399,6 +493,7 @@
     failed = false;
     h265.clear();
     unconverted.clear();
+    told = false;
     fallback = '';
     reason = '';
     check = false;

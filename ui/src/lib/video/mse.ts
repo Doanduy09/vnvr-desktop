@@ -110,6 +110,10 @@ export function hasAudioCodec(mime: string): boolean {
 export function hasVideoCodec(mime: string): boolean {
   return /avc[13]|hvc1|hev1|av01|vp0?[89]|mp4v/i.test(mime);
 }
+/** The gateway hung up: the network or the camera, not the decoder. */
+export const CLOSED = 'The video stream was closed.';
+/** The webview refused the format the gateway chose. */
+export const UNSUPPORTED = 'codec not supported';
 export const NO_VIDEO = 'The camera sent no video this computer can play.';
 
 /** Adds the token to the WebSocket URL, keeping any query already there. */
@@ -218,7 +222,7 @@ export class MsePlayer implements Player {
               this.sb.addEventListener('updateend', () => this.pump());
               resolve();
             } catch {
-              reject(new Error('codec not supported'));
+              reject(new Error(UNSUPPORTED));
             }
           } else if (msg.type === 'error') {
             reject(new Error(msg.value));
@@ -238,7 +242,7 @@ export class MsePlayer implements Player {
       ws.onerror = () => reject(new Error('websocket error'));
       ws.onclose = () => {
         reject(new Error('websocket closed'));
-        if (!this.stopped) this.onfail('The video stream was closed.');
+        if (!this.stopped) this.onfail(CLOSED);
       };
     });
     this.play();
@@ -392,7 +396,11 @@ export class MsePlayer implements Player {
       buffer = 'closed';
     }
     const idle = ((performance.now() - this.dataAt) / 1000).toFixed(1);
-    return `${this.mime || 'no format yet'}, data ${idle} s ago, keyframe gap ${this.keys.gap.toFixed(1)} s, at ${v.currentTime.toFixed(1)}, skipped ${this.hevc.skipped}, buffer ${buffer}, error ${v.error?.code ?? 0}`;
+    return `${this.mime || 'no format yet'}, data ${idle} s ago, keyframe gap ${this.keys.gap.toFixed(1)} s, at ${v.currentTime.toFixed(1)}, skipped ${this.hevc.skipped}, buffer ${buffer}, error ${v.error ? `${v.error.code} ${v.error.message}`.trim() : 0}`;
+  }
+
+  isHevc(): boolean {
+    return /hvc1|hev1/i.test(this.mime);
   }
 
   hasAudio(): boolean {

@@ -1,0 +1,33 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { decoding, parseDecodings } from './decoding.svelte.ts';
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('stored choices', () => {
+  it('keeps only what it knows', () => {
+    expect(parseDecodings('{"a:1":"direct","a:2":"converted","a:3":"auto","a:4":7}')).toEqual({ 'a:1': 'direct', 'a:2': 'converted' });
+    for (const bad of [null, '', 'x', '[]', 'null']) expect(parseDecodings(bad)).toEqual({});
+  });
+});
+
+describe('choices', () => {
+  it('are kept per camera, and auto is no choice', () => {
+    expect(decoding.of('d:1')).toBe('auto');
+    decoding.set('d:1', 'converted');
+    expect(decoding.of('d:1')).toBe('converted');
+    expect(decoding.of('d:2')).toBe('auto');
+    expect(parseDecodings(localStorage.getItem('vnvr.live.decoding'))).toEqual({ 'd:1': 'converted' });
+    decoding.set('d:1', 'auto');
+    expect(localStorage.getItem('vnvr.live.decoding')).toBe('{}');
+  });
+
+  it('knows which streams do not decode here', () => {
+    vi.stubGlobal('MediaSource', { isTypeSupported: () => true });
+    expect(decoding.plays('d:3', 'main')).toBe(true);
+    decoding.failed('d:3', 'main', { code: 4, pictures: false, steady: false });
+    expect(decoding.plays('d:3', 'main')).toBe(false);
+    expect(decoding.plays('d:3', 'sub')).toBe(true);
+    decoding.forget('d:3');
+    expect(decoding.plays('d:3', 'main')).toBe(true);
+  });
+});

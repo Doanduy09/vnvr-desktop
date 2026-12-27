@@ -22,12 +22,12 @@
 
 <div bind:this={el} class="app-toasts" popover="manual" role="status" aria-live="polite">
   {#each toasts as m (m.id)}
-    <div class="app-toast" class:app-toast--danger={m.kind === 'danger'}>
+    <div class="app-toast" class:app-toast--danger={m.kind === 'danger'} class:app-toast--action={m.action}>
       {#if m.kind === 'danger'}<CircleAlert />{:else}<CircleCheck />{/if}
       <span class="app-toast__text">{m.text}</span>
       {#if m.action}
         {@const act = m.action}
-        <button class="vn-btn vn-btn--ghost app-toast__action" onclick={() => { act.run(); dismiss(m.id); }}>{act.label}</button>
+        <button class="vn-btn vn-btn--sm app-toast__action" onclick={() => { act.run(); dismiss(m.id); }}>{act.label}</button>
       {/if}
       <button class="app-toast__close" aria-label={t('Close')} onclick={() => dismiss(m.id)}><X size={14} /></button>
     </div>
