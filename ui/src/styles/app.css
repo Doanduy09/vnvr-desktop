@@ -1051,3 +1051,34 @@ html[data-chrome] .app-setup__inner { padding-top: 48px; }
 /* Tabs keep their words on one line; a narrow row scrolls sideways. */
 .app-page .vn-tabs { overflow-x: auto; flex-shrink: 0; }
 .app-page .vn-tabs button { white-space: nowrap; flex-shrink: 0; }
+
+/* Second screen: the toolbar button, and the window itself (MonitorRoot). */
+.app-toolbar--wall:is([data-tight="1"], [data-tight="2"], [data-tight="3"]) .app-toolbar__screen-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.app-toolbar--wall:is([data-tight="1"], [data-tight="2"], [data-tight="3"]) .app-toolbar__screen { width: var(--control-md); justify-content: center; }
+.app-monitor { position: fixed; inset: 0; background: #000; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+.app-monitor--idle, .app-monitor--idle * { cursor: none; }
+.app-monitor__stage { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+.app-monitor__grid { display: grid; }
+.app-monitor__grid .app-cell { min-width: 0; min-height: 0; }
+.app-monitor__grid .app-cell > .vn-tile { width: 100%; height: 100%; aspect-ratio: auto; }
+.app-monitor__solo { position: absolute; z-index: 5; }
+.app-monitor__note { color: #e5e7eb; text-align: center; padding: var(--space-4); }
+.app-monitor__bar { position: absolute; z-index: 20; left: 50%; bottom: var(--space-4); transform: translateX(-50%); display: flex; align-items: center; gap: var(--space-2); max-width: calc(100% - 2 * var(--space-4)); box-sizing: border-box; padding: var(--space-2) var(--space-3); border-radius: var(--radius-lg); background: var(--bg-100); border: 1px solid var(--line-100); color: var(--ink); white-space: nowrap; transition: opacity .15s; }
+.app-monitor--idle .app-monitor__bar:not(:focus-within) { opacity: 0; pointer-events: none; }
+.app-monitor__title { font-weight: 600; min-width: 0; white-space: normal; }
+
+/* CPU and RAM at the foot of the rail. */
+.app-usage { flex-shrink: 0; }
+.app-usage__btn { font: inherit; width: 64px; padding: 4px 2px; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--ink-muted); cursor: pointer; display: flex; flex-direction: column; align-items: center; font-size: 11px; line-height: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.app-usage__btn:hover { background: var(--bg-200); color: var(--ink); }
+.app-usage__btn small { font-size: 10px; margin-right: 3px; color: var(--ink-subtle); }
+.app-usage__panel { position: fixed; z-index: 70; left: 80px; bottom: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); width: 320px; padding: var(--space-3); background: var(--bg-100); border: 1px solid var(--line-100); border-radius: var(--radius-lg); box-shadow: var(--shadow-overlay); color: var(--ink); font-size: 13px; }
+.app-usage__panel table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.app-usage__panel th, .app-usage__panel td { padding: 3px 0; text-align: right; font-weight: 400; }
+.app-usage__panel th:first-child { text-align: left; }
+.app-usage__panel thead th { color: var(--ink-muted); }
+.app-usage__panel td, .app-usage__panel thead th:not(:first-child) { width: 66px; }
+.app-usage__panel tfoot th, .app-usage__panel tfoot td { font-weight: 600; border-top: 1px solid var(--line-100); }
+.app-usage__panel > small { color: var(--ink-muted); }
+/* The AI drawing follows the switch in the main window; no switch of its own here. */
+.app-monitor .lg .lg-bar { display: none; }

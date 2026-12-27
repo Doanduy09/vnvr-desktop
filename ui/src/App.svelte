@@ -3,6 +3,8 @@
   import { setLucideProps } from '@lucide/svelte/context';
   import { app } from './lib/app.svelte.ts';
   import { t } from './lib/i18n.svelte.ts';
+  import MonitorRoot from './components/MonitorRoot.svelte';
+  import { parseMonitor } from './lib/monitor.ts';
   import TopBar from './components/TopBar.svelte';
   import StatsPrompt from './components/StatsPrompt.svelte';
   import NavRail from './components/NavRail.svelte';
@@ -46,7 +48,11 @@
   // Lucide at 16px, 1.75 stroke, as the design system asks.
   setLucideProps({ size: 16, strokeWidth: 1.75, class: 'vn-ico' });
 
+  // The second-screen window loads the same page with a target in its address.
+  const monitor = parseMonitor(location.search);
+
   onMount(() => {
+    if (monitor) return;
     void chrome.init();
     // Updates start once the language is loaded, for their messages.
     void app.init().then(() => updates.init());
@@ -54,10 +60,13 @@
 
   // The notification center follows the core, also after "Try again".
   $effect(() => {
-    if (app.ready && app.core) notices.init(app.core);
+    if (!monitor && app.ready && app.core) notices.init(app.core);
   });
 </script>
 
+{#if monitor}
+  <MonitorRoot initial={monitor} />
+{:else}
 <!-- Before the top bar exists (boot) and over the setup wizard, this strip moves the window. -->
 {#if chrome.kind !== 'none' && (!app.ready || app.setupOpen)}<div class="app-dragstrip" data-tauri-drag-region></div>{/if}
 <WindowControls />
@@ -124,4 +133,5 @@
   {#if isWeb}<ConfirmPasswordDialog />{/if}
   <Toaster />
   <PictureZoom />
+{/if}
 {/if}

@@ -3603,5 +3603,14 @@
   "Clear selection": "Bỏ chọn",
   "Select all": "Chọn tất cả",
   "Skip": "Bỏ qua",
-  "Try all again ({count})": "Thử lại tất cả ({count})"
+  "Try all again ({count})": "Thử lại tất cả ({count})",
+  "App window": "Cửa sổ ứng dụng",
+  "CPU is the share of this whole computer. Other apps are not counted.": "CPU tính theo phần trăm của cả máy này. Không tính các ứng dụng khác.",
+  "No cameras in this view yet. Add them on the Live page.": "Khung nhìn này chưa có camera. Hãy thêm ở trang Trực tiếp.",
+  "Open in a separate window for a second screen": "Mở trong cửa sổ riêng để đưa sang màn hình ngoài",
+  "Processor and memory used by VNVR": "CPU và RAM mà VNVR đang dùng",
+  "Second screen": "Màn hình ngoài",
+  "This camera is no longer in VNVR.": "Camera này không còn trong VNVR.",
+  "Video and AI helpers": "Xử lý video và AI",
+  "VNVR: second screen": "VNVR: màn hình ngoài"
 }

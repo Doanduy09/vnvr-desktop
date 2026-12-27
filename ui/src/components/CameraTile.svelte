@@ -39,6 +39,7 @@
   import { PictureZoom, zoomable } from '../lib/zoom.svelte.ts';
   import { clock } from '../lib/timeline.ts';
   import Pencil from '@lucide/svelte/icons/pencil';
+  import Monitor from '@lucide/svelte/icons/monitor';
   import User from '@lucide/svelte/icons/user';
 
   interface Props {
@@ -56,8 +57,10 @@
     channelKey: string | null;
     onselect: () => void;
     onmaximize: () => void;
+    /** The second-screen window: the picture and its state, nothing to press. */
+    bare?: boolean;
   }
-  let { device, channel, number, stream, selected, maximized, pinned = false, onpin, onremove, channelKey, onselect, onmaximize }: Props = $props();
+  let { device, channel, number, stream, selected, maximized, pinned = false, onpin, onremove, channelKey, onselect, onmaximize, bare = false }: Props = $props();
 
   // One zoom for live and playback: switching between them keeps the spot.
   const zoom = new PictureZoom();
@@ -269,7 +272,7 @@
     class:vn-tile--remote={viewers.length > 0}
     class:app-zoom={zoom.on && maximized}
     use:zoomable={{ zoom, free: maximized }}
-    use:dragChannel={{ key: maximized ? null : channelKey, label: channel.name }}
+    use:dragChannel={{ key: maximized || bare ? null : channelKey, label: channel.name }}
     role="button"
     tabindex="0"
     aria-pressed={selected}
@@ -278,9 +281,9 @@
     ondblclick={onmaximize}
     oncontextmenu={(e) => {
       e.preventDefault();
-      if (channelKey) app.toggleOriginalAspect(channelKey);
+      if (channelKey && !bare) app.toggleOriginalAspect(channelKey);
     }}
-    title={original ? t('Right-click to stretch to the tile') : t('Right-click to show the original aspect ratio')}
+    title={bare ? undefined : original ? t('Right-click to stretch to the tile') : t('Right-click to show the original aspect ratio')}
     onkeydown={onKey}
   >
     {#if live && poster && !shown && !held}
@@ -339,7 +342,7 @@
     </div>
     <div class="vn-tile__bottom">
       {#if app.tileInfo}<span class="vn-chip vn-chip--data" title={quality === 'standard' ? t('The Hub has used this month\'s HD remote viewing. The Hub owner can upgrade to VNVR Cloud for HD.') : undefined}>{dataChip}</span>{/if}
-      <span class="app-tile__actions">
+      {#if !bare}<span class="app-tile__actions">
         {#if talking === 'on'}<span class="vn-chip app-tile__rec"><span class="app-pb__rec-dot"></span>{t('Talking')}</span>{/if}
         {#if maximized || zoom.on}<ZoomControl {zoom} free={maximized} />{/if}
         {#if clip}<span class="vn-chip app-tile__rec"><span class="app-pb__rec-dot"></span>REC {elapsed(tick - clip.at)}</span>{/if}
@@ -379,6 +382,9 @@
             {#if pinned}<PinOff size={14} />{:else}<Pin size={14} />{/if}
           </button>
         {/if}
+        {#if channelKey}
+          <button class="app-tile__btn" title={t('Open in a separate window for a second screen')} aria-label={t('Second screen')} onclick={(e) => { e.stopPropagation(); void app.openMonitor({ kind: 'camera', key: channelKey }); }}><Monitor size={14} /></button>
+        {/if}
         <button
           class="app-tile__btn"
           title={maximized ? t('Back to the grid (Esc)') : t('Maximize (Enter)')}
@@ -407,7 +413,7 @@
             {#if app.fullscreen}<Shrink size={14} />{:else}<Expand size={14} />{/if}
           </button>
         {/if}
-      </span>
+      </span>{/if}
     </div>
   </div>
 {:else}
@@ -416,6 +422,6 @@
     role="region"
     aria-label={t('Empty tile {number}', { number })}
   >
-    <div class="vn-tile__state"><Plus /><span>{t('Drag a camera here')}</span><small>{t('or click one in the device list')}</small></div>
+    {#if !bare}<div class="vn-tile__state"><Plus /><span>{t('Drag a camera here')}</span><small>{t('or click one in the device list')}</small></div>{/if}
   </div>
 {/if}

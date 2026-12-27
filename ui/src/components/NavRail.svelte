@@ -15,6 +15,7 @@
   import Settings from '@lucide/svelte/icons/settings';
   import HardHat from '@lucide/svelte/icons/hard-hat';
   import AccountMenu from './AccountMenu.svelte';
+  import UsageStatus from './UsageStatus.svelte';
   import type { AIState } from '../core/index.ts';
   import { aiStateLabel } from '../lib/ai-text.ts';
 
@@ -68,5 +69,6 @@
     </button>
   {/each}
   <span class="app-spacer"></span>
+  <UsageStatus />
   <AccountMenu />
 </nav>

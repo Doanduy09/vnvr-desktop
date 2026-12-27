@@ -3,7 +3,8 @@ import type { EventKind } from '../core/types.ts';
 
 import { untrack } from 'svelte';
 import { createCore, useMock, type CoreClient, type Device, type HelloResult, SettingKey, type Stats } from '../core/index.ts';
-import { setFullscreen, setTrayLabels } from '../core/tauri.ts';
+import { openMonitorWindow, setFullscreen, setTrayLabels } from '../core/tauri.ts';
+import { monitorQuery, type MonitorTarget } from './monitor.ts';
 import { applyTheme, parseTheme, type Theme } from './theme.ts';
 import { currentLanguage, isLanguage, loadLanguage, systemLanguage, t } from './i18n.svelte.ts';
 import { siblingKey, addAllToSlots, addRow, removeRow, pageSize, TEMPLATES, MAX_EXTRA_ROWS, LAYOUTS, addToSlots, isBigTile, keyOf, layoutFor, parseKey, parseViews, removeFromSlots, tileCount, trimSlots, type Slots, type WallView, parseLayout, parseTourSeconds, streamFor, type ChannelKey, type Layout, inOrder } from './wall.ts';
@@ -721,6 +722,20 @@ class AppState {
     if (this.maximized !== key) this.toggleMaximize(key);
     this.fullscreen = true;
     void setFullscreen(true);
+  }
+
+  /** Shows a grid or a camera in its own window, for a second screen. */
+  async openMonitor(target: MonitorTarget): Promise<void> {
+    try {
+      await openMonitorWindow(monitorQuery(target), t('VNVR: second screen'));
+    } catch (e) {
+      toast(errorText(e), { kind: 'danger' });
+    }
+  }
+
+  /** The views as saved now: the second-screen window follows edits made in the main one. */
+  storedViews(): WallView[] {
+    return parseViews(readJson(VIEWS_KEY));
   }
 
   /** The camera detail's ‹ ›: the next or previous camera of the same recorder, still maximized. */

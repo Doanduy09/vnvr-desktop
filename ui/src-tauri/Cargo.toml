@@ -22,6 +22,8 @@ tokio = { version = "1", features = ["net", "io-util", "sync", "time", "macros",
 tauri-plugin-updater = "2"
 # The AI video lab's file picker (pick_video).
 tauri-plugin-dialog = "2"
+# CPU and memory shown in the app (usage.rs).
+sysinfo = { version = "0.37", default-features = false, features = ["system"] }
 
 [target.'cfg(unix)'.dependencies]
 # kill(2) with SIGTERM for the bundled core the shell starts on macOS.
