@@ -13,6 +13,7 @@
   import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
   import VideoOff from '@lucide/svelte/icons/video-off';
   import { canPlayHevc, plan } from '../lib/video/codec.ts';
+  import { addReport } from '../lib/video/reports.ts';
   import { decoding } from '../lib/video/decoding.svelte.ts';
   import { toast } from '../lib/toast.svelte.ts';
   import { keyOf } from '../lib/wall.ts';
@@ -115,6 +116,10 @@
   const WORKS_MS = 10_000;
   /** Give up on a track that has not started playing after this long. */
   const START_TIMEOUT_MS = 15000;
+  /** Converting is tried with the graphics hardware, then without (transcode.go). */
+  const CONVERT_TIMEOUT_MS = 40_000;
+  /** This many short-lived videos in a row offer the report, picture or not. */
+  const UNSTABLE = 3;
 
   let video = $state<HTMLVideoElement>() as HTMLVideoElement;
   let player: Player | null = null;
@@ -148,6 +153,8 @@
   let tries = 0;
   let since = Date.now();
   let stuck = $state(false);
+  /** Times in a row the video broke off soon after it started. */
+  let restarts = $state(0);
   $effect(() => {
     void deviceId;
     void channel;
@@ -158,6 +165,7 @@
     stuck = false;
     history = [];
     tries = 0;
+    restarts = 0;
   });
   // Counts across retries: only a picture, or another video, starts it again.
   $effect(() => {
@@ -186,8 +194,15 @@
     return () => clearTimeout(id);
   });
 
+  $effect(() => {
+    if (!shown || restarts === 0) return;
+    const id = setTimeout(() => (restarts = 0), STEADY_MS);
+    return () => clearTimeout(id);
+  });
+
   const stepNow = (): VideoStep => (player ? (player.step?.() ?? 'format') : 'service');
 
+  /** What the video did so far, to copy and send; works at any time. */
   function reportText(): string {
     // Between two tries there is no player: the last failure says where.
     const last = history.at(-1)?.split(' ')[1]?.replace(':', '') as VideoStep | undefined;
@@ -207,7 +222,7 @@
       step,
       status,
       attempts: tries,
-      seconds: Math.round((Date.now() - since) / 1000),
+      seconds: shown ? 0 : Math.round((Date.now() - since) / 1000),
       player: player?.detail?.() ?? '',
       video: `state ${video.readyState}, ${video.videoWidth}x${video.videoHeight}, at ${video.currentTime.toFixed(1)}, frames ${q?.totalVideoFrames ?? '?'}, paused ${video.paused}, error ${video.error ? `${video.error.code} ${video.error.message}` : 0}`,
       history,
@@ -217,8 +232,10 @@
   // A video that says it is offline has given up for now: no need to wait.
   $effect(() => {
     const due = !shown && !failed && fallback !== 'none' && status !== 'login' && status !== 'locked' && (stuck || status === 'offline');
-    report = due ? reportText : null;
+    report = due || restarts >= UNSTABLE ? reportText : null;
   });
+
+  $effect(() => addReport(key, !!playbackStart, reportText));
 
   const unsubscribe = core.onStreamState((s) => {
     if (s.trackId !== trackId) return;
@@ -449,7 +466,7 @@
         reopen('reconnecting', '', why);
       }, !playbackStart);
       player = p;
-      const res = await within(p.start().then(() => 'ok' as const), START_TIMEOUT_MS);
+      const res = await within(p.start().then(() => 'ok' as const), converting ? CONVERT_TIMEOUT_MS : START_TIMEOUT_MS);
       if (gen !== generation) return;
       if (res === 'timeout') {
         reopen('offline', t('The device did not answer in time.'), `no video in time (${p.detail?.() ?? ''})`);
@@ -542,7 +559,8 @@
     if (!mine && !shown) choice.webviewFailed();
     const played = playingSince ? Date.now() - playingSince : 0;
     if (played >= STEADY_MS) attempt = 0;
-    note(log || next);
+    restarts = played >= STEADY_MS ? 0 : restarts + 1;
+    note(played ? `${log || next} (played ${Math.round(played / 1000)} s)` : log || next);
     playingSince = 0;
     const quick = quickReopen(!!playbackStart, next, played);
     const wait = retryDelay(!!playbackStart, next, attempt++);

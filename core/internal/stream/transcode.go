@@ -54,7 +54,9 @@ func NewTranscoder(path string, log *slog.Logger) *Transcoder {
 	switch runtime.GOOS {
 	case "windows":
 		// Media Foundation: the H.264 encoder that comes with Windows.
-		t.encoder = []string{"-c:v", "h264_mf"}
+		// low_delay here is for the encoder: without it Media Foundation
+		// holds pictures back (the flag before -i only reaches the decoder).
+		t.encoder = []string{"-c:v", "h264_mf", "-flags", "low_delay"}
 		t.hwaccel = []string{"-hwaccel", "d3d11va"}
 	case "darwin":
 		t.encoder = []string{"-c:v", "h264_videotoolbox", "-realtime", "1"}
@@ -124,6 +126,8 @@ type converted struct {
 	first  []byte
 	cancel context.CancelFunc
 	done   chan struct{}
+	// err says why the video ended; set before msgs is closed.
+	err error
 }
 
 func (t *Transcoder) start(ctx context.Context, src MSEStream, hw []string, release func()) (*converted, error) {
@@ -206,6 +210,7 @@ func (t *Transcoder) start(ctx context.Context, src MSEStream, hw []string, rele
 			close(started)
 		}
 		ready <- err
+		started := err == nil
 		for err == nil {
 			var msg []byte
 			if msg, err = readUntil(out, "mdat"); err == nil {
@@ -216,9 +221,14 @@ func (t *Transcoder) start(ctx context.Context, src MSEStream, hw []string, rele
 				}
 			}
 		}
+		// Ended by itself, not closed by us.
+		ended := started && run.Err() == nil
 		cancel()
 		<-fed
-		_ = cmd.Wait()
+		exit := cmd.Wait()
+		if ended {
+			c.err = fmt.Errorf("stream: the converted video ended: %v; ffmpeg: %v %s", err, exit, stderr.last())
+		}
 	}()
 
 	stop := func(err error) (*converted, error) {
@@ -259,6 +269,9 @@ func (c *converted) Next(ctx context.Context) ([]byte, error) {
 	select {
 	case b, ok := <-c.msgs:
 		if !ok {
+			if c.err != nil {
+				return nil, c.err
+			}
 			return nil, errors.New("stream: the converted video ended")
 		}
 		return b, nil
