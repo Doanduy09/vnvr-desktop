@@ -53,12 +53,20 @@ More things to try:
 
 ## H.265 cameras
 
-VNVR plays H.265 (HEVC) as it comes, without re-encoding, so it needs the operating system's H.265 decoder:
+There is nothing to install. VNVR picks how to play an H.265 (HEVC) camera:
 
-- **macOS**: built in.
-- **Windows**: the app uses Windows' decoder. If H.265 cameras show black or keep reconnecting while H.264 cameras play, install **HEVC Video Extensions** from the Microsoft Store (a GPU with HEVC decoding makes it lighter), or set the camera's main stream to H.264, or use **SD** if the sub stream is H.264.
+1. **On the graphics chip** (Windows and macOS): live video keeps the camera's full resolution and the computer has little work.
+2. **In the app window:** when the first way does not work, and for playback, while you listen to sound and for cameras of another Hub. If the computer cannot decode H.265, VNVR converts the video to H.264 and the tile shows **H265c**; this uses more of the processor.
 
-H.265 clips saved by VNVR open in QuickTime on macOS; on Windows the Windows player also needs HEVC Video Extensions.
+VNVR changes to the second way by itself when the first shows no picture. If the picture still has wrong colours, lies outside its tile, stands still or does not appear:
+
+- **All cameras:** turn off **Settings › General › Live wall › Play H.265 with the graphics chip**. It takes effect at once.
+- **One camera:** show that camera alone, and in the **Camera** tab choose **H.264** under **H.265 decoding**. Choose **Auto** to go back to the default.
+- **Still no picture:** use **SD** if the sub stream is H.264, or set the camera's main stream to H.264.
+
+To ask for help, press **Copy report** under **Video report** in the **Camera** tab while the problem is there, and send it to the VNVR team.
+
+H.265 clips saved by VNVR open in QuickTime on macOS. To open them in the Windows player, install **HEVC Video Extensions** from the Microsoft Store.
 
 ## The scan finds nothing
 

@@ -53,12 +53,20 @@ Thêm vài cách:
 
 ## Camera H.265
 
-VNVR phát H.265 (HEVC) trực tiếp, không chuyển mã, nên cần trình giải mã H.265 của hệ điều hành:
+Bạn không cần cài thêm gì. VNVR tự chọn cách phát camera H.265 (HEVC):
 
-- **macOS**: có sẵn.
-- **Windows**: ứng dụng dùng bộ giải mã của Windows. Nếu camera H.265 hiện màn đen hoặc kết nối lại liên tục trong khi camera H.264 vẫn chạy, hãy cài **HEVC Video Extensions** từ Microsoft Store (máy có GPU hỗ trợ giải mã HEVC sẽ chạy nhẹ hơn), hoặc đổi luồng chính của camera sang H.264, hoặc dùng **SD** nếu luồng phụ là H.264.
+1. **Bằng chip đồ hoạ** (Windows và macOS): hình trực tiếp giữ nguyên độ phân giải của camera và máy chạy nhẹ.
+2. **Trong cửa sổ ứng dụng:** khi cách trên không dùng được, và khi xem lại, khi đang nghe tiếng hoặc khi xem camera của Hub khác. Nếu máy không giải mã được H.265, VNVR đổi video sang H.264 và ô hiện nhãn **H265c**; cách này dùng nhiều bộ xử lý hơn.
 
-Clip H.265 lưu từ VNVR mở được bằng QuickTime trên macOS; trên Windows cũng cần HEVC Video Extensions để phát bằng trình phát của Windows.
+VNVR tự chuyển sang cách thứ hai khi cách thứ nhất không ra hình. Nếu hình vẫn sai màu, lệch khỏi ô, đứng hoặc không lên:
+
+- **Tất cả camera:** tắt **Cài đặt › Chung › Màn hình giám sát › Phát H.265 bằng chip đồ hoạ**. Có hiệu lực ngay.
+- **Chỉ một camera:** mở riêng camera đó, trong tab **Camera** chọn **H.264** ở **Giải mã H.265**. Chọn lại **Tự động** để về mặc định.
+- **Vẫn không được:** dùng **SD** nếu luồng phụ là H.264, hoặc đổi luồng chính của camera sang H.264.
+
+Để nhờ trợ giúp, bấm **Sao chép báo cáo** ở **Báo cáo video** trong tab **Camera** ngay khi đang bị lỗi, rồi gửi cho nhóm VNVR.
+
+Clip H.265 lưu từ VNVR mở được bằng QuickTime trên macOS. Để mở bằng trình phát của Windows, cài **HEVC Video Extensions** từ Microsoft Store.
 
 ## Không tìm thấy thiết bị khi quét
 
