@@ -14,6 +14,10 @@
   import { VENDOR_LABELS, cloudProvider, deviceAddress } from '../lib/device-form.ts';
   import type { StreamInfo, StreamKind } from '../core/index.ts';
   import DecodingChoice from './DecodingChoice.svelte';
+  import { reportOf } from '../lib/video/reports.ts';
+  import { copyText } from '../lib/clipboard.ts';
+  import { toast } from '../lib/toast.svelte.ts';
+  import ClipboardCopy from '@lucide/svelte/icons/clipboard-copy';
   import PtzControl from './PtzControl.svelte';
   import SecuritySection from './SecuritySection.svelte';
   import PanelRightClose from '@lucide/svelte/icons/panel-right-close';
@@ -221,6 +225,13 @@
       saving = false;
     }
   }
+
+  async function copyReport(of: ChannelKey) {
+    const text = reportOf(of);
+    if (!text) return toast(t('This camera has no video to report on right now.'), { kind: 'danger' });
+    await copyText(text);
+    toast(t('Report copied. Send it to the VNVR team by Zalo or email.'));
+  }
 </script>
 
 <div class="app-inspector" class:app-inspector--embedded={embedded}>
@@ -288,6 +299,10 @@
             </div>
           </div>
           <DecodingChoice channelKey={key} />
+          <div class="app-setting">
+            <div class="app-setting__label"><b>{t('Video report')}</b><span>{t('If the video misbehaves, copy this and send it to the VNVR team.')}</span></div>
+            <button class="vn-btn vn-btn--sm" onclick={() => void copyReport(key)}><ClipboardCopy size={14} />{t('Copy report')}</button>
+          </div>
           <div class="app-actions">
             <!-- Maximized, the detail's tab row has it. -->
             {#if !embedded}<button class="vn-btn" disabled={saving || !channel.online} onclick={snapshot}><Camera />{t('Snapshot')}</button>{/if}

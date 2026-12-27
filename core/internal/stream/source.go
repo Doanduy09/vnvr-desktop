@@ -61,6 +61,13 @@ func (g *HTTPGateway) serveSource(w http.ResponseWriter, r *http.Request, t *tra
 	for {
 		frag, err := src.Next(ctx)
 		if err != nil {
+			// Ended by the source, not by the player: say why, for the log
+			// and the player's video report.
+			if ctx.Err() == nil {
+				g.log.Warn("video ended", "track", t.id, "err", err)
+				b, _ := json.Marshal(map[string]string{"type": "ended", "value": err.Error()})
+				_ = ws.Write(ctx, websocket.MessageText, b)
+			}
 			ws.Close(websocket.StatusNormalClosure, "")
 			return
 		}

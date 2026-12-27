@@ -159,6 +159,8 @@ export class MsePlayer implements Player {
   private linked = false;
   /** The format the gateway chose; without a video codec only sound plays. */
   private mime = '';
+  /** Why the core ended the video, in its words. */
+  private ended = '';
   /** Up to where media was removed. Removing may free nothing, so never twice. */
   private cutAt = 0;
   /** Times in a row the next data did not fit. */
@@ -224,6 +226,8 @@ export class MsePlayer implements Player {
             } catch {
               reject(new Error(UNSUPPORTED));
             }
+          } else if (msg.type === 'ended') {
+            this.ended = msg.value;
           } else if (msg.type === 'error') {
             reject(new Error(msg.value));
             this.onfail(msg.value);
@@ -396,7 +400,7 @@ export class MsePlayer implements Player {
       buffer = 'closed';
     }
     const idle = ((performance.now() - this.dataAt) / 1000).toFixed(1);
-    return `${this.mime || 'no format yet'}, data ${idle} s ago, keyframe gap ${this.keys.gap.toFixed(1)} s, at ${v.currentTime.toFixed(1)}, skipped ${this.hevc.skipped}, buffer ${buffer}, error ${v.error ? `${v.error.code} ${v.error.message}`.trim() : 0}`;
+    return `${this.mime || 'no format yet'}, data ${idle} s ago, keyframe gap ${this.keys.gap.toFixed(1)} s, at ${v.currentTime.toFixed(1)}, skipped ${this.hevc.skipped}, buffer ${buffer}, error ${v.error ? `${v.error.code} ${v.error.message}`.trim() : 0}${this.ended ? `, core: ${this.ended}` : ''}`;
   }
 
   isHevc(): boolean {
