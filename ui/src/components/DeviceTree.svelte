@@ -145,6 +145,9 @@
 
   {#if app.devices.length || app.groups.length}<TreeFilter bind:value={query} found={shown.reduce((n, e) => n + entryCount(e), 0)} />{/if}
 
+  <!-- Only the list scrolls; the title, its buttons and the search stay put. -->
+  <div class="app-tree__list">
+
   {#each shown as e (e.kind === 'group' ? `g:${e.group.id}` : e.device.id)}
     {#if e.kind === 'camera'}
       {@render cameraRow(e.device, false)}
@@ -216,6 +219,7 @@
   {:else}
     <p class="app-tree__hint">{filtering ? t('No camera or device matches “{query}”.', { query: query.trim() }) : t('No devices yet.')}</p>
   {/each}
+  </div>
 </nav>
 
 <DeviceMenu bind:this={menuRef} />

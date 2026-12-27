@@ -17,6 +17,8 @@
   import CameraDetail from './CameraDetail.svelte';
   import CameraTile from './CameraTile.svelte';
   import DeviceTree from './DeviceTree.svelte';
+  import ColumnResizer from './ColumnResizer.svelte';
+  import { side } from '../lib/side.svelte.ts';
   import DeviceStrip from './DeviceStrip.svelte';
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
@@ -378,11 +380,11 @@
 
 <svelte:window onkeydown={onKey} onkeyup={onKeyUp} onblur={() => keyHold?.release()} />
 
-<div class="app-wall">
+<div class="app-wall" style:--side-col="{side.width}px">
   {#if app.devicesCollapsed}
     <aside class="app-wall__strip"><DeviceStrip /></aside>
   {:else}
-    <aside class="app-wall__tree"><DeviceTree /></aside>
+    <aside class="app-wall__tree"><DeviceTree /><ColumnResizer /></aside>
   {/if}
 
   <section class="app-wall__body" aria-label={t('Live wall')}>

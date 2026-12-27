@@ -15,6 +15,8 @@ The **Live** page has the device list on the left and the live wall beside it. W
 - **Zoom into detail (up to 10×):** in single view, scroll where you want to look or use the magnifier button, then drag to move the picture. In the grid, hold Ctrl (⌘ on a Mac) while you scroll and drag. Click the zoom value (such as 2.0×) for the whole picture. Playback and event videos work the same way. HD shows more detail.
 - **Original aspect ratio:** right-click a tile to switch between stretched to the tile and the camera's own aspect ratio.
 
+Drag the right edge of the device list to make it wider or narrower (double-click the edge for the usual width); Playback uses the same width. Only the list scrolls: the search box and buttons stay put.
+
 Collapse the device list with **Hide devices** for more room.
 
 ### HD and SD

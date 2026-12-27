@@ -15,6 +15,8 @@ Trang **Trực tiếp** có danh sách thiết bị bên trái và màn hình gi
 - **Phóng to chi tiết (tới 10 lần):** khi xem một camera, cuộn chuột tại chỗ cần xem hoặc bấm nút kính lúp, rồi kéo để di chuyển hình. Ở lưới thì giữ thêm Ctrl (Mac: ⌘) khi cuộn và kéo. Bấm vào số lần phóng (ví dụ 2.0×) để về toàn hình. Xem lại và video sự kiện dùng y như vậy. Bật HD để thấy rõ hơn.
 - **Tỉ lệ gốc:** bấm chuột phải vào ô để chuyển giữa kéo giãn vừa ô và tỉ lệ gốc của camera.
 
+Kéo mép phải của danh sách thiết bị để mở rộng hoặc thu hẹp (bấm đúp vào mép để về mặc định); trang Xem lại dùng chung độ rộng này. Chỉ phần danh sách cuộn, ô tìm kiếm và các nút giữ nguyên.
+
 Thu gọn danh sách thiết bị bằng **Ẩn danh sách thiết bị** để có thêm chỗ.
 
 ### HD và SD
