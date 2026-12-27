@@ -23,6 +23,22 @@ Trên lưới nhiều ô, VNVR mở **luồng phụ (SD)** để tiết kiệm b
 
 Trạng thái ô: **Đang kết nối…**, **Đang kết nối lại…** (VNVR tự thử lại), **Mất tín hiệu** (camera hoặc kênh đang ngoại tuyến).
 
+## Màn hình ngoài
+
+Để xem camera trên màn hình thứ hai, bấm **Màn hình ngoài** trên thanh công cụ. VNVR mở một cửa sổ riêng chỉ có hình: lưới đang xem, hoặc camera đang xem riêng. Nút cùng tên trên mỗi ô mở riêng camera đó. Kéo cửa sổ sang màn hình kia rồi bấm **Toàn màn hình** (hoặc phím F).
+
+- Rê chuột để hiện thanh điều khiển: tên màn hình hoặc camera, chuyển trang, **Quay lại lưới** và **Toàn màn hình**. Để yên vài giây thì thanh tự ẩn.
+- Bấm đúp vào một ô để xem riêng camera đó, bấm đúp lần nữa để quay lại lưới.
+- Phím: ← / → hoặc Page Up/Page Down để chuyển trang; Esc để thoát toàn màn hình, rồi quay lại lưới.
+- Khi bạn thay đổi cách xếp ở cửa sổ chính, cửa sổ phụ cập nhật theo. **Tự chuyển trang** cũng áp dụng nếu đã bật khi mở cửa sổ phụ.
+- Chỉ có một cửa sổ phụ: bấm nút ở nơi khác thì cửa sổ đó đổi sang nội dung mới. Đóng cửa sổ chính thì cửa sổ phụ cũng đóng.
+- Cửa sổ phụ chỉ để xem: không có âm thanh, chụp ảnh, ghi clip hay khung nhận diện AI. Những việc đó làm ở cửa sổ chính.
+- Mở cả hai cửa sổ cùng xem thì máy phải giải mã video nhiều hơn.
+
+## CPU và RAM đang dùng
+
+Cuối thanh bên trái hiện phần **CPU** và **RAM** mà VNVR đang dùng. Bấm vào để xem từng phần: **Cửa sổ ứng dụng**, **Dịch vụ VNVR**, **Xử lý video và AI** và **Tổng**. CPU tính theo phần trăm của cả máy; không tính các ứng dụng khác.
+
 ## Âm thanh và đàm thoại hai chiều
 
 - **Nghe:** nút loa trên ô, hoặc cạnh các tab khi xem một camera. Mỗi lúc chỉ nghe một camera; loa trong danh sách thiết bị cho biết camera nào. Nút bị mờ nghĩa là luồng không có tiếng: thử HD, hoặc bật âm thanh cho kênh đó trong đầu ghi.

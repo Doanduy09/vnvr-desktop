@@ -318,7 +318,7 @@
       <div data-theme="dark" class="vn-tile__state {again ? 'app-tile__state--retry' : 'app-tile__state--busy'}"><LoadRing label={again ? t('Reconnecting…') : t('Connecting…')} /></div>
     {/if}
 
-    {#if maximized && !replay && !offline && channelKey && !device.remote}
+    {#if maximized && !bare && !replay && !offline && channelKey && !device.remote}
       <LiveGuard deviceId={device.id} channel={channel.index} fit={original ? aspect : undefined} transform={zoom.css} lag={() => surface?.lag() ?? 0} />
     {/if}
 

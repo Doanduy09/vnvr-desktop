@@ -1080,5 +1080,3 @@ html[data-chrome] .app-setup__inner { padding-top: 48px; }
 .app-usage__panel td, .app-usage__panel thead th:not(:first-child) { width: 66px; }
 .app-usage__panel tfoot th, .app-usage__panel tfoot td { font-weight: 600; border-top: 1px solid var(--line-100); }
 .app-usage__panel > small { color: var(--ink-muted); }
-/* The AI drawing follows the switch in the main window; no switch of its own here. */
-.app-monitor .lg .lg-bar { display: none; }

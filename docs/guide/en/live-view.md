@@ -23,6 +23,22 @@ On a grid of several tiles VNVR opens the **sub stream (SD)** to save bandwidth;
 
 Tile states: **Connecting…**, **Reconnecting…** (VNVR retries on its own), **Signal lost** (the camera or channel is offline).
 
+## Second screen
+
+To watch on a second display, press **Second screen** in the toolbar. VNVR opens a separate window with pictures only: the grid on screen, or the camera shown alone. The button of the same name on each tile opens that camera. Drag the window to the other display and press **Full screen** (or F).
+
+- Move the mouse to show the bar: the name of the view or camera, paging, **Back to the grid** and **Full screen**. It hides after a few seconds.
+- Double-click a tile to see that camera alone, and again to go back.
+- Keys: ← / → or Page Up/Page Down to page; Esc leaves full screen, then goes back to the grid.
+- When you rearrange the view in the main window, the second one follows. **Auto-tour** applies too, if it was on when you opened the second window.
+- There is one second window: pressing the button elsewhere changes what it shows. Closing the main window closes it too.
+- It is for watching only: no sound, snapshots, clips or AI boxes. Use the main window for those.
+- With both windows playing, the computer decodes more video.
+
+## CPU and RAM in use
+
+The foot of the left bar shows the **CPU** and **RAM** VNVR is using. Press it for the parts: **App window**, **VNVR service**, **Video and AI helpers** and **Total**. CPU is the share of the whole computer; other apps are not counted.
+
 ## Sound and two-way talk
 
 - **Listen:** the speaker button on a tile, or next to the tabs in the camera view. One camera is heard at a time; a speaker in the device list shows which. The button is grey when the stream has no sound: try HD, or turn audio on for the camera in the recorder.
