@@ -31,6 +31,15 @@ folder on Windows), next to FFmpeg's licence text and build notes.
   `ffmpeg` beside it.
 - FFmpeg is a trademark of Fabrice Bellard, originator of the FFmpeg project.
 
+### FFmpeg libraries in the app's video player
+
+- libavformat, libavcodec and libavutil from the same source, under the same
+  licence, linked statically into `vnvr-player.exe` (Windows) and the VNVR app
+  (macOS). Only the parts that read H.264 and H.265 video are built in; the
+  options are in `scripts/build-ffmpeg/player.go`.
+- To use your own build of these libraries: `go -C scripts/build-ffmpeg run . -player`,
+  then build the app (`docs/release.md`).
+
 ### dav1d (inside `ffmpeg`)
 
 - Licence: BSD-2-Clause. Copyright (c) VideoLAN and dav1d authors. Full text:

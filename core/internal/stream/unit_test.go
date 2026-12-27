@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -614,4 +615,64 @@ func TestSidecarStartFails(t *testing.T) {
 	s3 := NewSidecar(Options{Binary: "/nonexistent/go2rtc"})
 	s3.Stop() // stop before start returns
 	s3.Stop()
+}
+
+// The app's own player reads the ticket's stream as MP4 over HTTP.
+func TestGatewayMP4(t *testing.T) {
+	got := make(chan *http.Request, 1)
+	gone := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got <- r
+		w.Write([]byte("moov"))
+		w.(http.Flusher).Flush()
+		<-r.Context().Done()
+		close(gone)
+	}))
+	defer srv.Close()
+	g, err := NewGateway(&fakeUpstream{ep: Endpoint{APIURL: srv.URL, Username: "user", Password: "pass"}}, GatewayOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer g.Shutdown(context.Background())
+	mp4 := func(tk Ticket, token string) *http.Response {
+		t.Helper()
+		resp, err := http.Get("http://" + g.Addr() + "/mp4/" + tk.TrackID + "?src=other&token=" + url.QueryEscape(token))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { resp.Body.Close() })
+		return resp
+	}
+
+	tk, _ := g.Issue("d1c1s", 0)
+	if resp := mp4(tk, "nope"); resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("wrong token: %d", resp.StatusCode)
+	}
+	resp := mp4(tk, tk.Token)
+	first := make([]byte, 4)
+	if _, err := io.ReadFull(resp.Body, first); err != nil || string(first) != "moov" {
+		t.Fatalf("status %d, first bytes %q, %v: not passed on at once", resp.StatusCode, first, err)
+	}
+	r := <-got
+	if r.URL.Path != "/api/stream.mp4" || r.URL.Query().Get("src") != "d1c1s" || r.URL.Query().Has("token") {
+		t.Fatalf("asked go2rtc for %s", r.URL)
+	}
+	if u, p, _ := r.BasicAuth(); u != "user" || p != "pass" {
+		t.Fatal("no go2rtc login")
+	}
+	if resp := mp4(tk, tk.Token); resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("reuse: %d", resp.StatusCode)
+	}
+	g.Close(tk.TrackID)
+	select {
+	case <-gone:
+	case <-time.After(2 * time.Second):
+		t.Fatal("Close leaves the stream open")
+	}
+
+	// Another Hub's camera has no go2rtc stream here.
+	far, _ := g.IssueSource(func(context.Context, string) (MSEStream, error) { return nil, io.EOF }, 0)
+	if resp := mp4(far, far.Token); resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("remote source: %d", resp.StatusCode)
+	}
 }

@@ -3,6 +3,7 @@
   import { t } from '../lib/i18n.svelte.ts';
   import { app } from '../lib/app.svelte.ts';
   import type { ChannelKey } from '../lib/wall.ts';
+  import { native } from '../lib/video/native.svelte.ts';
   import { decoding, type Decoding } from '../lib/video/decoding.svelte.ts';
 
   let { channelKey }: { channelKey: ChannelKey } = $props();
@@ -12,7 +13,9 @@
   const how = $derived(decoding.of(channelKey));
   /** Nothing to choose for a camera without H.265. */
   const shown = $derived(how !== 'auto' || channel?.main.codec === 'h265' || channel?.sub.codec === 'h265' || decoding.sawHevc(channelKey));
-  const plays = $derived(decoding.plays(channelKey, stream));
+  /** In the app's own player, or the webview. */
+  const own = $derived(native.available && !app.lookup(channelKey).device?.remote && !native.avoids(`${channelKey}/${stream}`));
+  const plays = $derived(own || decoding.plays(channelKey, stream));
 
   const choices = $derived<{ id: Decoding; label: string; title: string }[]>([
     { id: 'auto', label: t('Auto'), title: t('VNVR picks what this computer can show') },

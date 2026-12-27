@@ -3,6 +3,7 @@
   import StatsSwitch from './StatsSwitch.svelte';
   import PackageOpen from '@lucide/svelte/icons/package-open';
   // Settings: General (appearance, language, live wall), Devices, Recording, Notifications, Backup, Customer setup, Audit log and About.
+  import { native } from '../lib/video/native.svelte.ts';
   import { t, currentLanguage, LANGUAGES } from '../lib/i18n.svelte.ts';
   import { clockLabel } from '../lib/dates.ts';
   import { app, settingsTabLabel, type SettingsTab } from '../lib/app.svelte.ts';
@@ -200,6 +201,18 @@
                 {/each}
               </select>
             </div>
+            {#if native.exists}
+              <div class="app-setting">
+                <div class="app-setting__label" id="own-player">
+                  <b>{t('Play H.265 with the graphics chip')}</b>
+                  <span>{t('H.265 cameras play at full quality and use less of the processor. A camera that cannot play this way uses the other way by itself. Turn it off if the live picture looks wrong.')}</span>
+                </div>
+                <label class="vn-switch">
+                  <input type="checkbox" aria-labelledby="own-player" checked={native.on} onchange={(e) => native.set(e.currentTarget.checked)} />
+                  <span class="vn-switch__track"></span>
+                </label>
+              </div>
+            {/if}
           </div>
         </section>
 

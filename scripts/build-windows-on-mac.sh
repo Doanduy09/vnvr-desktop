@@ -45,11 +45,13 @@ export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }--remap-path-prefix=$root=/vnvr --rem
 if [ "${SKIP_SIDECARS:-}" != 1 ]; then
   [ -f "$root/core/third_party/bin/windows_amd64/ffmpeg.exe" ] ||
     go -C "$root/scripts/build-ffmpeg" run . -target windows_amd64
+  [ -f "$root/core/third_party/bin/windows_amd64/vnvr-player.exe" ] ||
+    go -C "$root/scripts/build-ffmpeg" run . -player -target windows_amd64
   go -C "$root/scripts/build-sidecars" run . -target windows_amd64 -release
 fi
 
 cd "$root/ui"
-npx tauri build --runner cargo-xwin --target "$triple" --config src-tauri/tauri.bundle.conf.json --bundles nsis "$@"
+npx tauri build --runner cargo-xwin --target "$triple" --config src-tauri/tauri.bundle.conf.json --config src-tauri/tauri.bundle.windows.conf.json --bundles nsis "$@"
 
 cd "src-tauri/target/$triple/release/bundle/nsis"
 ls -l "$PWD"/*-setup.exe

@@ -171,6 +171,9 @@ func run(root, tgt, version, archive, ffmpeg string, release bool) error {
 	if err := copyFile(ff, ffOut); err != nil {
 		return err
 	}
+	if err := player(root, tgt, triple, out, release); err != nil {
+		return err
+	}
 	if err := licenses(root, ff); err != nil {
 		return err
 	}
@@ -220,6 +223,35 @@ func findFFmpeg(root, tgt, ext, given string, release bool) (string, error) {
 		}
 	}
 	return "", fmt.Errorf("no ffmpeg for %s: run go -C scripts/build-ffmpeg run . -target %s or pass -ffmpeg", tgt, tgt)
+}
+
+// player puts the app's own video player (scripts/build-ffmpeg -player) in
+// place: Windows ships it as a program of its own, macOS links its libraries
+// (ui/src-tauri/build.rs). The app also works without it, so only a release
+// insists.
+func player(root, tgt, triple, out string, release bool) error {
+	dir := filepath.Join(root, "core", "third_party", "bin", tgt)
+	var need string
+	switch {
+	case tgt == "windows_amd64":
+		need = filepath.Join(dir, "vnvr-player.exe")
+	case strings.HasPrefix(tgt, "darwin_"):
+		need = filepath.Join(dir, "player", "lib", "libavcodec.a")
+	default:
+		return nil
+	}
+	if _, err := os.Stat(need); err != nil {
+		msg := fmt.Sprintf("no video player for %s: run go -C scripts/build-ffmpeg run . -player -target %s (docs/release.md)", tgt, tgt)
+		if release {
+			return errors.New(msg)
+		}
+		fmt.Fprintln(os.Stderr, "build-sidecars: warning:", msg)
+		return nil
+	}
+	if tgt != "windows_amd64" {
+		return nil
+	}
+	return copyFile(need, filepath.Join(out, "vnvr-player-"+triple+".exe"))
 }
 
 // checkLGPL checks that ffmpeg at p is what scripts/build-ffmpeg wrote: its

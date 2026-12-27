@@ -84,7 +84,7 @@
   let pbReport = $state<(() => string) | null>(null);
   let liveFallback = $state<'' | 'converted' | 'sub' | 'none'>('');
   let pbFallback = $state<'' | 'converted' | 'sub' | 'none'>('');
-  let surface = $state<{ frameJpeg(): string | null; lag(): number } | undefined>();
+  let surface = $state<{ frame(): Promise<string | null>; lag(): number } | undefined>();
   let liveSound = $state(false);
   let pbSound = $state(false);
   let clip = $state<ClipHandle | null>(null);
@@ -199,7 +199,7 @@
     e?.stopPropagation();
     if (!device || !channel) return;
     // The frame on screen, full size; the device's own snapshot if none yet.
-    const frame = replay ? pbSurface?.frameJpeg() : shown ? surface?.frameJpeg() : null;
+    const frame = replay ? pbSurface?.frameJpeg() : shown ? await surface?.frame() : null;
     if (frame) await savePicture(device.id, channel.index, frame);
     else await saveSnapshot(device.id, channel.index);
   }
@@ -292,7 +292,7 @@
     {/if}
     {#if live}
       {#key `${device.id}:${channel.index}`}
-        <VideoSurface deviceId={device.id} channel={channel.index} {stream} fit={original ? 'contain' : 'fill'} {aspect} thumbKey={channelKey ?? undefined} {zoom} bind:this={surface} bind:status bind:codec bind:quality bind:kbps bind:shown bind:held bind:track sound={listening} bind:hasSound={liveSound} bind:report bind:fallback={liveFallback} />
+        <VideoSurface deviceId={device.id} channel={channel.index} {stream} fit={original ? 'contain' : 'fill'} {aspect} thumbKey={channelKey ?? undefined} {zoom} bind:this={surface} bind:status bind:codec bind:quality bind:kbps bind:shown bind:held bind:track sound={listening} bind:hasSound={liveSound} bind:report bind:fallback={liveFallback} under />
       {/key}
     {/if}
 

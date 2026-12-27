@@ -88,6 +88,21 @@ version comes from `tauri.conf.json`), calls `scripts/fetch-go2rtc` to download 
 - When signing on macOS, Tauri also signs externalBin (hardened runtime), so notarization passes; binaries in
   `Resources` would have to be signed separately.
 
+### Video player for H.265 live tiles
+
+The app decodes H.265 live video itself, on the GPU (`ui/src-tauri/player/`,
+`ui/src-tauri/src/native_player.rs`; when it is used: `ui/src/lib/video/native-choice.ts`). It needs a small
+static FFmpeg, built from the same pinned source as ffmpeg:
+
+    go -C scripts/build-ffmpeg run . -player -target <target>
+
+- macOS: `core/third_party/bin/<target>/player/`, linked into the app by `ui/src-tauri/build.rs`. Without it the
+  app is built with a warning and plays everything in the webview.
+- Windows: `vnvr-player.exe`, a sidecar (`tauri.bundle.windows.conf.json`, given after `tauri.bundle.conf.json`).
+  It needs mingw-w64. The installer stops it before an upgrade (`windows/hooks.nsh`).
+- Linux has none: the webview plays the video.
+- `build-sidecars -release` stops when it is missing.
+
 ### AI: `vnvr-ai`, ffmpeg, models, ONNX Runtime
 
 `build-sidecars` also prepares everything AI needs, so AI works without downloading anything (good for LAN-only sites):

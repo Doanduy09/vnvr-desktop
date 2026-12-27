@@ -1,0 +1,12 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "externalBin": [
+      "binaries/vnvr-core",
+      "binaries/vnvr-ai",
+      "binaries/go2rtc",
+      "binaries/ffmpeg",
+      "binaries/vnvr-player"
+    ]
+  }
+}

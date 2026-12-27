@@ -6,6 +6,7 @@ mod clipboard;
 mod confirm;
 mod help;
 mod monitor;
+mod native_player;
 mod papers;
 #[cfg(target_os = "macos")]
 mod pdf;
@@ -231,6 +232,13 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             rpc,
+            native_player::native_start,
+            native_player::native_background,
+            native_player::native_open,
+            native_player::native_layout,
+            native_player::native_stats,
+            native_player::native_grab,
+            native_player::native_close,
             user_catalog,
             set_tray_labels,
             reveal_path,
@@ -253,6 +261,9 @@ pub fn run() {
             usage::app_usage
         ])
         .on_window_event(|w, event| {
+            if matches!(event, WindowEvent::Destroyed) {
+                native_player::window_closed(w.label());
+            }
             if w.label() == "main" && matches!(event, WindowEvent::Destroyed) {
                 monitor::close(w.app_handle());
             }
