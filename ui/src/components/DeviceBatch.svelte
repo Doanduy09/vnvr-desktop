@@ -106,11 +106,11 @@
     {#if !running && (!started || left.length)}
       {#if started}<p class="app-batch__note">{t('Change the login if it was the reason, then try again. Devices you skip are left out.')}</p>{/if}
       <div class="vn-grid">
-        <div class="vn-field">
+        <div class="vn-field app-batch__wide">
           <label for="batch-user">{t('User name')}</label>
           <input id="batch-user" class="vn-input" bind:value={username} autocomplete="off" spellcheck="false" autocapitalize="off" />
         </div>
-        <div class="vn-field">
+        <div class="vn-field app-batch__wide">
           <label for="batch-pw">{t('Password')}</label>
           <PasswordInput id="batch-pw" bind:value={password} autocomplete="off" />
         </div>
@@ -184,6 +184,7 @@
 </Dialog>
 
 <style>
+  .app-batch__wide { grid-column: 1 / -1; }
   .app-batch__note { margin: 0; font-size: 13px; color: var(--ink-muted); }
   .app-batch__err { font-size: 12px; color: var(--danger); }
   .vn-row__main { display: flex; flex-direction: column; }
