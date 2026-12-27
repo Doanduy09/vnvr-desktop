@@ -33,6 +33,7 @@
   import VolumeX from '@lucide/svelte/icons/volume-x';
   import { tiles, type TileActions } from '../lib/tile-actions.svelte.ts';
   import { startTalk, talkErrorText, MicDenied, type Talk } from '../lib/talk.ts';
+  import { decoding } from '../lib/video/decoding.svelte.ts';
   import { toast } from '../lib/toast.svelte.ts';
   import { inlinePlayback } from '../lib/inline-playback.svelte.ts';
   import ZoomControl from './ZoomControl.svelte';
@@ -328,7 +329,7 @@
       {#if pinned}<span class="vn-chip app-tile__pin" title={t('Pinned')}><Pin size={12} /></span>{/if}
       {#if original}<span class="vn-chip vn-chip--data">{t('Original')}</span>{/if}
       {#if noHevc}<span class="vn-chip vn-chip--data" title={noHevcText}>{t('No H.265')}</span>{/if}
-      {#if converted}<span class="vn-chip vn-chip--data" title={t('This computer cannot play H.265, so VNVR converts it. This uses more processor power.')}>H265c</span>{/if}
+      {#if converted}<span class="vn-chip vn-chip--data" title={channelKey && decoding.of(channelKey) === 'converted' ? t('Converted from H.265, as chosen for this camera.') : t('This computer cannot play H.265, so VNVR converts it. This uses more processor power.')}>H265c</span>{/if}
       <!-- One state top-right: who is watching through this Hub, else LIVE. -->
       {#if replay}
         {@const at = inlinePlayback.position}

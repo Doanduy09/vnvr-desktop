@@ -17,6 +17,8 @@ export interface Player {
   detail?(): string;
   /** The step the picture is held up at, while there is none. */
   step?(): VideoStep;
+  /** The gateway sends H.265, whatever codec is on record for the camera. */
+  isHevc?(): boolean;
   /** Seconds the picture runs behind the newest data received. */
   lag?(): number;
   /** Whether the negotiated stream has an audio track. */

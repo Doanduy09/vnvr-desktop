@@ -13,6 +13,7 @@
   import { saveSnapshot } from '../lib/snapshot.ts';
   import { VENDOR_LABELS, cloudProvider, deviceAddress } from '../lib/device-form.ts';
   import type { StreamInfo, StreamKind } from '../core/index.ts';
+  import DecodingChoice from './DecodingChoice.svelte';
   import PtzControl from './PtzControl.svelte';
   import SecuritySection from './SecuritySection.svelte';
   import PanelRightClose from '@lucide/svelte/icons/panel-right-close';
@@ -286,6 +287,7 @@
               <button aria-pressed={stream === 'sub'} onclick={() => app.setStream(key, 'sub')} title={t('Sub stream, lower resolution')}>{t('SD')}</button>
             </div>
           </div>
+          <DecodingChoice channelKey={key} />
           <div class="app-actions">
             <!-- Maximized, the detail's tab row has it. -->
             {#if !embedded}<button class="vn-btn" disabled={saving || !channel.online} onclick={snapshot}><Camera />{t('Snapshot')}</button>{/if}
