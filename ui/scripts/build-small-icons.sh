@@ -5,6 +5,8 @@
 # rendering leaves where the two wings of the V meet. Needs Python 3 with Pillow and numpy.
 # Updates: 32x32.png, Square30x30Logo.png, Square44x44Logo.png, StoreLogo.png, and the
 # 16/24/32/48 layers of icon.ico and the 16/32 layers of icon.icns.
+# The larger layers of icon.icns are rendered first, from the master icon on the macOS grid
+# (rounded corners and clear margin built in, scripts/icon-macos-svg.py).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
@@ -19,4 +21,7 @@ cp "$tmp/32x32.png" "$icons/32x32.png"
 cp "$tmp/30x30.png" "$icons/Square30x30Logo.png"
 cp "$tmp/44x44.png" "$icons/Square44x44Logo.png"
 cp "$tmp/50x50.png" "$icons/StoreLogo.png"
+python3 -I scripts/icon-macos-svg.py design/logo/vnvr-icon.svg "$tmp/mac.svg"
+pnpm tauri icon "$tmp/mac.svg" -o "$tmp/mac" >/dev/null 2>&1
+cp "$tmp/mac/icon.icns" "$icons/icon.icns"
 python3 -I scripts/icon-containers.py "$tmp" "$icons"
