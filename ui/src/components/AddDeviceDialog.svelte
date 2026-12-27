@@ -297,8 +297,8 @@
 
   {#if tab === 'scan'}
     <div id="panel-scan" role="tabpanel" aria-labelledby="tab-scan" class="vn-col">
-      <div class="app-actions" style:align-items="center">
-        <p class="app-spacer">{t('Looks for recorders and cameras on the networks this computer is connected to. Nothing is sent outside your network.')}</p>
+      <div class="app-actions app-actions--end" style:align-items="center" style:flex-wrap="wrap">
+        <p style:flex-basis="100%">{t('Looks for recorders and cameras on the networks this computer is connected to. Nothing is sent outside your network.')}</p>
         {#if devicesFound.some((f) => !added.has(f.host) && f.vendor && f.vendor !== 'rtsp' && f.activated !== false)}
           <button class="vn-btn vn-btn--ghost" aria-pressed={bulk} onclick={() => (bulk = !bulk)} title={t('Give several new devices their addresses at once, before adding them')}>{t('Set addresses')}</button>
         {/if}
