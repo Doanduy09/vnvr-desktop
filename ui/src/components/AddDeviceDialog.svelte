@@ -50,12 +50,18 @@
   // Ticked in the scan, to be added with one login.
   let ticked = $state<string[]>([]);
   let states = $state<Record<string, BatchState>>({});
-  let batchBusy = $state(false);
-  let batchReady = $state(false);
+  let batchOpen = $state(false);
   const tickable = $derived(devicesFound.filter((f) => !added.has(f.host) && batchable(f)));
   const chosen = $derived(tickable.filter((f) => ticked.includes(foundKey(f))));
   const allTicked = $derived(tickable.length > 0 && chosen.length === tickable.length);
   const tickAll = () => (ticked = allTicked ? [] : tickable.map(foundKey));
+
+  /** The batch dialog is closed; all: every device it was given is dealt with. */
+  function batchDone(all: boolean) {
+    batchOpen = false;
+    ticked = [];
+    if (all) app.addDeviceOpen = false;
+  }
 
   function connectHub() {
     app.addDeviceOpen = false;
@@ -77,6 +83,7 @@
       bulk = false;
       ticked = [];
       states = {};
+      batchOpen = false;
       qrError = '';
       qrDone = '';
       const pick = app.addDevicePick;
@@ -90,6 +97,7 @@
     scanning = true;
     scanError = '';
     states = {};
+    ticked = [];
     try {
       found = await app.core!.scan(3000);
     } catch (e) {
@@ -294,7 +302,10 @@
         {#if devicesFound.some((f) => !added.has(f.host) && f.vendor && f.vendor !== 'rtsp' && f.activated !== false)}
           <button class="vn-btn vn-btn--ghost" aria-pressed={bulk} onclick={() => (bulk = !bulk)} title={t('Give several new devices their addresses at once, before adding them')}>{t('Set addresses')}</button>
         {/if}
-        <button class="vn-btn" onclick={scan} disabled={scanning || batchBusy}>
+        {#if tickable.length > 1 && !bulk}
+          <button class="vn-btn vn-btn--soft" onclick={tickAll}>{allTicked ? t('Clear selection') : t('Select all')}</button>
+        {/if}
+        <button class="vn-btn" onclick={scan} disabled={scanning}>
           {#if scanning}<LoaderCircle class="app-spin" />{t('Scanning…')}{:else}<ScanSearch />{t('Scan again')}{/if}
         </button>
       </div>
@@ -305,44 +316,29 @@
         <BulkAddress found={devicesFound.filter((f) => !added.has(f.host))} onclose={() => (bulk = false)} ondone={scan} />
       {:else if devicesFound.length}
         <div class="vn-card app-found" aria-busy={scanning}>
-          {#if tickable.length > 1}
-            <label class="vn-row app-found__all">
-              <input type="checkbox" checked={allTicked} indeterminate={chosen.length > 0 && !allTicked} disabled={batchBusy} onchange={tickAll} />
-              <span class="app-spacer">{t('Select all to add them together')}</span>
-            </label>
-          {/if}
           {#each devicesFound as f (f.host + (f.mac ?? ''))}
             {@const isAdded = added.has(f.host)}
-            {@const st = states[foundKey(f)]}
             <div class="vn-row">
               {#if !isAdded && batchable(f)}
-                <input type="checkbox" value={foundKey(f)} bind:group={ticked} disabled={batchBusy} aria-label={t('Add {name} with the others', { name: f.host })} />
+                <input type="checkbox" value={foundKey(f)} bind:group={ticked} aria-label={t('Add {name} with the others', { name: f.host })} />
               {:else}
                 <span class="app-found__nobox"></span>
               {/if}
               <div class="vn-row__main">
                 <b>{f.model ?? t('Unknown model')}{f.brand && lanBrand(f.brand) ? ` · ${lanBrand(f.brand)!.label}` : f.vendor ? ` · ${VENDOR_LABELS[f.vendor]}` : ''}</b>
                 <span>{f.host}{f.port && f.port !== 80 ? `:${f.port}` : ''}{f.mac ? ` · ${f.mac}` : ''} · {f.via === 'port' ? 'TCP' : f.via.toUpperCase()} · {f.interface}</span>
-                {#if st?.state === 'failed'}<span class="app-found__err">{errorText(st.error)}</span>{/if}
               </div>
               {#if f.activated === false}
                 <span class="vn-badge vn-badge--warn" title={t('Set a password on this device first. It is still in factory state.')}><span class="vn-badge__dot"></span>{t('Not activated')}</span>
               {/if}
-              {#if st?.state === 'waiting'}
-                <span class="vn-badge">{t('Waiting')}</span>
-              {:else if st?.state === 'adding'}
-                <span class="vn-badge vn-badge--brand"><LoaderCircle class="app-spin" />{t('Adding…')}</span>
-              {:else if isAdded || st?.state === 'added'}
+              {#if isAdded}
                 <span class="vn-badge vn-badge--ok"><span class="vn-badge__dot"></span>{t('Added')}</span>
               {:else}
-                <button class="vn-btn vn-btn--soft" onclick={() => choose(f)} disabled={batchBusy || f.activated === false}>{t('Select')}</button>
+                <button class="vn-btn vn-btn--soft" onclick={() => choose(f)} disabled={f.activated === false}>{t('Select')}</button>
               {/if}
             </div>
           {/each}
         </div>
-        {#if chosen.length || batchBusy}
-          <DeviceBatch devices={chosen} bind:states bind:busy={batchBusy} bind:ready={batchReady} />
-        {/if}
       {:else if scanned && !scanning && !scanError}
         <div class="vn-card"><p>{t('No devices found. Check that this computer is on the same network, or enter the device by hand.')}</p>
           <div><button class="vn-btn vn-btn--soft" onclick={() => selectTab('manual')}>{t('Enter manually')}</button></div>
@@ -498,15 +494,15 @@
       <button class="vn-btn vn-btn--primary vn-btn--lg" type="submit" form="add-device-form" disabled={busy}>
         {#if busy}<LoaderCircle class="app-spin" />{tab === 'cloud' ? t('Connecting through P2P…') : t('Connecting…')}{:else}{t('Add device')}{/if}
       </button>
-    {:else if (chosen.length || batchBusy) && !bulk}
-      <button class="vn-btn vn-btn--primary vn-btn--lg" type="submit" form="batch-device-form" disabled={!batchReady}>
-        {#if batchBusy}<LoaderCircle class="app-spin" />{/if}{t('{count, plural, one {Add # device} other {Add # devices}}', { count: chosen.length })}
-      </button>
+    {:else if chosen.length && !bulk}
+      <button class="vn-btn vn-btn--primary vn-btn--lg" onclick={() => (batchOpen = true)}>{t('{count, plural, one {Add # device} other {Add # devices}}', { count: chosen.length })}</button>
     {:else}
       <button class="vn-btn vn-btn--primary vn-btn--lg" onclick={() => selectTab('manual')}>{t('Enter manually')}</button>
     {/if}
   {/snippet}
 </Dialog>
+
+<DeviceBatch open={batchOpen} devices={chosen} bind:states onclose={batchDone} />
 
 <style>
   /* On the far side of the footer: another way in, not a step of this form. */

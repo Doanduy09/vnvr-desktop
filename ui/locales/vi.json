@@ -3596,6 +3596,9 @@
   "Saved. Automatic backup is still off.": "Đã lưu. Sao lưu tự động vẫn đang tắt.",
   "Backup schedule": "Lịch sao lưu",
   "Add {name} with the others": "Thêm {name} cùng với các thiết bị khác",
-  "One login for the ticked devices": "Một tài khoản cho các thiết bị đã chọn",
-  "Select all to add them together": "Chọn tất cả để thêm cùng lúc"
+  "Change the login if it was the reason, then try again. Devices you skip are left out.": "Nếu do tài khoản thì sửa lại rồi thử tiếp. Thiết bị bạn bỏ qua sẽ không được thêm.",
+  "Clear selection": "Bỏ chọn",
+  "Select all": "Chọn tất cả",
+  "Skip": "Bỏ qua",
+  "Try all again ({count})": "Thử lại tất cả ({count})"
 }
