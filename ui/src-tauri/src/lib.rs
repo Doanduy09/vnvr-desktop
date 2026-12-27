@@ -5,16 +5,18 @@ mod core_link;
 mod clipboard;
 mod confirm;
 mod help;
+mod monitor;
 mod papers;
 #[cfg(target_os = "macos")]
 mod pdf;
 mod updates;
+mod usage;
 
 use core_link::{CoreLink, RpcError};
 use serde_json::{json, Value};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
-use tauri::{AppHandle, Manager, RunEvent, State, Wry};
+use tauri::{AppHandle, Manager, RunEvent, State, WindowEvent, Wry};
 
 #[tauri::command]
 async fn rpc(app: AppHandle, link: State<'_, CoreLink>, method: String, params: Option<Value>) -> Result<Value, RpcError> {
@@ -174,6 +176,7 @@ pub fn run() {
         .setup(|app| {
             app.manage(CoreLink::new(app.handle().clone()));
             app.manage(updates::Updates::default());
+            app.manage(usage::Sampler::default());
             // Printed papers hold customers' details; old copies are removed.
             papers::sweep_in_background(app.handle().clone());
             // After an update: check that the new core answers.
@@ -245,8 +248,15 @@ pub fn run() {
             updates::update_install,
             updates::update_after,
             updates::update_roll_back,
-            updates::update_open
+            updates::update_open,
+            monitor::open_monitor,
+            usage::app_usage
         ])
+        .on_window_event(|w, event| {
+            if w.label() == "main" && matches!(event, WindowEvent::Destroyed) {
+                monitor::close(w.app_handle());
+            }
+        })
         .build(tauri::generate_context!())
         .expect("error while building the VNVR shell")
         .run(|app, event| {

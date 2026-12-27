@@ -7,6 +7,8 @@
   import ZoomControl from './ZoomControl.svelte';
   import { PictureZoom, zoomable } from '../lib/zoom.svelte.ts';
   import TreeFilter from './TreeFilter.svelte';
+  import ColumnResizer from './ColumnResizer.svelte';
+  import { side } from '../lib/side.svelte.ts';
   import { entryCount, filterTree, groupUnitId, treeEntries } from '../lib/device-tree.ts';
   import { untrack } from 'svelte';
   import VideoSurface, { type SurfaceStatus } from './VideoSurface.svelte';
@@ -544,9 +546,11 @@
   <VideoOff /><span>{t('{name}: playback is not supported yet', { name: app.lookup(k).channel?.name ?? '' })}</span>
 {/snippet}
 
-<div class="app-pb" class:app-pb--ai={aiOpen}>
+<div class="app-pb" class:app-pb--ai={aiOpen} style:--side-col="{side.width}px">
   <aside class="app-pb__list" aria-label={t('Cameras')}>
+    <div class="app-pb__col">
     {#if app.devices.length}<TreeFilter bind:value={listQuery} found={listShown.reduce((n, e) => n + entryCount(e), 0)} />{/if}
+    <div class="app-pb__cams">
     {#each sections as sec (sec.unit)}
       {@const all = sec.rows.filter(({ d, c }) => c.online && canPick(d)).map(({ d, c }) => keyOf(d.id, c.index))}
       {@const open = !!listQuery.trim() || !collapsed[sec.unit]}
@@ -562,6 +566,9 @@
     {:else}
       {#if listQuery.trim()}<p class="app-pb__note">{t('No camera or device matches “{query}”.', { query: listQuery.trim() })}</p>{/if}
     {/each}
+    </div>
+    </div>
+    <ColumnResizer />
   </aside>
 
   <section class="app-pb__main">

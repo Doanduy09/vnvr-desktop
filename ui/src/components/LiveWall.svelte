@@ -17,11 +17,14 @@
   import CameraDetail from './CameraDetail.svelte';
   import CameraTile from './CameraTile.svelte';
   import DeviceTree from './DeviceTree.svelte';
+  import ColumnResizer from './ColumnResizer.svelte';
+  import { side } from '../lib/side.svelte.ts';
   import DeviceStrip from './DeviceStrip.svelte';
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import X from '@lucide/svelte/icons/x';
   import Plus from '@lucide/svelte/icons/plus';
+  import Monitor from '@lucide/svelte/icons/monitor';
 
   let lastTour = $state(20);
   // Start from the last measured size so the grid never lays out from zero.
@@ -377,11 +380,11 @@
 
 <svelte:window onkeydown={onKey} onkeyup={onKeyUp} onblur={() => keyHold?.release()} />
 
-<div class="app-wall">
+<div class="app-wall" style:--side-col="{side.width}px">
   {#if app.devicesCollapsed}
     <aside class="app-wall__strip"><DeviceStrip /></aside>
   {:else}
-    <aside class="app-wall__tree"><DeviceTree /></aside>
+    <aside class="app-wall__tree"><DeviceTree /><ColumnResizer /></aside>
   {/if}
 
   <section class="app-wall__body" aria-label={t('Live wall')}>
@@ -428,6 +431,9 @@
         <span class="app-spacer"></span>
         <button class="vn-btn vn-btn--ghost app-toolbar__ai" class:app-toolbar__ai--on={liveSearch.running} aria-pressed={liveSearch.open} title={liveSearch.running ? t('Search with AI is watching') : t('Search with AI')} onclick={() => (liveSearch.open = !liveSearch.open)}>
           <ScanSearch size={15} /><span class="app-toolbar__ai-label">{t('Search with AI')}</span>{#if liveSearch.running}<span class="app-toolbar__ai-dot" aria-hidden="true"></span>{/if}
+        </button>
+        <button class="vn-btn vn-btn--ghost app-toolbar__screen" title={t('Open in a separate window for a second screen')} onclick={() => void app.openMonitor(app.maximized ? { kind: 'camera', key: app.maximized } : { kind: 'wall', view: app.viewId, unit: app.wallDevice, layout: app.layout, page: current })}>
+          <Monitor size={15} /><span class="app-toolbar__screen-label">{t('Second screen')}</span>
         </button>
         <WallViewBar />
       </div>

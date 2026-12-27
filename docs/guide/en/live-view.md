@@ -15,6 +15,8 @@ The **Live** page has the device list on the left and the live wall beside it. W
 - **Zoom into detail (up to 10×):** in single view, scroll where you want to look or use the magnifier button, then drag to move the picture. In the grid, hold Ctrl (⌘ on a Mac) while you scroll and drag. Click the zoom value (such as 2.0×) for the whole picture. Playback and event videos work the same way. HD shows more detail.
 - **Original aspect ratio:** right-click a tile to switch between stretched to the tile and the camera's own aspect ratio.
 
+Drag the right edge of the device list to make it wider or narrower (double-click the edge for the usual width); Playback uses the same width. Only the list scrolls: the search box and buttons stay put.
+
 Collapse the device list with **Hide devices** for more room.
 
 ### HD and SD
@@ -22,6 +24,22 @@ Collapse the device list with **Hide devices** for more room.
 On a grid of several tiles VNVR opens the **sub stream (SD)** to save bandwidth; in the 1-tile layout it opens the **main stream (HD)**. When you maximize a camera from the grid the stream stays the same so the picture shows at once; pick **HD** in the Camera tab for full detail. Tiles show an HD or SD badge.
 
 Tile states: **Connecting…**, **Reconnecting…** (VNVR retries on its own), **Signal lost** (the camera or channel is offline).
+
+## Second screen
+
+To watch on a second display, press **Second screen** in the toolbar. VNVR opens a separate window with pictures only: the grid on screen, or the camera shown alone. The button of the same name on each tile opens that camera. Drag the window to the other display and press **Full screen** (or F).
+
+- Move the mouse to show the bar: the name of the view or camera, paging, **Back to the grid** and **Full screen**. It hides after a few seconds.
+- Double-click a tile to see that camera alone, and again to go back.
+- Keys: ← / → or Page Up/Page Down to page; Esc leaves full screen, then goes back to the grid.
+- When you rearrange the view in the main window, the second one follows. **Auto-tour** applies too, if it was on when you opened the second window.
+- There is one second window: pressing the button elsewhere changes what it shows. Closing the main window closes it too.
+- It is for watching only: no sound, snapshots, clips or AI boxes. Use the main window for those.
+- With both windows playing, the computer decodes more video.
+
+## CPU and RAM in use
+
+The foot of the left bar shows the **CPU** and **RAM** VNVR is using. Press it for the parts: **App window**, **VNVR service**, **Video and AI helpers** and **Total**. CPU is the share of the whole computer; other apps are not counted.
 
 ## Sound and two-way talk
 
