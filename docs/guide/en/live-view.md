@@ -23,6 +23,8 @@ Collapse the device list with **Hide devices** for more room.
 
 On a grid of several tiles VNVR opens the **sub stream (SD)** to save bandwidth; in the 1-tile layout it opens the **main stream (HD)**. When you maximize a camera from the grid the stream stays the same so the picture shows at once; pick **HD** in the Camera tab for full detail. Tiles show an HD or SD badge.
 
+H.265 cameras play on the computer's graphics chip. If one camera's picture is not right, change how it plays under **H.265 decoding**, just below the HD/SD choice: see [H.265 cameras](troubleshooting.md#h265-cameras).
+
 Tile states: **Connecting…**, **Reconnecting…** (VNVR retries on its own), **Signal lost** (the camera or channel is offline).
 
 ## Second screen

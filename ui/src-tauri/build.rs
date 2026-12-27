@@ -35,5 +35,9 @@ fn native_player() {
     for f in ["AVFoundation", "Cocoa", "CoreMedia", "CoreVideo", "CoreFoundation", "QuartzCore", "WebKit", "VideoToolbox"] {
         println!("cargo:rustc-link-lib=framework={f}");
     }
+    // FFmpeg asks for the macOS version with @available, whose helper is in
+    // clang's own library; rustc links without it.
+    let dir = std::process::Command::new("xcrun").args(["clang", "--print-runtime-dir"]).output().expect("xcrun clang");
+    println!("cargo:rustc-link-arg={}/libclang_rt.osx.a", String::from_utf8_lossy(&dir.stdout).trim());
     println!("cargo:rustc-cfg=native_player");
 }
