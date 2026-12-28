@@ -79,6 +79,8 @@ export function zoomable(node: HTMLElement, initial: Options) {
   function onWheel(e: WheelEvent) {
     const z = opts.zoom;
     if (!held(e) && (!opts.free || !e.deltaY || (!z.on && e.deltaY > 0))) return;
+    // The stage is scrolled down to the camera's panel: up is back to the picture.
+    if (!held(e) && !z.on && (node.closest('.app-stage')?.scrollTop ?? 0) > 0) return;
     take(e);
     const px = e.deltaY * (e.deltaMode === 1 ? 16 : 1);
     z.view = zoomAt(z.view, z.view.s * Math.exp(-clamp(px, -100, 100) / 250), ...at(e));

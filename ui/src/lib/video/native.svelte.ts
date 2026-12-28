@@ -303,8 +303,14 @@ export class NativePlayer implements Player {
   /** The elements around the tile that cut off what does not fit in them. */
   private findClippers(): void {
     this.clippers = [];
+    // An absolute tile (one camera over the grid) is not cut by the unpositioned
+    // elements between it and what it is placed in.
+    let floating = false;
     for (let el = this.frame.box.parentElement; el && el !== document.body; el = el.parentElement) {
-      if (getComputedStyle(el).overflow !== 'visible') this.clippers.push(el);
+      const { overflow, position } = getComputedStyle(el);
+      if (floating && position === 'static') continue;
+      if (overflow !== 'visible') this.clippers.push(el);
+      floating = position === 'absolute';
     }
   }
 

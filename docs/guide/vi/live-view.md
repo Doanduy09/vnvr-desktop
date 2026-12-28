@@ -9,7 +9,7 @@ Trang **Trực tiếp** có danh sách thiết bị bên trái và màn hình gi
 - **Tự chuyển trang:** bật công tắc và chọn mỗi 10, 20, 30 hoặc 60 giây.
 - **Số camera mỗi hàng:** chọn **Chia trang** (mặc định) hoặc 2, 3, 4 camera mỗi hàng để xem mọi camera trên một trang cuộn.
 - **Sắp xếp:** kéo một camera từ danh sách thiết bị thả vào một ô, hoặc kéo một ô sang vị trí khác; các camera còn lại tự nhường chỗ. Giữ Alt khi thả để thay camera ở ô đó.
-- **Thông tin:** công tắc trên thanh công cụ hiện số thứ tự, tên, luồng, băng thông và LIVE trên mỗi hình, cùng bảng chi tiết bên dưới. Mặc định bật; tắt đi để [chỉ xem hình](#chỉ-xem-hình).
+- **Thông tin:** công tắc trên thanh công cụ hiện số thứ tự, tên, luồng, băng thông, LIVE và nhãn H264c, H265c trên mỗi hình. Mặc định tắt.
 - **Ghim lên đầu:** camera được ghim luôn đứng đầu và vẫn hiện khi cuộn; tối đa một hàng.
 - **Xem một camera:** bấm đúp vào ô hoặc nhấn Enter; bấm đúp lần nữa hoặc Esc để quay lại lưới. **Toàn màn hình:** phím F.
 - **Phóng to chi tiết (tới 10 lần):** khi xem một camera, cuộn chuột tại chỗ cần xem hoặc bấm nút kính lúp, rồi kéo để di chuyển hình. Ở lưới thì giữ thêm Ctrl (Mac: ⌘) khi cuộn và kéo. Bấm vào số lần phóng (ví dụ 2.0×) để về toàn hình. Xem lại và video sự kiện dùng y như vậy. Bật HD để thấy rõ hơn.
@@ -19,14 +19,13 @@ Kéo mép phải của danh sách thiết bị để mở rộng hoặc thu hẹ
 
 Thu gọn danh sách thiết bị bằng **Ẩn danh sách thiết bị** để có thêm chỗ.
 
-### Chỉ xem hình
+### Đóng và mở bảng chi tiết
 
-Nếu bạn chỉ cần xem camera, tắt **Thông tin** trên thanh công cụ. Tên camera, các nhãn trên hình và bảng chi tiết bên dưới đều ẩn, hình chiếm hết vùng xem.
+Bảng chi tiết của camera nằm dưới hình. Bấm **mũi tên xuống** ở giữa đường kẻ trên cùng của bảng để đóng. Khi đó chỉ còn **mũi tên lên** ở cuối trang; bấm vào để mở lại. VNVR nhớ lựa chọn này cho lần mở sau.
 
-- Bấm **một lần** vào camera để phóng to hết vùng xem.
-- Quay lại bằng nút **Quay lại lưới**, phím Esc hoặc bấm đúp vào hình.
-- Rê chuột vào hình để hiện các nút HD/SD, xem lại, nghe, nói, chụp ảnh, ghi clip và toàn màn hình.
-- Bật lại **Thông tin** để thấy các tab Camera, Xem lại, Sự kiện, AI và Cài đặt. VNVR nhớ lựa chọn này cho lần mở sau.
+- Khi xem riêng một camera, hình luôn rộng hết khung và nằm sát mép trên. Nếu không đủ chỗ, bảng nằm phía dưới: cuộn chuột xuống, hoặc bấm mũi tên lên ở chân hình.
+- Lưới cũng luôn rộng hết khung. Ở cửa sổ thấp, cuộn chuột xuống để thấy các hàng camera còn lại.
+- Khi bảng đã đóng, các nút nghe, nói, chụp ảnh và ghi clip nằm trên hình; rê chuột vào hình để thấy.
 
 ### HD và SD
 
@@ -59,7 +58,7 @@ Cuối thanh bên trái hiện phần **CPU** và **RAM** mà VNVR đang dùng. 
 
 ## Màn hình một camera
 
-Xem riêng một camera (khi **Thông tin** đang bật) để thấy các tab bên dưới: **Camera**, **Xem lại**, **Sự kiện**, **AI** và **Cài đặt**. Tab Camera có thiết bị, kênh, model, địa chỉ và luồng đang xem. Các thao tác nằm cạnh hàng tab hoặc trong tab đó:
+Xem riêng một camera để thấy các tab bên dưới: **Camera**, **Xem lại**, **Sự kiện**, **AI** và **Cài đặt**. Tab Camera có thiết bị, kênh, model, địa chỉ và luồng đang xem. Các thao tác nằm cạnh hàng tab hoặc trong tab đó:
 
 - **Chụp ảnh:** lưu ảnh của khung hình hiện tại.
 - **Ghi clip:** bắt đầu/dừng ghi một clip MP4 từ hình trực tiếp.
@@ -105,7 +104,6 @@ Danh sách đầy đủ cũng có trong **Trợ giúp**. Phím tắt không ch�
 | Thao tác | Tác dụng |
 |---|---|
 | Bấm đúp vào ô | Xem riêng một camera, hoặc quay lại lưới |
-| Bấm một lần vào ô khi đã tắt **Thông tin** | Phóng to camera hết vùng xem |
 | Bấm chuột phải vào ô | Chuyển giữa kéo giãn và tỉ lệ gốc |
 | Kéo thả từ danh sách thiết bị | Đặt camera vào một ô |
 

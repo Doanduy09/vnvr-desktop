@@ -60,7 +60,20 @@ html, body { overflow: hidden; }
 .app-strip__item[aria-current="true"] svg { color: var(--brand); }
 .app-strip__item--off svg { color: var(--warn); }
 .app-wall__detail { flex: none; height: clamp(260px, 36vh, 380px); margin: 0 var(--space-2) var(--space-2); display: flex; min-height: 0; }
-.app-wall__detail > * { flex: 1; min-width: 0; }
+.app-wall__detail > :not(.app-panel-arrow) { flex: 1; min-width: 0; }
+.app-wall__detail { position: relative; margin-top: 6px; }
+/* The arrow on the panel's top line; closed, it is all that is left of it. */
+.app-panel-arrow { position: absolute; top: 0; left: 50%; z-index: 6; transform: translate(-50%, -50%); display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border: 1px solid var(--line-100); border-radius: 0; background: var(--bg-100); color: var(--ink-subtle); cursor: pointer; }
+.app-panel-arrow:hover { color: var(--ink); background: var(--bg-200); }
+.app-panel-arrow:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.app-wall__closed { flex: none; position: relative; height: 13px; margin: 5px var(--space-2) 0; }
+/* The open panel is further down: the arrow lies over the foot of the pictures. */
+.app-wall__far { flex: none; position: relative; height: 0; z-index: 6; }
+.app-wall__far .app-panel-arrow { top: -20px; }
+.app-wall__closed::before { content: ''; position: absolute; inset: 0 0 auto; border-top: 1px solid var(--line-100); }
+.app-toolbar__swap { display: grid; align-items: center; justify-items: start; }
+.app-toolbar__swap > * { grid-area: 1 / 1; }
+.app-toolbar__swap:not(.app-toolbar__swap--back) > .vn-btn, .app-toolbar__swap--back > .app-toolbar__group { visibility: hidden; }
 
 /* Right panel */
 .app-inspector { display: flex; flex-direction: column; min-height: 100%; }
@@ -528,7 +541,12 @@ html, body { overflow: hidden; }
 /* Maximize without re-layout: the grid stays as it is; the chosen tile is
    placed over the stage and the others keep their size, just invisible. */
 .app-grid { position: static; }
-.app-stage--max { overflow: hidden; }
+.app-stage--max, .app-stage--panel { overflow: hidden auto; }
+.app-stage--max:not(.app-stage--scroll), .app-stage--panel:not(.app-stage--scroll) { scrollbar-width: none; }
+.app-stage--max::-webkit-scrollbar, .app-stage--panel:not(.app-stage--scroll)::-webkit-scrollbar { display: none; }
+.app-stage--max { scrollbar-gutter: auto; scrollbar-width: none; }
+/* Only the big picture and its panel make the stage scroll, not the grid behind. */
+.app-stage--max .app-grid { height: 0; overflow: hidden; padding: 0; }
 .app-cell--hidden { display: block; visibility: hidden; pointer-events: none; }
 .app-cell--max { position: absolute; z-index: 5; }
 /* Live search: the toolbar button (a red dot while it watches) and a tile with a match. */
@@ -801,7 +819,7 @@ img[data-zoom] { cursor: zoom-in; }
 
 /* Under a maximized camera: its details and latest events, in the room the
    16:9 picture leaves. Laid over the stage, so the video never resizes. */
-.app-band-slot { position: absolute; z-index: 4; overflow: hidden; }
+.app-band-slot { position: absolute; left: 0; right: 0; z-index: 4; }
 /* Over the maximized picture: ‹ › to the recorder's other cameras, shown on hover. */
 .app-maxnav { position: absolute; z-index: 5; pointer-events: none; }
 .app-tile__replay { border-radius: var(--radius-sm); background: var(--brand-fill); color: var(--on-brand, #fff); letter-spacing: .04em; font-variant-numeric: tabular-nums; }
