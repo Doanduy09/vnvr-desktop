@@ -100,7 +100,8 @@ body { margin: 0; font-family: var(--font-sans); font-size: 14px; line-height: 2
 :where(input[type="checkbox"]):focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 :where(input[type="checkbox"]):disabled { opacity: 0.5; cursor: default; }
 :where(label:has(> input[type="checkbox"]:not(:disabled))) { cursor: pointer; }
-.vn-switch { display: inline-flex; align-items: center; gap: var(--space-3); cursor: pointer; font-size: 14px; }
+/* Positioned, so the hidden input stays with its switch: else focusing one far down a list scrolls the whole window. */
+.vn-switch { position: relative; display: inline-flex; align-items: center; gap: var(--space-3); cursor: pointer; font-size: 14px; }
 .vn-switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .vn-switch__track { position: relative; width: 36px; height: 20px; border-radius: var(--radius-full); background: var(--bg-300); border: 1px solid var(--line-200); flex-shrink: 0; box-sizing: border-box; }
 .vn-switch__track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: var(--radius-full); background: var(--ink-muted); }
