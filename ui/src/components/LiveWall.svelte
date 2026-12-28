@@ -369,18 +369,19 @@
   }
 
   // Keep the toolbar on one line: hide labels, one step at a time, only
-  // while it does not fit (app.css, .app-toolbar--wall). Measured, so it
+  // while it does not fit; past that it takes a second line
+  // (app.css, .app-toolbar--wall). Measured, so it
   // works for every language and whatever the view is called.
   function fitToolbar(node: HTMLElement) {
     const tooTight = () => {
       if (node.scrollWidth > node.clientWidth + 1) return true;
-      const name = node.querySelector<HTMLElement>('.app-viewbar__name');
-      return !!name && name.scrollWidth > name.clientWidth + 1;
+      const names = node.querySelectorAll<HTMLElement>('.app-viewbar__name, .app-toolbar__only > span');
+      return [...names].some((n) => n.scrollWidth > n.clientWidth + 1);
     };
     const fit = () => {
       let level = 0;
       node.dataset.tight = '0';
-      while (level < 3 && tooTight()) node.dataset.tight = String(++level);
+      while (level < 4 && tooTight()) node.dataset.tight = String(++level);
     };
     const ro = new ResizeObserver(fit);
     ro.observe(node);
