@@ -19,7 +19,7 @@ const (
 	// allow: any signed-in browser.
 	allow
 	// confirm: the administrator password must be typed again for each call.
-	// These hand out passwords or lasting access, or replace all data.
+	// These hand out passwords or lasting access, or replace or erase data.
 	confirm
 )
 
@@ -41,7 +41,7 @@ func init() {
 		live.open live.close snapshot.get ptz.move ptz.stop ptz.preset.goto talk.open talk.data talk.close
 		recordings.search playback.open clip.start clip.stop image.save events.list events.snapshot
 		recording.config.get recording.config.set recording.settings.get recording.settings.set
-		recording.list recording.open
+		recording.list recording.open storage.get
 		settings.get settings.set system.info stats.get stats.set
 		groups.add groups.update groups.remove
 		diag.report diag.debug.get diag.debug.set
@@ -96,7 +96,7 @@ func init() {
 	classify(confirm, `
 		devices.exportQr
 		hub.pair.start hub.handover.start
-		backup.set backup.restore
+		backup.set backup.restore storage.pictures.clear
 		devices.password.change notify.link.start ai.detectors.addHttp
 		hub.clients.update hub.cloud.login handover.receive.apply
 		site.store.backup site.store.restore
