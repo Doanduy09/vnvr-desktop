@@ -83,6 +83,8 @@
   let report = $state<(() => string) | null>(null);
   let pbReport = $state<(() => string) | null>(null);
   let liveFallback = $state<'' | 'converted' | 'sub' | 'none'>('');
+  /** The camera turns video away on this port. */
+  let refused = $state(0);
   let pbFallback = $state<'' | 'converted' | 'sub' | 'none'>('');
   let surface = $state<{ frame(): Promise<string | null>; lag(): number } | undefined>();
   let liveSound = $state(false);
@@ -292,7 +294,7 @@
     {/if}
     {#if live}
       {#key `${device.id}:${channel.index}`}
-        <VideoSurface deviceId={device.id} channel={channel.index} {stream} fit={original ? 'contain' : 'fill'} {aspect} thumbKey={channelKey ?? undefined} {zoom} bind:this={surface} bind:status bind:codec bind:quality bind:kbps bind:shown bind:held bind:track sound={listening} bind:hasSound={liveSound} bind:report bind:fallback={liveFallback} under />
+        <VideoSurface deviceId={device.id} channel={channel.index} {stream} fit={original ? 'contain' : 'fill'} {aspect} thumbKey={channelKey ?? undefined} {zoom} bind:this={surface} bind:status bind:codec bind:quality bind:kbps bind:shown bind:held bind:track sound={listening} bind:hasSound={liveSound} bind:report bind:fallback={liveFallback} bind:refused under />
       {/key}
     {/if}
 
@@ -309,6 +311,8 @@
       {/if}
     {:else if liveFallback === 'none'}
       <div data-theme="dark" class="vn-tile__state app-tile__state--off"><VideoOff /><span>{t('This computer cannot play H.265.')}</span><small>{t('Set the video to H.264 in the camera settings.')}</small></div>
+    {:else if refused && status !== 'playing'}
+      <div data-theme="dark" class="vn-tile__state app-tile__state--off"><VideoOff /><span>{t('The camera refuses the video connection (port {port}).', { port: refused })}</span><small>{t('Turn on RTSP in the camera or recorder, on this port.')}</small></div>
     {:else if offline}
       <div data-theme="dark" class="vn-tile__state app-tile__state--off"><VideoOff /><span>{t('Signal lost')}</span></div>
     {:else if status === 'login' || status === 'locked'}

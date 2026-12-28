@@ -399,8 +399,8 @@ export class MsePlayer implements Player {
     } catch {
       buffer = 'closed';
     }
-    const idle = ((performance.now() - this.dataAt) / 1000).toFixed(1);
-    return `${this.mime || 'no format yet'}, data ${idle} s ago, keyframe gap ${this.keys.gap.toFixed(1)} s, at ${v.currentTime.toFixed(1)}, skipped ${this.hevc.skipped}, buffer ${buffer}, error ${v.error ? `${v.error.code} ${v.error.message}`.trim() : 0}${this.ended ? `, core: ${this.ended}` : ''}`;
+    const idle = this.dataAt ? `data ${((performance.now() - this.dataAt) / 1000).toFixed(1)} s ago` : 'no data yet';
+    return `${this.mime || 'no format yet'}, ${idle}, keyframe gap ${this.keys.gap.toFixed(1)} s, at ${v.currentTime.toFixed(1)}, skipped ${this.hevc.skipped}, buffer ${buffer}, error ${v.error ? `${v.error.code} ${v.error.message}`.trim() : 0}${this.ended ? `, core: ${this.ended}` : ''}`;
   }
 
   isHevc(): boolean {

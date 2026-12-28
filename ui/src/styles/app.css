@@ -110,6 +110,9 @@ html, body { overflow: hidden; }
    marks where, and what lies in front of it lets it through while it plays. */
 .app-under { position: absolute; inset: 0; pointer-events: none; }
 .app-hole { background: transparent !important; }
+/* The background while there are holes, cut out where the pictures are. */
+.app-sheet { position: fixed; inset: 0; z-index: -1; pointer-events: none; background: var(--bg-000); }
+.app-sheet--black { background: #000; }
 /* Digital zoom (lib/zoom.svelte.ts): a zoomed picture is moved by dragging. */
 .app-tile.app-zoom { cursor: grab; touch-action: none; }
 .app-tile.app-zoom--moving, .app-tile.app-zoom--moving * { cursor: grabbing; }

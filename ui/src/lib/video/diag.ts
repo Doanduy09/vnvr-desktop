@@ -34,6 +34,16 @@ export function scrub(text: string): string {
     .replace(/(?<![\w./])(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?/g, '<ip>');
 }
 
+/**
+ * The port on which the camera turned the video connection away, else 0. The
+ * device answers on the network, so waiting does not help: RTSP is off, or on
+ * another port. Loopback is a tunnel's end, not the camera.
+ */
+export function refusedPort(error: string): number {
+  const m = error.match(/streams: dial tcp (\S+):(\d+): .*refused/);
+  return m && !/^(127\.|\[::1\])/.test(m[1]!) ? Number(m[2]) : 0;
+}
+
 export interface Facts {
   version: string;
   userAgent: string;

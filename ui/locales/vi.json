@@ -1,4 +1,6 @@
 {
+  "The camera refuses the video connection (port {port}).": "Camera từ chối kết nối video (cổng {port}).",
+  "Turn on RTSP in the camera or recorder, on this port.": "Hãy bật RTSP trên camera hoặc đầu ghi, đúng cổng này.",
   "Play H.265 with the graphics chip": "Phát H.265 bằng chip đồ hoạ",
   "H.265 cameras play at full quality and use less of the processor. A camera that cannot play this way uses the other way by itself. Turn it off if the live picture looks wrong.": "Camera H.265 xem được đủ chất lượng và tốn ít CPU hơn. Camera nào không phát được theo cách này sẽ tự chuyển sang cách còn lại. Hãy tắt nếu hình trực tiếp hiển thị sai.",
   ", and the picture": " và ảnh",

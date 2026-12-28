@@ -11,6 +11,7 @@ import type { View } from '../zoom.svelte.ts';
 import { withToken } from './mse.ts';
 import { SvelteSet } from 'svelte/reactivity';
 import { Machine, trouble } from './native-choice.ts';
+import { hole, sheetPath } from './sheet.ts';
 
 const KEY = 'vnvr.ownPlayer';
 const SLOTS = 64;
@@ -113,7 +114,10 @@ export const native = new Native();
 const holes = new Map<Element, number>();
 
 function openHole(from: Element): () => void {
-  if (!holes.size) tint(from);
+  if (!holes.size) {
+    tint(from);
+    putSheet(from);
+  }
   const path: Element[] = [];
   for (let el: Element | null = from.parentElement; el; el = el.parentElement) path.push(el);
   for (const el of path) {
@@ -129,10 +133,40 @@ function openHole(from: Element): () => void {
         el.classList.remove('app-hole');
       }
     }
+    if (!holes.size) {
+      sheet?.remove();
+      sheet = null;
+    }
   };
 }
 
-/** The window paints what shows between the tiles: the theme's colour, or the second screen's black. */
+/**
+ * The page's own background while there are holes: one sheet behind everything,
+ * cut out where the pictures are. The window is not relied on for it: on
+ * Windows it does not repaint what lies behind the page, so the colour of the
+ * theme before would stay.
+ */
+let sheet: HTMLElement | null = null;
+const cuts = new Map<number, string>();
+
+function cut(slot: number, shape: string): void {
+  if ((cuts.get(slot) ?? '') === shape) return;
+  if (shape) cuts.set(slot, shape);
+  else cuts.delete(slot);
+  if (sheet) sheet.style.clipPath = sheetPath(window.innerWidth, window.innerHeight, [...cuts.values()]);
+}
+
+function putSheet(from: Element): void {
+  sheet = document.createElement('div');
+  sheet.className = from.closest('.app-monitor') ? 'app-sheet app-sheet--black' : 'app-sheet';
+  sheet.style.clipPath = sheetPath(window.innerWidth, window.innerHeight, [...cuts.values()]);
+  document.body.append(sheet);
+}
+window.addEventListener('resize', () => {
+  if (sheet) sheet.style.clipPath = sheetPath(window.innerWidth, window.innerHeight, [...cuts.values()]);
+});
+
+/** The window's colour behind the page, seen for a moment while it is resized. */
 function tint(at: Element): void {
   const hex = (at.closest('.app-monitor') ? '#000000' : getComputedStyle(document.body).getPropertyValue('--bg-000').trim()).match(/^#(\w\w)(\w\w)(\w\w)$/);
   if (hex) void invoke('native_background', { r: parseInt(hex[1]!, 16), g: parseInt(hex[2]!, 16), b: parseInt(hex[3]!, 16) });
@@ -198,7 +232,9 @@ export class NativePlayer implements Player {
     this.layout();
     // The window under the page first, then the hole: never a gap between.
     await new Promise((r) => setTimeout(r, 80));
-    if (!this.stopped) this.closeHole ??= openHole(this.frame.box);
+    if (this.stopped) return;
+    this.closeHole ??= openHole(this.frame.box);
+    this.layout();
   }
 
   stop(): void {
@@ -206,6 +242,7 @@ export class NativePlayer implements Player {
     this.stopped = true;
     cancelAnimationFrame(this.raf);
     clearInterval(this.poll);
+    cut(this.slot, '');
     this.closeHole?.();
     this.closeHole = null;
     this.started?.reject(new Error('stopped'));
@@ -249,6 +286,7 @@ export class NativePlayer implements Player {
       aspect: aspect < 0 ? (this.stats?.height ? this.stats.width / this.stats.height : 0) : aspect,
       visible: this.showing && seen && r.width > 0 && box.checkVisibility({ visibilityProperty: true, opacityProperty: true }),
     };
+    cut(this.slot, this.closeHole && layout.visible ? hole({ left, top, right, bottom }, r, layout.radius) : '');
     const next = JSON.stringify(layout);
     if (next === this.last) return;
     this.last = next;

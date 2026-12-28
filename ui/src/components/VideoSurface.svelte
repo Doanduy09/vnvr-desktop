@@ -25,7 +25,7 @@
   import { CLOSED, NO_VIDEO, supportedCodecs, UNSUPPORTED } from '../lib/video/mse.ts';
   import { native, NativePlayer } from '../lib/video/native.svelte.ts';
   import { NATIVE_STEADY_MS, NativeChoice, pictureLost } from '../lib/video/native-choice.ts';
-  import { graphics, HISTORY, STUCK_MS, videoReport, type VideoStep } from '../lib/video/diag.ts';
+  import { refusedPort, graphics, HISTORY, STUCK_MS, videoReport, type VideoStep } from '../lib/video/diag.ts';
   import { updates } from '../lib/updates.svelte.ts';
   import type { PictureZoom } from '../lib/zoom.svelte.ts';
   import { saveThumbFrom, saveThumbFromVideo } from '../lib/thumbs.ts';
@@ -70,13 +70,15 @@
     notice?: boolean;
     /** Set once a video has had no picture for a while: the text to send to the VNVR team. */
     report?: (() => string) | null;
+    /** The port on which the camera turns video away (diag.refusedPort), else 0. */
+    refused?: number;
     /** This computer cannot play H.265: 'converted' it arrives as H.264, 'sub'
      *  the SD stream plays instead, 'none' nothing can. */
     fallback?: '' | 'converted' | 'sub' | 'none';
     /** The page can be opened behind this surface: H.265 may play in the app's own player, under it. */
     under?: boolean;
   }
-  let { deviceId, channel, stream, status = $bindable('connecting'), codec = $bindable(''), quality = $bindable(''), kbps = $bindable(0), fit = 'fill', aspect, playbackStart, speed = 1, thumbKey, track = $bindable(null), shown = $bindable(false), zoom, failed = $bindable(false), notice = true, held = $bindable(false), sound = false, hasSound = $bindable(false), report = $bindable(null), fallback = $bindable(''), under = false }: Props = $props();
+  let { deviceId, channel, stream, status = $bindable('connecting'), codec = $bindable(''), quality = $bindable(''), kbps = $bindable(0), fit = 'fill', aspect, playbackStart, speed = 1, thumbKey, track = $bindable(null), shown = $bindable(false), zoom, failed = $bindable(false), notice = true, held = $bindable(false), sound = false, hasSound = $bindable(false), report = $bindable(null), fallback = $bindable(''), refused = $bindable(0), under = false }: Props = $props();
 
   /** The frame on screen as a full-size JPEG (base64, no data: prefix), or null before the first frame. */
   export function frameJpeg(): string | null {
@@ -521,6 +523,7 @@
   }
 
   function playing(): void {
+    refused = 0;
     status = 'playing';
     check = false;
     playingSince ||= Date.now();
@@ -560,6 +563,7 @@
     const played = playingSince ? Date.now() - playingSince : 0;
     if (played >= STEADY_MS) attempt = 0;
     restarts = played >= STEADY_MS ? 0 : restarts + 1;
+    refused = refusedPort(log);
     note(played ? `${log || next} (played ${Math.round(played / 1000)} s)` : log || next);
     playingSince = 0;
     const quick = quickReopen(!!playbackStart, next, played);
