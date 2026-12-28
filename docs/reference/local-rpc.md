@@ -99,6 +99,7 @@ Playback in the webview: MSE over `mseUrl?token=…` (go2rtc `/api/ws` protocol)
 | `ai.stats` | `{channels, from, to, bucket?, utcOffsetMin?, classes?}`: counts per hour or day |
 | `ai.counts.adjust` | `{deviceId, channel, from, vehicle?, person?, clear?}` |
 | `ai.plates.search` | `{channels (1–64), from, to (≤ 31 days), plate: {text, mode: "exact"\|"prefix"\|"fuzzy"\|"pattern", maxDistance? (≤ 2, default 1)}, confidence?, classes?, colors?, limit? (50, max 200)}`; `mode: "all"` with `classes` or `colors` |
+| `ai.plates.recent` | `{before? (id), readOnly?, limit? (50, max 200)}` → `{plates, more}`: vehicles read live, newest first; notification `ai.plates.changed` when there is a new one |
 | `ai.plates.classes.get` / `set` | — / `{scheme: "off"\|"vn"\|"custom", classes?}`; ≤ 16 classes, id `[a-z0-9_-]{1,24}`, name ≤ 40 |
 | `ai.rules.types` | → `{types: [{type, group, zone, classes, choices?, params, ready}]}` |
 | `ai.violations.list` | `{channels? (≤ 64), from?, to?, status?: "new"\|"confirmed"\|"dismissed", types?, before?, limit? (≤ 200)}` → `{violations, unreviewed}` |

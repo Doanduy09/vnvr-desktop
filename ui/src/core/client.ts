@@ -63,6 +63,8 @@ import {
   type AIViolationsListResult,
   type AIObjectsListParams,
   type AIObjectsPage,
+  type AIPlatesRecentParams,
+  type AIPlatesRecentResult,
   type AIPlatesSearchParams,
   type AIPlateClassesResult,
   type Gate,
@@ -419,6 +421,17 @@ export class CoreClient {
   /** Finds licence plates read by VNVR AI: exact, prefix, fuzzy or pattern. */
   aiPlatesSearch(p: AIPlatesSearchParams): Promise<AIPlatesSearchResult> {
     return this.call('ai.plates.search', p);
+  }
+
+  /** Vehicles whose plates were read last, newest first. */
+  recentPlates(p: AIPlatesRecentParams): Promise<AIPlatesRecentResult> {
+    return this.call('ai.plates.recent', p);
+  }
+  /** Another vehicle was read. */
+  onPlates(fn: () => void): () => void {
+    return this.transport.subscribe((n) => {
+      if (n.method === 'ai.plates.changed') fn();
+    });
   }
 
   /** What plate colours mean here (a country's preset, custom classes, or none). */

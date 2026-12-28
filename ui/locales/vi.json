@@ -3635,5 +3635,9 @@
   "Video and AI helpers": "Xử lý video và AI",
   "VNVR: second screen": "VNVR: màn hình ngoài",
   "Width of the device list": "Độ rộng danh sách thiết bị",
-  "Drag to resize; double-click to reset": "Kéo để đổi độ rộng; bấm đúp để về mặc định"
+  "Drag to resize; double-click to reset": "Kéo để đổi độ rộng; bấm đúp để về mặc định",
+  "Plates just read": "Biển số vừa đọc",
+  "Hide unreadable plates": "Ẩn xe không đọc được biển",
+  "No plate was read yet.": "Chưa đọc được biển số nào.",
+  "No vehicle was seen yet. Plates are read on cameras with plate reading turned on in their AI settings.": "Chưa thấy xe nào. Biển số được đọc ở camera đã bật đọc biển số trong cài đặt AI."
 }

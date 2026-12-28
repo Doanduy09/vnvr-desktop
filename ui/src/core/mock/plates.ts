@@ -6,7 +6,7 @@
 // pictures are drawn, not photos: no real plate is in the mock.
 
 import { RpcError } from '../client.ts';
-import { ErrorCode, PLATE_COLORS, type AIPlateClassesResult, type AIPlatesSearchParams, type AIPlatesSearchResult, type PlateCamera, type PlateClass, type PlateClasses, type PlateColor, type PlateConfidence, type PlateHit, type PlateMode, type PlatePreset } from '../types.ts';
+import { ErrorCode, PLATE_COLORS, type AIPlateClassesResult, type AIPlatesRecentParams, type AIPlatesRecentResult, type AIPlatesSearchParams, type AIPlatesSearchResult, type PlateCamera, type PlateClass, type PlateClasses, type PlateColor, type PlateConfidence, type PlateHit, type PlateMode, type PlatePreset } from '../types.ts';
 import { displayPlate, matchHit, normalizePattern, normalizePlate } from '../../lib/plates.ts';
 
 const HOUR = 3600e3;
@@ -151,13 +151,45 @@ export class MockPlates {
   now = () => Date.now();
   private pics = new Map<string, { plate?: string; vehicle?: string }>();
 
-  constructor(private o: { channelOk: (deviceId: string, channel: number) => boolean }) {}
+  constructor(private o: { channelOk: (deviceId: string, channel: number) => boolean; emit?: () => void }) {}
+
+  /** What passed the demo's gate camera, oldest first; tick() adds one. */
+  private live: PlateHit[] = [];
+
+  /** Another vehicle passes. */
+  tick(at = this.now()): void {
+    const id = this.live.length + 1;
+    const s = SEEDS[(id * 5) % SEEDS.length];
+    const camera = this.o.channelOk('dwh01', 1) ? 'dwh01' : '';
+    const moto = s.class === 'motorcycle';
+    const cls = classify(this.effective(), seedColor(s), s.plate);
+    const plateJpeg = s.plate ? drawPlate(s.plate, moto, seedColor(s)) : undefined;
+    const vehicleJpeg = drawVehicle(s);
+    this.live.push({
+      id, deviceId: camera, channel: 1, class: s.class, first: new Date(at - 3000).toISOString(), last: new Date(at).toISOString(),
+      plate: s.plate, display: displayPlate(s.plate, moto), score: s.score, confidence: s.confidence, match: { mode: 'all', distance: 0 }, color: seedColor(s),
+      ...(cls ? { classId: cls.id, className: cls.name } : {}), ...(plateJpeg ? { plateJpeg } : {}), ...(vehicleJpeg ? { vehicleJpeg } : {}),
+    });
+    this.o.emit?.();
+  }
+
+  seedDemo(): void {
+    for (let i = 40; i > 0; i--) this.tick(this.now() - i * 17e3);
+  }
+
+  recent(p: AIPlatesRecentParams): AIPlatesRecentResult {
+    const limit = p?.limit || 50;
+    if (limit < 1 || limit > 200) throw new RpcError(ErrorCode.Invalid, 'Invalid parameters');
+    const all = this.live.filter((h) => (!p?.before || h.id < p.before) && (!p?.readOnly || h.plate)).reverse();
+    return { plates: all.slice(0, limit), more: all.length > limit };
+  }
 
   /** The plate classes; the demo starts with Vietnam's preset. */
   classes: PlateClasses = { scheme: 'vn' };
 
   readonly handlers: Record<string, (p: any) => unknown> = {
     'ai.plates.search': (p: AIPlatesSearchParams) => this.search(p),
+    'ai.plates.recent': (p: AIPlatesRecentParams) => this.recent(p),
     'ai.plates.classes.get': () => this.classesResult(),
     'ai.plates.classes.set': (p: PlateClasses) => this.setClasses(p),
   };

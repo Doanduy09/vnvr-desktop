@@ -848,6 +848,7 @@ export interface Methods {
   'ai.violations.picture': [{ id: number }, Snapshot];
   'ai.objects.list': [AIObjectsListParams, AIObjectsPage];
   'ai.plates.search': [AIPlatesSearchParams, AIPlatesSearchResult];
+  'ai.plates.recent': [AIPlatesRecentParams, AIPlatesRecentResult];
   'ai.plates.classes.get': [Record<string, never>, AIPlateClassesResult];
   'ai.plates.classes.set': [PlateClasses, AIPlateClassesResult];
   'ai.people.list': [Record<string, never>, PeopleList];
@@ -1159,6 +1160,7 @@ export interface Notifications {
   'ai.scan.progress': ScanProgress;
   'ai.lab.progress': AILabStatus;
   'ai.gates.changed': Record<string, never>;
+  'ai.plates.changed': Record<string, never>;
   'ai.people.changed': Record<string, never>;
   'backup.status': BackupInfo;
   'backup.signInFailed': { kind: BackupDriveKind; error: string };
@@ -1202,6 +1204,7 @@ export type Notification =
   | { method: 'ai.scan.progress'; params: ScanProgress }
   | { method: 'ai.lab.progress'; params: AILabStatus }
   | { method: 'ai.gates.changed'; params: Record<string, never> }
+  | { method: 'ai.plates.changed'; params: Record<string, never> }
   | { method: 'ai.people.changed'; params: Record<string, never> }
   | { method: 'handover.receive.changed'; params: Record<string, never> };
 
@@ -1896,6 +1899,16 @@ export interface PlateHit {
   /** Base64 JPEGs. */
   plateJpeg?: string;
   vehicleJpeg?: string;
+}
+/** ai.plates.recent: vehicles read live, newest first; `before` is the last id of the list so far. */
+export interface AIPlatesRecentParams {
+  before?: number;
+  readOnly?: boolean;
+  limit?: number;
+}
+export interface AIPlatesRecentResult {
+  plates: PlateHit[];
+  more?: boolean;
 }
 /** How well a camera read plates in the searched time. */
 export interface PlateCamera {

@@ -84,7 +84,7 @@ func init() {
 		ai.lab.close ai.lab.result ai.lab.frames ai.lab.picture ai.lab.save
 		ai.stats ai.objects.list ai.counts.adjust
 		ai.rules.types ai.violations.list ai.violations.review ai.violations.picture
-		ai.plates.search ai.plates.classes.get ai.plates.classes.set
+		ai.plates.search ai.plates.recent ai.plates.classes.get ai.plates.classes.set
 		ai.gates.list ai.gates.set ai.gates.delete ai.gates.rollcall ai.gates.webhook.test
 		ai.visits.list ai.visits.update ai.visits.export ai.visits.alerts.get ai.visits.alerts.set
 		ai.vehicles.list ai.vehicles.set ai.vehicles.delete ai.vehicles.export ai.vehicles.parse

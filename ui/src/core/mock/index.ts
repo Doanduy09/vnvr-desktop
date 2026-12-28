@@ -121,6 +121,7 @@ export class MockCore implements Transport {
   private eventTimer: ReturnType<typeof setInterval> | undefined;
   private zoneTimer: ReturnType<typeof setInterval> | undefined;
   private gateTimer: ReturnType<typeof setInterval> | undefined;
+  private plateTimer: ReturnType<typeof setInterval> | undefined;
   gates!: MockGates;
   people!: MockPeople;
   private readonly eventEnds = new Set<ReturnType<typeof setTimeout>>();
@@ -160,6 +161,7 @@ export class MockCore implements Transport {
     },
   });
   readonly plates: MockPlates = new MockPlates({
+    emit: () => this.emitLater({ method: 'ai.plates.changed', params: {} }),
     channelOk: (id, ch) => {
       try {
         this.channel(id, ch);
@@ -285,6 +287,8 @@ export class MockCore implements Transport {
     if (this.opts.aiDemo && !opts.devices) {
       this.ai.seedDemo();
       this.gates.seedDemo();
+      this.plates.seedDemo();
+      if (this.opts.eventEveryMs > 0) this.plateTimer = setInterval(() => !this.ai.paused && this.plates.tick(), 9e3);
       this.people.seedDemo();
       if (this.opts.eventEveryMs > 0) this.gateTimer = setInterval(() => !this.ai.paused && this.gates.tick(), 40e3);
       this.events.push(...seedAIEvents(Date.now(), this.eventSeq + 1));
@@ -751,6 +755,7 @@ export class MockCore implements Transport {
     clearInterval(this.eventTimer);
     clearInterval(this.zoneTimer);
     clearInterval(this.gateTimer);
+    clearInterval(this.plateTimer);
     this.eventEnds.forEach((t) => clearTimeout(t));
     this.eventEnds.clear();
     this.listeners.clear();
