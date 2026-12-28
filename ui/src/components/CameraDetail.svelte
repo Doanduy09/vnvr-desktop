@@ -128,7 +128,7 @@
 <style>
   .cd { box-sizing: border-box; display: flex; flex-direction: column; height: 100%; min-height: 0; border: 1px solid var(--line-100); border-radius: var(--radius-lg); background: var(--bg-100); }
   .cd-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); padding: 0 var(--space-4); border-bottom: 1px solid var(--line-100); }
-  .cd-tabs { flex: 1; min-width: 0; flex-wrap: wrap; border-bottom: 0; margin: 0; }
+  .cd-tabs { flex: 1; min-width: 0; flex-wrap: wrap; row-gap: 0; border-bottom: 0; margin: 0; }
   .cd-tabs button { display: inline-flex; align-items: center; gap: 8px; }
   .cd-tabs button :global(svg) { width: 16px; height: 16px; }
   /* One group: the buttons share their borders, only the ends are rounded. */

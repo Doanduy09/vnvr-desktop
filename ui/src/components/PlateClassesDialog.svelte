@@ -212,7 +212,7 @@
   .app-pcl__colors { display: flex; gap: 4px; }
   .app-pcl__chip { display: grid; place-items: center; width: 30px; height: 26px; padding: 0; border: 1px solid var(--line-100); border-radius: 6px; background: none; cursor: pointer; }
   .app-pcl__chip[aria-pressed='true'] { border-color: var(--brand); box-shadow: 0 0 0 1px var(--brand); }
-  .app-pcl__pat { font-family: var(--font-mono, ui-monospace, monospace); text-transform: uppercase; }
+  .app-pcl__pat { font-family: var(--font-sans); font-variant-numeric: tabular-nums; text-transform: uppercase; }
   .app-pcl__pat::placeholder { font-family: var(--font-sans, inherit); text-transform: none; }
   .app-pcl__add { align-self: flex-start; }
   @media (max-width: 640px) {

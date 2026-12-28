@@ -360,7 +360,7 @@
                 <div class="gt-card__body">
                   <div class="gt-plate-row">
                     {#if v.inPlateJpeg}<img data-zoom class="gt-plate" src={pic(v.inPlateJpeg)} alt={plateText(v)} />{/if}
-                    <b class="vn-mono">{plateText(v)}</b>
+                    <b class="vn-plate">{plateText(v)}</b>
                   </div>
                   <span>{v.vehicleName ?? ''}{#if v.group} <span class="gt-muted">· {v.group}</span>{/if}
                     {#if v.plate && !v.vehicleId}<span class="vn-badge vn-badge--warn">{t('Not on the list')}</span>{/if}
@@ -380,7 +380,7 @@
           <div class="vn-seg" role="group" aria-label={t('Period')}>
             {#each RANGES as r (r.id)}<button aria-pressed={range === r.id} onclick={() => (range = r.id)}>{r.label()}</button>{/each}
           </div>
-          <label class="gt-search"><Search /><input class="vn-input vn-input--mono" placeholder={t('Plate')} aria-label={t('Plate')} bind:value={plateQ} /></label>
+          <label class="gt-search"><Search /><input class="vn-input vn-plate" placeholder={t('Plate')} aria-label={t('Plate')} bind:value={plateQ} /></label>
           <select class="vn-input gt-state" aria-label={t('State')} value={states[0] ?? ''} onchange={(e) => (states = e.currentTarget.value ? [e.currentTarget.value as VisitState] : [])}>
             <option value="">{t('Every state')}</option>
             {#each VISIT_STATES as s (s)}<option value={s}>{visitStateLabel(s)}</option>{/each}
@@ -404,7 +404,7 @@
                   <tr>
                     <td>
                       <div class="gt-plate-row">
-                        <b class="vn-mono">{plateText(v)}</b>
+                        <b class="vn-plate">{plateText(v)}</b>
                         <button class="vn-btn vn-btn--ghost vn-btn--icon" aria-label={t('Fix plate {plate}', { plate: plateText(v) })} onclick={() => { fixing = v; fixText = v.plate; actionError = ''; }}><Pencil /></button>
                       </div>
                       {#if v.class}<span class="gt-muted">{classLabel(v.class)}</span>{/if}
@@ -470,7 +470,7 @@
     {/if}
     <div class="vn-field">
       <label for="gt-fix">{t('Plate')}</label>
-      <input id="gt-fix" class="vn-input vn-input--mono" maxlength="16" bind:value={fixText} />
+      <input id="gt-fix" class="vn-input vn-plate" maxlength="16" bind:value={fixText} />
       <span class="vn-field__help">{t('Read as {plate}. The visit is linked to the vehicle list again with the new plate.', { plate: fixing ? plateText(fixing) : '' })}</span>
     </div>
     {#if actionError}<div class="vn-banner vn-banner--danger" role="alert"><div>{actionError}</div></div>{/if}

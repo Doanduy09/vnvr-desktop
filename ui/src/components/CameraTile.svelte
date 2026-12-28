@@ -58,12 +58,10 @@
     channelKey: string | null;
     onselect: () => void;
     onmaximize: () => void;
-    /** A double click on the picture (default: onmaximize). */
-    ondouble?: () => void;
     /** The second-screen window: the picture and its state, nothing to press. */
     bare?: boolean;
   }
-  let { device, channel, number, stream, selected, maximized, pinned = false, onpin, onremove, channelKey, onselect, onmaximize, ondouble = onmaximize, bare = false }: Props = $props();
+  let { device, channel, number, stream, selected, maximized, pinned = false, onpin, onremove, channelKey, onselect, onmaximize, bare = false }: Props = $props();
 
   // One zoom for live and playback: switching between them keeps the spot.
   const zoom = new PictureZoom();
@@ -227,8 +225,8 @@
   });
 
   // Maximized: the detail's tab row drives these, so they are always in sight.
-  // With Info off there is no detail, and the picture keeps its own buttons.
-  const barred = $derived(maximized && !app.fullscreen && app.tileInfo);
+  // With the panel closed the picture keeps its own buttons.
+  const barred = $derived(maximized && !app.fullscreen && app.inspectorOpen);
   $effect(() => {
     if (!maximized) return;
     const actions: TileActions = {
@@ -285,7 +283,7 @@
     aria-pressed={selected}
     aria-label={t('{name}, channel {channel}', { name: channel.name, channel: channel.index })}
     onclick={onselect}
-    ondblclick={ondouble}
+    ondblclick={onmaximize}
     oncontextmenu={(e) => {
       e.preventDefault();
       if (channelKey && !bare) app.toggleOriginalAspect(channelKey);
@@ -339,8 +337,8 @@
       {#if pinned}<span class="vn-chip app-tile__pin" title={t('Pinned')}><Pin size={12} /></span>{/if}
       {#if original}<span class="vn-chip vn-chip--data">{t('Original')}</span>{/if}
       {#if noHevc}<span class="vn-chip vn-chip--data" title={noHevcText}>{t('No H.265')}</span>{/if}
-      {#if repaired}<span class="vn-chip vn-chip--data" title={t('The camera sends H.264 that this computer cannot play as it is, so VNVR repairs it.')}>H264c</span>{/if}
-      {#if converted}<span class="vn-chip vn-chip--data" title={channelKey && decoding.of(channelKey) === 'converted' ? t('Converted from H.265, as chosen for this camera.') : t('This computer cannot play H.265, so VNVR converts it. This uses more processor power.')}>H265c</span>{/if}
+      {#if app.tileInfo && repaired}<span class="vn-chip vn-chip--data" title={t('The camera sends H.264 that this computer cannot play as it is, so VNVR repairs it.')}>H264c</span>{/if}
+      {#if app.tileInfo && converted}<span class="vn-chip vn-chip--data" title={channelKey && decoding.of(channelKey) === 'converted' ? t('Converted from H.265, as chosen for this camera.') : t('This computer cannot play H.265, so VNVR converts it. This uses more processor power.')}>H265c</span>{/if}
       <!-- One state top-right: who is watching through this Hub, else LIVE. -->
       {#if replay}
         {@const at = inlinePlayback.position}

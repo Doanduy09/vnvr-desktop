@@ -1,4 +1,5 @@
 {
+  "Show the name, stream and LIVE over each picture": "Hiện tên, luồng và LIVE trên mỗi hình",
   "{count, plural, one {# face that waits for your answer is kept.} other {# faces that wait for your answer are kept.}}": "{count, plural, other {Giữ lại # khuôn mặt đang chờ bạn trả lời.}}",
   "{count, plural, one {# picture of a confirmed violation is kept.} other {# pictures of confirmed violations are kept.}}": "{count, plural, other {Giữ lại # ảnh của vi phạm đã xác nhận.}}",
   "{count, plural, one {Delete # picture} other {Delete # pictures}}": "{count, plural, other {Xóa # ảnh}}",
@@ -52,7 +53,6 @@
   "Too many H.265 cameras are being converted at once.": "Quá nhiều camera H.265 cần đổi mã cùng lúc.",
   "Show fewer cameras at once.": "Hãy xem ít camera hơn cùng lúc.",
   "The camera refuses the video connection (port {port}).": "Camera từ chối kết nối video (cổng {port}).",
-  "Turn off to see only the pictures: a click on a camera then fills the whole area": "Tắt để chỉ xem hình: bấm vào camera là phóng to hết vùng xem",
   "Turn on RTSP in the camera or recorder, on this port.": "Hãy bật RTSP trên camera hoặc đầu ghi, đúng cổng này.",
   "Play H.265 with the graphics chip": "Phát H.265 bằng chip đồ hoạ",
   "H.265 cameras play at full quality and use less of the processor. A camera that cannot play this way uses the other way by itself. Turn it off if the live picture looks wrong.": "Camera H.265 xem được đủ chất lượng và tốn ít CPU hơn. Camera nào không phát được theo cách này sẽ tự chuyển sang cách còn lại. Hãy tắt nếu hình trực tiếp hiển thị sai.",
@@ -842,7 +842,6 @@
   "Connection to the Hub lost": "Mất kết nối tới Hub",
   "Constant: the same bitrate all the time": "Cố định: luôn giữ một mức bitrate",
   "Continue": "Tiếp tục",
-  "Turn on to show the camera names and the details below": "Bật để hiện tên camera và bảng chi tiết bên dưới",
   "Type this code on the sign-in page. Never give it to anyone.": "Nhập mã này vào trang đăng nhập. Không đưa mã cho bất kỳ ai.",
   "Continuous": "Liên tục",
   "Control (PTZ)": "Điều khiển (PTZ)",

@@ -2,12 +2,12 @@
   import { guardBar } from '../lib/guard.svelte.ts';
   import { dropTarget, type DropZone } from '../lib/drag.ts';
   // Live view: device column, toolbar (paging, Auto-Tour), tile grid and the right panel.
-  import { untrack } from 'svelte';
+  import { untrack, tick } from 'svelte';
   import NoDevices from './NoDevices.svelte';
   import { t } from '../lib/i18n.svelte.ts';
   import { toast } from '../lib/toast.svelte.ts';
   import { app } from '../lib/app.svelte.ts';
-  import { LAYOUTS, TEMPLATES, fitCells, removeRow, tileAt, MAX_EXTRA_ROWS, TOUR_CHOICES, filledSlots, pageCount, pageSlots, reconcileSlots, slotPages, tileForDigit, type ChannelKey, addToSlots, insertInSlot, moveInList, placeInSlot, type Slots } from '../lib/wall.ts';
+  import { LAYOUTS, TEMPLATES, bigPicture, fitCells, panelUnder, removeRow, tileAt, MAX_EXTRA_ROWS, TOUR_CHOICES, filledSlots, pageCount, pageSlots, reconcileSlots, slotPages, tileForDigit, type ChannelKey, addToSlots, insertInSlot, moveInList, placeInSlot, type Slots } from '../lib/wall.ts';
   import WallViewBar from './WallViewBar.svelte';
   import LiveSearchPanel from './LiveSearchPanel.svelte';
   import { liveSearch } from '../lib/liveSearch.svelte.ts';
@@ -22,7 +22,8 @@
   import DeviceStrip from './DeviceStrip.svelte';
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
-  import { TileClicks } from '../lib/tile-clicks.ts';
+  import ChevronDown from '@lucide/svelte/icons/chevron-down';
+  import ChevronUp from '@lucide/svelte/icons/chevron-up';
   import LayoutGrid from '@lucide/svelte/icons/layout-grid';
   import X from '@lucide/svelte/icons/x';
   import Plus from '@lucide/svelte/icons/plus';
@@ -43,6 +44,8 @@
     const m = app.maximized;
     const el = untrack(() => stageEl);
     if (!el) return;
+    // The scrollbar's room comes and goes with it, which no resize reports.
+    void tick().then(() => (stageW = el.clientWidth || stageW));
     if (m) {
       savedScroll = el.scrollTop;
       el.scrollTop = 0;
@@ -95,31 +98,35 @@
   const cols = $derived(scroll ? app.wallCols : tpl.cols);
   const rows = $derived(tpl.rows + extra);
   const fit = $derived(!scroll);
-  // A maximized camera keeps room for its details and recent events: below
-  // the 16:9 picture when the window is tall, beside it when it is wide —
-  // whichever leaves the bigger picture. Full screen gives it everything.
-  // Info switched off gives it the whole stage too: no tabs, only the camera.
-  // The camera detail tabs otherwise always sit below the
-  // picture, across the whole stage, with at least PANEL_MIN of height: the
-  // picture gives way, never the tabs.
-  const PANEL_MIN = 280;
-  const layoutMax = $derived.by(() => {
-    const whole = Math.min(stageW, (stageH * 16) / 9);
-    if (!app.maximized || app.fullscreen || !app.tileInfo) return { w: whole, left: undefined, band: null };
-    const below = Math.min(stageW, ((stageH - PANEL_MIN - GAP) * 16) / 9);
-    // A low window: a small picture, and the tabs scroll in what is left.
-    const w = Math.max(below, Math.min(stageW, 320));
-    const h = (w * 9) / 16;
-    if (w !== below) return { w, left: undefined, band: { top: h + GAP, left: 0, w: stageW, h: Math.max(160, stageH - h - GAP) } };
-    return { w, left: undefined, band: { top: h + GAP, left: 0, w: stageW, h: stageH - h - GAP } };
+  /** The camera whose details the panel under the pictures shows. */
+  const detailOf = $derived.by(() => {
+    const key = app.maximized ?? app.selected;
+    return key && !app.fullscreen && app.lookup(key).channel ? key : null;
   });
-  const maxBox = $derived.by(() => {
-    const w = layoutMax.w;
-    const h = (w * 9) / 16;
-    // Pinned to the top, over its band; alone it sits in the middle.
-    return { w, h, left: layoutMax.left ?? (stageW - w) / 2, top: layoutMax.band ? 0 : Math.max(0, (stageH - h) / 2) };
+  /** The panel is open, and scrolls with the pictures (in columns mode it stays below them). */
+  const panelBelow = $derived(!!detailOf && app.inspectorOpen && (fit || !!app.maximized));
+  // One camera always fills the width of the stage, from its top. Its panel
+  // gets what is left below; when that is too little it goes further down and
+  // the stage scrolls. The picture never gives way. Full screen fits the screen.
+  const maxBox = $derived(bigPicture(stageW, stageH, !!app.fullscreen));
+  const band = $derived.by(() => {
+    if (!panelBelow) return null;
+    const grid = (cells?.cellH ?? 0) * rows + GAP * (rows - 1) + (canAddRows ? ADD_ROW : 0);
+    return panelUnder(app.maximized ? maxBox.h : grid, stageH);
   });
-  const band = $derived(layoutMax.band);
+  let scrolled = $state(0);
+  /** Too little of the open panel is in sight: an arrow at the foot of the stage brings it up. */
+  const panelFar = $derived(!!band && band.top - scrolled > stageH - 60);
+
+  async function openPanel() {
+    app.setInspectorOpen(true);
+    await tick();
+    if (panelFar) showPanel();
+  }
+  function showPanel() {
+    stageEl?.scrollTo({ top: stageEl.scrollHeight });
+  }
+
   /** Where the maximized camera is among its recorder's channels (‹ › over the picture). */
   const maxSiblings = $derived.by(() => {
     if (!app.maximized) return null;
@@ -128,15 +135,18 @@
     return { at: device.channels.findIndex((c) => c.index === channel.index) + 1, count: device.channels.length };
   });
   $effect(() => {
-    app.infoBelow = !!band;
+    app.infoBelow = !!app.maximized && !!band;
     return () => (app.infoBelow = false);
   });
 
   // Fit the template's cols × rows grid of 16:9 cells inside the stage. Rows
   // get an explicit height so a big tile (2×2, 3×3) spans exact cells.
   const GAP = 8;
+  /** The row with the Add row button. */
+  const ADD_ROW = 44;
+  // The grid always has the full width: what does not fit below is scrolled to.
   // The template fills the stage; rows added below keep its cell size and scroll.
-  const cells = $derived(fit ? fitCells(stageW, stageH, cols, tpl.rows, GAP) : null);
+  const cells = $derived(fit ? fitCells(stageW, Infinity, cols, tpl.rows, GAP) : null);
   const gridWidth = $derived(!fit ? stageW : (cells?.width ?? 0));
   const cellH = $derived(cells?.cellH ?? 0);
   const canAddRows = $derived(fit && !onlyDevice && !app.maximized && !!cellH);
@@ -159,18 +169,6 @@
   /** Next page, wrapping around. */
   function step(page: number, delta: number): number {
     return (((page + delta) % pages) + pages) % pages;
-  }
-
-  // Info off: only the pictures matter, so one click on a camera shows it over
-  // the whole area.
-  const clicks = new TileClicks();
-  function select(key: ChannelKey | null) {
-    if (!key) return;
-    app.selected = key;
-    if (clicks.click(app.tileInfo, app.maximized !== null, performance.now())) app.toggleMaximize(key);
-  }
-  function double(key: ChannelKey | null) {
-    if (clicks.double(performance.now())) app.toggleMaximize(key);
   }
 
   function go(delta: number) {
@@ -371,18 +369,24 @@
   }
 
   // Keep the toolbar on one line: hide labels, one step at a time, only
-  // while it does not fit (app.css, .app-toolbar--wall). Measured, so it
+  // while it does not fit; past that it takes a second line
+  // (app.css, .app-toolbar--wall). Measured, so it
   // works for every language and whatever the view is called.
   function fitToolbar(node: HTMLElement) {
     const tooTight = () => {
       if (node.scrollWidth > node.clientWidth + 1) return true;
-      const name = node.querySelector<HTMLElement>('.app-viewbar__name');
-      return !!name && name.scrollWidth > name.clientWidth + 1;
+      const names = node.querySelectorAll<HTMLElement>('.app-viewbar__name, .app-toolbar__only > span');
+      // Part of a pixel short is enough for an ellipsis: compare the exact widths.
+      const text = document.createRange();
+      return [...names].some((n) => {
+        text.selectNodeContents(n);
+        return text.getBoundingClientRect().width > n.getBoundingClientRect().width + 0.05;
+      });
     };
     const fit = () => {
       let level = 0;
       node.dataset.tight = '0';
-      while (level < 3 && tooTight()) node.dataset.tight = String(++level);
+      while (level < 4 && tooTight()) node.dataset.tight = String(++level);
     };
     const ro = new ResizeObserver(fit);
     ro.observe(node);
@@ -392,6 +396,13 @@
     return { destroy: () => (ro.disconnect(), mo.disconnect()) };
   }
 </script>
+
+<!-- On the line between the pictures and the camera's panel: closes and opens it. -->
+{#snippet arrow(open: boolean, far = false)}
+  <button class="app-panel-arrow" aria-expanded={open} aria-label={open ? t('Hide details') : t('Show details')} title={open ? t('Hide details') : t('Show details')} onclick={() => (open ? app.setInspectorOpen(false) : far ? showPanel() : void openPanel())}>
+    {#if open}<ChevronDown size={14} />{:else}<ChevronUp size={14} />{/if}
+  </button>
+{/snippet}
 
 <svelte:window onkeydown={onKey} onkeyup={onKeyUp} onblur={() => keyHold?.release()} />
 
@@ -407,13 +418,15 @@
       <NoDevices title={t('No devices yet')} text={t('Add a recorder or camera on this network to start watching.')} />
     {:else}
       <div class="app-toolbar app-toolbar--wall" role="toolbar" aria-label={t('Live wall controls')} use:fitToolbar>
-        {#if app.maximized && !app.tileInfo}
-          <button class="vn-btn vn-btn--soft" title={t('Back to the grid (Esc)')} onclick={() => app.toggleMaximize(app.maximized)}><LayoutGrid />{t('Back to the grid')}</button>
-        {:else}
+        <!-- With the panel closed, one camera needs its own way back. It takes the
+             place of the pages, and the rest of the row does not move. -->
+        <div class="app-toolbar__swap" class:app-toolbar__swap--back={!!app.maximized && !app.inspectorOpen}>
+        <button class="vn-btn vn-btn--soft" title={t('Back to the grid (Esc)')} onclick={() => app.toggleMaximize(app.maximized)}><LayoutGrid />{t('Back to the grid')}</button>
         <div class="app-toolbar__group">
           <button class="vn-btn vn-btn--ghost vn-btn--icon" aria-label={t('Previous page')} title={t('Previous page (Page Up)')} disabled={scroll || (pages < 2 && !app.maximized)} onclick={() => go(-1)}><ChevronLeft /></button>
           <span class="app-toolbar__text" aria-live="polite">{t('Page {page} of {count}', { page: current + 1, count: pages })}</span>
           <button class="vn-btn vn-btn--ghost vn-btn--icon" aria-label={t('Next page')} title={t('Next page (Page Down)')} disabled={scroll || (pages < 2 && !app.maximized)} onclick={() => go(1)}><ChevronRight /></button>
+        </div>
         </div>
 
         <div class="app-toolbar__group">
@@ -429,9 +442,8 @@
             </select>
           {/if}
         </div>
-        {/if}
 
-        <label class="vn-switch" title={app.tileInfo ? t('Turn off to see only the pictures: a click on a camera then fills the whole area') : t('Turn on to show the camera names and the details below')}>
+        <label class="vn-switch" title={t('Show the name, stream and LIVE over each picture')}>
           <input type="checkbox" checked={app.tileInfo} onchange={(e) => app.setTileInfo(e.currentTarget.checked)} />
           <span class="vn-switch__track"></span><span>{t('Info')}</span>
         </label>
@@ -457,7 +469,7 @@
         <WallViewBar />
       </div>
 
-      <div class="app-stage" class:app-stage--scroll={!fit || extra > 0} class:app-stage--max={!!app.maximized} bind:this={stageEl} bind:clientWidth={stageW} bind:clientHeight={stageH}>
+      <div class="app-stage" class:app-stage--scroll={!fit || extra > 0} class:app-stage--max={!!app.maximized} class:app-stage--panel={fit || !!band} onscroll={(e) => (scrolled = e.currentTarget.scrollTop)} bind:this={stageEl} bind:clientWidth={stageW} bind:clientHeight={stageH}>
         <div
           bind:this={gridEl}
           class="app-grid"
@@ -489,8 +501,8 @@
               class:app-cell--full={isMax && app.fullscreen}
               class:app-cell--pinned={pinned && !fit}
               class:app-cell--alert={!!key && !!liveSearch.flashing[key]}
-              style:left={isMax ? `${maxBox.left}px` : null}
-              style:top={isMax ? `${maxBox.top}px` : null}
+              style:left={isMax ? '0px' : null}
+              style:top={isMax ? '0px' : null}
               style:width={isMax ? `${maxBox.w}px` : null}
               style:height={isMax ? `${maxBox.h}px` : null}
               style:grid-column={place ? `${place.x + 1} / span ${place.w}` : null}
@@ -507,9 +519,8 @@
                 {pinned}
                 onpin={scroll ? () => key && app.togglePin(key) : undefined}
                 onremove={onlyDevice ? undefined : () => key && app.removeFromWall(key)}
-                onselect={() => select(key)}
+                onselect={() => key && (app.selected = key)}
                 onmaximize={() => app.toggleMaximize(key)}
-                ondouble={() => double(key)}
               />
             </div>
           {/each}
@@ -528,13 +539,14 @@
             <button class="vn-btn vn-btn--ghost vn-btn--sm" disabled={app.extraRows >= MAX_EXTRA_ROWS} onclick={() => app.addWallRow()}><Plus size={14} />{t('Add row')}</button>
           </div>
         {/if}
-        {#if band && app.maximized}
-          <div class="app-band-slot" style:top="{band.top}px" style:left="{band.left}px" style:width="{band.w}px" style:height="{band.h}px">
-            <CameraDetail channelKey={app.maximized} />
+        {#if band && detailOf}
+          <div class="app-band-slot" style:top="{band.top}px" style:height="{band.h}px">
+            {@render arrow(true)}
+            <CameraDetail channelKey={detailOf} />
           </div>
         {/if}
         {#if app.maximized && maxSiblings}
-          <div class="app-maxnav" style:left="{maxBox.left}px" style:top="{maxBox.top}px" style:width="{maxBox.w}px" style:height="{maxBox.h}px">
+          <div class="app-maxnav" style:left="0" style:top="0" style:width="{maxBox.w}px" style:height="{maxBox.h}px">
             <button class="app-maxnav__btn app-maxnav__btn--prev" aria-label={t('Previous camera')} title={t('Previous camera of this recorder ([)')} onclick={() => app.stepMaximized(-1)}><ChevronLeft /></button>
             <span class="app-maxnav__pos">{t('CH {at} / {count}', { at: maxSiblings.at, count: maxSiblings.count })}</span>
             <button class="app-maxnav__btn app-maxnav__btn--next" aria-label={t('Next camera')} title={t('Next camera of this recorder (])')} onclick={() => app.stepMaximized(1)}><ChevronRight /></button>
@@ -542,8 +554,12 @@
         {/if}
       </div>
       <!-- The selected camera's tabs under the grid. -->
-      {#if app.inspectorOpen && app.tileInfo && app.selected && !app.maximized && app.lookup(app.selected).channel}
-        <div class="app-wall__detail"><CameraDetail channelKey={app.selected} /></div>
+      {#if detailOf && !app.inspectorOpen}
+        <div class="app-wall__closed">{@render arrow(false)}</div>
+      {:else if panelFar}
+        <div class="app-wall__far">{@render arrow(false, true)}</div>
+      {:else if detailOf && !band}
+        <div class="app-wall__detail">{@render arrow(true)}<CameraDetail channelKey={detailOf} /></div>
       {/if}
     {/if}
   </section>

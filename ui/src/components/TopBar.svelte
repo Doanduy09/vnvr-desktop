@@ -79,13 +79,6 @@
   });
 
   const tabLabel = $derived(settingsTabLabel(app.settingsTab));
-  // Info off on the Live page hides the details too: asking for them turns it on.
-  const detailsShown = $derived(app.inspectorOpen && app.tileInfo);
-  function toggleDetails() {
-    const show = !detailsShown;
-    if (show && !app.tileInfo) app.setTileInfo(true);
-    app.setInspectorOpen(show);
-  }
 
   const version = $derived(versionLabel(updates.appVersion));
   const offered = $derived(updates.offered);
@@ -198,11 +191,11 @@
   {#if app.page === 'live' && !app.maximized}
     <button
       class="vn-topbar__icon"
-      class:app-topbar__on={detailsShown}
+      class:app-topbar__on={app.inspectorOpen}
       aria-label={t('Details panel')}
-      title={detailsShown ? t('Hide details') : t('Show details')}
-      aria-pressed={detailsShown}
-      onclick={toggleDetails}
+      title={app.inspectorOpen ? t('Hide details') : t('Show details')}
+      aria-pressed={app.inspectorOpen}
+      onclick={() => app.setInspectorOpen(!app.inspectorOpen)}
     >
       <PanelRight />
     </button>

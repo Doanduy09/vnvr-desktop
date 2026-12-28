@@ -251,7 +251,7 @@ class AppState {
   inspectorOpen = $state(true);
   /** Information on the Live page: name, stream, bitrate and LIVE over each picture, and
    *  the details under it. Off: the pictures alone, and a click shows a camera over the whole area. */
-  tileInfo = $state(true);
+  tileInfo = $state(false);
 
   /** Recording on this computer (null: not available from this service). */
   recording = $state<RecordingConfig | null>(null);
@@ -420,7 +420,7 @@ class AppState {
       this.setupDone = parseFlag(setupDone, false);
       this.devicesCollapsed = parseFlag(collapsed, false);
       this.inspectorOpen = parseFlag(inspector, true);
-      this.tileInfo = parseFlag(tileInfo, true);
+      this.tileInfo = parseFlag(tileInfo, false);
       this.theme = parseTheme(theme);
       savedLayout = parseLayout(layout);
       this.tourSeconds = parseTourSeconds(tour);

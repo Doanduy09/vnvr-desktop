@@ -308,7 +308,7 @@
   .lg-box--truck { --c: #fb923c; }
   .lg-box--bus { --c: #d8a4ff; }
   .lg-box span { position: absolute; left: -2px; bottom: 100%; padding: 0 5px; background: var(--c); color: #0b1220; font: 600 12px/17px var(--font-mono, monospace); white-space: nowrap; border-radius: 3px 3px 0 0; }
-  .lg-box .lg-plate { bottom: auto; top: 100%; font-size: 14px; line-height: 20px; border-radius: 0 0 3px 3px; }
+  .lg-box .lg-plate { font-family: var(--font-sans); font-variant-numeric: tabular-nums; letter-spacing: .03em; bottom: auto; top: 100%; font-size: 14px; line-height: 20px; border-radius: 0 0 3px 3px; }
   /* At the edge of the picture the labels go inside. */
   .lg-box--top span:not(.lg-plate) { bottom: auto; top: 0; }
   .lg-box--bottom .lg-plate { top: auto; bottom: 0; }
