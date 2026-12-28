@@ -37,6 +37,39 @@ Trong **Cài đặt › Ghi hình**:
 - **Giữ dung lượng trống**: 10, 15, 20 hoặc 30%. Dưới mức này, bản ghi cũ nhất bị xóa.
 - Nếu ổ còn dưới 10% hoặc dưới 10 GB, việc ghi **tạm dừng** và trang cài đặt báo lỗi: giải phóng chỗ hoặc chọn thư mục trên ổ khác.
 
+## Xem và dọn dung lượng
+
+Mở **Cài đặt › Dung lượng** để biết ảnh và video đang chiếm bao nhiêu chỗ trên máy tính này, và xóa bớt ảnh khi cần.
+
+- **Thanh ổ đĩa**: ảnh, bản ghi, clip và ảnh đã lưu, file khác và phần còn trống. Nếu bản ghi nằm trên ổ khác, trang hiện thêm một thanh cho ổ đó.
+- **Đo lại**: cập nhật các con số.
+- **Xem ảnh**: mở trang chứa loại ảnh đó.
+- **Dọn** ở mỗi hàng xóa ảnh của riêng loại đó; **Dọn ảnh** xóa nhiều loại cùng lúc.
+
+Với **Người và xe đi qua**, **Biển số và xe** và **Kết quả tìm trong bản ghi**, nút **Xem ảnh** mở ô **Tìm bằng AI** ở trang Xem lại; chọn điều kiện rồi bấm tìm để thấy ảnh.
+
+Ảnh cũ hơn 30 ngày tự động bị xóa, trừ ảnh của vi phạm đã xác nhận. Bạn chỉ cần dọn tay khi muốn có thêm chỗ sớm hơn.
+
+### Dọn ảnh
+
+1. Chọn **Tất cả ảnh**, hoặc chỉ ảnh cũ hơn 1, 3, 7 hay 14 ngày.
+2. Đánh dấu các **loại ảnh** cần xóa.
+3. Kiểm tra **số ảnh và dung lượng sẽ xóa**. Việc này không thể hoàn tác.
+4. Đọc **những gì được giữ lại**, rồi bấm nút **Xóa**.
+
+VNVR xóa ở nền, bạn dùng tiếp các trang khác được. Những thứ luôn được giữ:
+
+- Sự kiện, biển số đã đọc, số đếm, lượt ra vào và vi phạm vẫn còn trong danh sách, chỉ không còn ảnh.
+- Bản ghi, clip và ảnh bạn đã lưu, cài đặt, và ảnh bạn đã thêm để nhận diện người.
+- Ảnh của vi phạm đã xác nhận và khuôn mặt đang chờ bạn trả lời.
+- Bản sao lưu đã tạo trước đó vẫn giữ ảnh sự kiện, nếu có kèm ảnh.
+
+Ảnh **Người quen đã nhận ra** nằm trong cơ sở dữ liệu của VNVR: chỗ trống sau khi xóa được dùng lại cho dữ liệu mới, nên ổ đĩa không trống thêm ngay.
+
+Trên giao diện web của VNVR Server, việc dọn ảnh hỏi lại mật khẩu quản trị. Điện thoại và máy đã ghép không dọn được. Mỗi lần dọn đều được ghi trong **Nhật ký kiểm tra**.
+
+Muốn giảm chỗ của **bản ghi**, đổi **Giữ bản ghi** hoặc **Giữ dung lượng trống** ở mục trên. VNVR không bao giờ tự xóa clip và ảnh bạn đã lưu.
+
 ## Xem lại bản ghi trên máy
 
 Ở trang **Xem lại**, chọn nguồn **Máy này** (xem [Xem lại](playback.md)).

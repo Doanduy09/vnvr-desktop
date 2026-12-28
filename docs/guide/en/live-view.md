@@ -9,7 +9,7 @@ The **Live** page has the device list on the left and the live wall beside it. W
 - **Auto-tour:** turn on the switch and pick every 10, 20, 30 or 60 seconds.
 - **Cameras per row:** **Pages** (the default), or 2, 3 or 4 cameras per row to see every camera on one scrolling page.
 - **Arranging:** drag a camera from the device list onto a tile, or drag one tile to another place; the other cameras make room. Hold Alt while dropping to replace the camera instead.
-- **Info:** the switch in the toolbar shows the number, name, stream, bitrate and LIVE over each picture. It is off by default.
+- **Info:** the switch in the toolbar shows the number, name, stream, bitrate and LIVE over each picture, and the details below. It is on by default; turn it off to see [only the picture](#only-the-picture).
 - **Pin to the top:** pinned cameras come first and stay on screen while scrolling; one row at most.
 - **Single view:** double-click a tile or press Enter; double-click again or press Esc to go back to the grid. **Full screen:** F.
 - **Zoom into detail (up to 10×):** in single view, scroll where you want to look or use the magnifier button, then drag to move the picture. In the grid, hold Ctrl (⌘ on a Mac) while you scroll and drag. Click the zoom value (such as 2.0×) for the whole picture. Playback and event videos work the same way. HD shows more detail.
@@ -18,6 +18,15 @@ The **Live** page has the device list on the left and the live wall beside it. W
 Drag the right edge of the device list to make it wider or narrower (double-click the edge for the usual width); Playback uses the same width. Only the list scrolls: the search box and buttons stay put.
 
 Collapse the device list with **Hide devices** for more room.
+
+### Only the picture
+
+If you only want to watch, turn off **Info** in the toolbar. Camera names, the labels on the picture and the details below are hidden, and the picture gets the whole area.
+
+- Click a camera **once** to fill the whole area with it.
+- Go back with **Back to the grid**, Esc, or a double-click on the picture.
+- Point at the picture for its buttons: HD/SD, playback, listen, talk, snapshot, record and full screen.
+- Turn **Info** on again for the Camera, Playback, Events, AI and Settings tabs. VNVR remembers your choice.
 
 ### HD and SD
 
@@ -50,7 +59,7 @@ The foot of the left bar shows the **CPU** and **RAM** VNVR is using. Press it f
 
 ## The camera view
 
-Show one camera alone to see the tabs under it: **Camera**, **Playback**, **Events**, **AI** and **Settings**. The Camera tab has its device, channel, model, address and the stream shown. These actions are beside the tabs or in that tab:
+Show one camera alone, with **Info** on, to see the tabs under it: **Camera**, **Playback**, **Events**, **AI** and **Settings**. The Camera tab has its device, channel, model, address and the stream shown. These actions are beside the tabs or in that tab:
 
 - **Snapshot:** saves a picture of the current frame.
 - **Record:** starts and stops an MP4 clip from the live picture.
@@ -96,6 +105,7 @@ The full list is also in **Help**. Shortcuts do nothing while you type in a fiel
 | Action | Does |
 |---|---|
 | Double-click a tile | Show a camera alone, or go back to the grid |
+| Click a tile once with **Info** off | Fill the whole area with that camera |
 | Right-click a tile | Switch between stretched and the original aspect ratio |
 | Drag from the device list | Put a camera on a tile |
 
