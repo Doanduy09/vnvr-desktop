@@ -198,40 +198,44 @@ type crashError struct {
 	err      error
 	provider string // what it last reported, "" when it did not get that far
 	started  bool   // it was listening
+	ran      time.Duration
 }
 
 func (e crashError) Error() string { return e.err.Error() }
 func (e crashError) Unwrap() error { return e.err }
 
 // gpuGuard keeps a broken graphics driver, which can take the whole sidecar
-// down, from stopping AI: after gpuCrashes in gpuCrashSpan the sidecar is
-// started without the GPU for gpuRest.
+// down, from stopping AI: after one crash within gpuTrial of the start, or
+// gpuCrashes in gpuCrashSpan, the sidecar is started without the GPU for
+// gpuRest.
 type gpuGuard struct {
 	until time.Time // no GPU before this
 	times []time.Time
 }
 
 const (
+	gpuTrial     = time.Minute
 	gpuCrashes   = 2
 	gpuCrashSpan = 30 * time.Minute
 	gpuRest      = 24 * time.Hour
 )
 
-// unproven says whether a sidecar that ended before reporting its provider
-// may have been using DirectML.
-var unproven = runtime.GOOS == "windows"
+// mayUseDirectML says whether any crash here may be DirectML's, whatever the
+// sidecar last reported: it may have ended before saying "directml", or after
+// moving to the CPU, taken down by what the GPU left behind.
+var mayUseDirectML = runtime.GOOS == "windows"
 
 func (g *gpuGuard) off(now time.Time) bool { return now.Before(g.until) }
 
 // crashed counts a crash that may be the GPU's and reports whether it turned
 // the GPU off.
 func (g *gpuGuard) crashed(e crashError, now time.Time) bool {
-	if g.off(now) || !(e.provider == "directml" || (e.provider == "" && unproven)) {
+	if g.off(now) || !(e.provider == "directml" || mayUseDirectML) {
 		return false
 	}
 	g.times = append(slices.DeleteFunc(g.times, func(t time.Time) bool { return now.Sub(t) > gpuCrashSpan }), now)
-	// One that hangs or dies on start is not worth a second long wait.
-	if e.started && len(g.times) < gpuCrashes {
+	// One that hangs or dies at the start would do it again.
+	if e.started && e.ran >= gpuTrial && len(g.times) < gpuCrashes {
 		return false
 	}
 	g.until, g.times = now.Add(gpuRest), nil
@@ -685,8 +689,8 @@ func (m *Manager) supervise(ctx context.Context) {
 			return
 		}
 		if errors.Is(err, errRestart) {
+			// The GPU stays off if it was: "Try again" comes this way too.
 			backoff = m.o.Backoff
-			m.gpu = gpuGuard{}
 			continue
 		}
 		m.log.Warn("ai: sidecar exited", "err", errText(err))
@@ -737,25 +741,18 @@ func (m *Manager) runSidecar(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	stderr, err := cmd.StderrPipe()
-	if err != nil {
-		return err
-	}
+	// Not a pipe of ours: Wait then returns only after the last line of a
+	// crash is in (WaitDelay: also when a child keeps stderr open).
+	stderr := &sidecarLog{log: m.log}
+	cmd.Stderr = stderr
+	cmd.WaitDelay = 2 * time.Second
 	procattr.Hide(cmd)
 	if err := cmd.Start(); err != nil {
 		m.setStatus(Status{Error: "vnvr-ai cannot start"}, "")
 		return err
 	}
+	t0 := time.Now()
 	exited := make(chan error, 1)
-	var lastErr lastLine
-	go func() {
-		sc := bufio.NewScanner(stderr)
-		for sc.Scan() {
-			line := sc.Text()
-			lastErr.set(line)
-			m.log.Debug("vnvr-ai", "line", line)
-		}
-	}()
 	addrCh := make(chan string, 1)
 	go func() {
 		sc := bufio.NewScanner(stdout)
@@ -785,8 +782,9 @@ func (m *Manager) runSidecar(ctx context.Context, args []string) error {
 		m.setStatus(Status{Running: true}, a)
 		m.log.Info("ai: sidecar running", "pid", cmd.Process.Pid)
 	case err := <-exited:
-		m.setStatus(Status{Error: lastErr.get()}, "")
-		return crashError{err: fmt.Errorf("%v: %s", err, lastErr.get())}
+		why := stderr.end()
+		m.setStatus(Status{Error: why}, "")
+		return crashError{err: fmt.Errorf("%v: %s", err, why)}
 	case <-time.After(30 * time.Second):
 		m.setStatus(Status{Error: "vnvr-ai did not start"}, "")
 		_ = cmd.Process.Kill()
@@ -801,8 +799,9 @@ func (m *Manager) runSidecar(ctx context.Context, args []string) error {
 		select {
 		case err := <-exited:
 			provider := m.Status().Provider
-			m.setStatus(Status{Error: lastErr.get()}, "")
-			return crashError{err: fmt.Errorf("%v: %s", err, lastErr.get()), provider: provider, started: true}
+			why := stderr.end()
+			m.setStatus(Status{Error: why}, "")
+			return crashError{err: fmt.Errorf("%v: %s", err, why), provider: provider, started: true, ran: time.Since(t0)}
 		case <-ctx.Done():
 			m.setStatus(Status{}, "")
 			return stop()
@@ -1165,23 +1164,6 @@ func (c *channelEvents) savePicture(ctx context.Context, e *model.Event, jpg []b
 }
 
 // ---- small helpers ----
-
-type lastLine struct {
-	mu sync.Mutex
-	s  string
-}
-
-func (l *lastLine) set(s string) {
-	l.mu.Lock()
-	l.s = s
-	l.mu.Unlock()
-}
-
-func (l *lastLine) get() string {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.s
-}
 
 func errText(err error) string {
 	if err == nil {

@@ -78,7 +78,7 @@ Nhận diện không được dừng vì GPU:
 |---|---|
 | Thiếu `DirectML.dll`, không có GPU, không mở được model, khung thử lỗi hoặc quá 10 s | Chạy CPU ngay từ đầu |
 | Đang chạy thì GPU báo lỗi, treo 5 s, hoặc trả về NaN/Inf | CPU làm thay trong cùng tiến trình, bắt đầu từ chính khung đó, tới khi sidecar khởi động lại |
-| Driver làm sập sidecar | Core khởi động lại sidecar. Sập hai lần trong 30 phút, hoặc không khởi động nổi, thì thêm `-accel=false` trong 24 giờ |
+| Driver làm sập sidecar | Core khởi động lại sidecar. Sập trong phút đầu, sập hai lần trong 30 phút, hoặc không khởi động nổi, thì thêm `-accel=false` trong 24 giờ. Bản ghi lỗi nằm trong log của core (`vnvr-ai crashed`) |
 
 `-model auto` là YOLOX Tiny trên GPU và Nano trên CPU, nên khi chuyển sang CPU thì cũng đổi model. Thông điệp `stats` mang `provider` và `model`, nên trạng thái đổi theo mà kênh không phải nối lại.
 

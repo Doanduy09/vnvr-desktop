@@ -1,11 +1,15 @@
 package ai
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -18,12 +22,16 @@ import (
 	"github.com/vnvr-app/vnvr-desktop/core/internal/store"
 )
 
+// windowsCrash is how Go reports an access violation inside a DLL.
+const windowsCrash = "Exception 0xc0000005 0x0 0x10 0x7ffa1234\nPC=0x7ffa1234\n\nruntime.cgocall(0x1, 0x2)\n\nrax     0x0\nfs      0x53\ngs      0x2b\n"
+
 type detectFunc func(*vision.RGB) ([]vision.Detection, error)
 
 func (f detectFunc) Detect(img *vision.RGB) ([]vision.Detection, error) { return f(img) }
 
 // fakeGPU makes the fake sidecar one with DirectML, as VNVR_AI_FAKE_GPU says:
-// "crash" ends the process on the third frame, "fallback" goes on on the CPU.
+// "crash" ends the process on the third frame, "fallback" goes on on the CPU,
+// "aftermath" does that and then crashes all the same.
 func fakeGPU(eng *pipeline.Engine, srv *server.Server) {
 	mode := os.Getenv("VNVR_AI_FAKE_GPU")
 	if mode == "" || slices.Contains(os.Args, "-accel=false") {
@@ -33,15 +41,16 @@ func fakeGPU(eng *pipeline.Engine, srv *server.Server) {
 	eng.StatsEvery = time.Millisecond
 	eng.NewDetector = func() pipeline.Detector {
 		return detectFunc(func(img *vision.RGB) ([]vision.Detection, error) {
-			if frames.Add(1) >= 3 && mode == "crash" {
+			if frames.Add(1) >= 3 && mode != "fallback" {
 				time.Sleep(200 * time.Millisecond) // the core has read "ready" by now
-				os.Exit(3)
+				fmt.Fprint(os.Stderr, windowsCrash)
+				os.Exit(2)
 			}
 			return aitest.Detector{}.Detect(img)
 		})
 	}
 	srv.Current = func() (string, string) {
-		if mode == "fallback" && frames.Load() >= 3 {
+		if mode == "aftermath" || mode == "fallback" && frames.Load() >= 3 {
 			return "cpu", "nano"
 		}
 		return "directml", "tiny"
@@ -105,6 +114,57 @@ func TestCrashingGPUIsTurnedOff(t *testing.T) {
 	}
 }
 
+// One that moved to the CPU by itself and is taken down later must not start
+// on the GPU again, also not after "Try again" (Restart).
+func TestCrashAfterFallbackTurnsGPUOff(t *testing.T) {
+	old := mayUseDirectML
+	mayUseDirectML = true
+	t.Cleanup(func() { mayUseDirectML = old }) // after startFake's Stop
+	m, events := startFake(t, "aftermath")
+	waitModel := func() {
+		t.Helper()
+		for end := time.Now().Add(20 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+			if s := m.Status(); s.Running && s.Model == "fake" { // started with -accel=false
+				return
+			}
+		}
+		t.Fatalf("status %+v, still tries the GPU", m.Status())
+	}
+	waitModel()
+	m.Restart()
+	waitModel()
+	select {
+	case <-events:
+	case <-time.After(20 * time.Second):
+		t.Fatal("no event")
+	}
+}
+
+func TestSidecarLogKeepsTheCause(t *testing.T) {
+	var out bytes.Buffer
+	l := &sidecarLog{log: slog.New(slog.NewTextHandler(&out, nil))}
+	for _, b := range []byte("level=INFO msg=ready\r\nlevel=WARN msg=\"GPU not used\"\n" + windowsCrash) {
+		_, _ = l.Write([]byte{b})
+	}
+	if got := l.end(); got != "vnvr-ai crashed: Exception 0xc0000005 0x0 0x10 0x7ffa1234" {
+		t.Fatalf("cause %q", got)
+	}
+	for _, want := range []string{"GPU not used", "PC=0x7ffa1234", "0x2b"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("log lacks %q: %s", want, out.String())
+		}
+	}
+	if strings.Contains(out.String(), "msg=ready") {
+		t.Error("info lines belong to the debug level")
+	}
+
+	l = &sidecarLog{log: slog.New(slog.DiscardHandler)}
+	_, _ = l.Write([]byte("level=ERROR msg=\"cannot start\""))
+	if got := l.end(); got != `level=ERROR msg="cannot start"` {
+		t.Fatalf("cause %q", got)
+	}
+}
+
 // When the sidecar moves to the CPU by itself, the status says so and no
 // channel is interrupted.
 func TestStatusFollowsFallback(t *testing.T) {
@@ -121,14 +181,17 @@ func TestStatusFollowsFallback(t *testing.T) {
 }
 
 func TestGPUGuard(t *testing.T) {
-	old := unproven
-	defer func() { unproven = old }()
+	old := mayUseDirectML
+	defer func() { mayUseDirectML = old }()
 	now := time.Now()
-	run := func(p string) crashError { return crashError{err: errors.New("x"), provider: p, started: true} }
+	run := func(p string) crashError {
+		return crashError{err: errors.New("x"), provider: p, started: true, ran: time.Hour}
+	}
 
+	mayUseDirectML = false
 	var g gpuGuard
-	if g.crashed(run("cpu"), now) || g.crashed(run("coreml"), now) || g.crashed(run("cpu"), now) {
-		t.Fatal("blamed the GPU for others' crashes")
+	if g.crashed(run("cpu"), now) || g.crashed(run("coreml"), now) || g.crashed(crashError{err: errors.New("x")}, now) {
+		t.Fatal("blamed DirectML where there is none")
 	}
 	if g.crashed(run("directml"), now) || g.crashed(run("directml"), now.Add(time.Hour)) {
 		t.Fatal("two crashes an hour apart turned it off")
@@ -137,13 +200,17 @@ func TestGPUGuard(t *testing.T) {
 		t.Fatal("two crashes in a row must turn it off for a day")
 	}
 
-	unproven = false
+	mayUseDirectML = true
 	g = gpuGuard{}
-	if g.crashed(crashError{err: errors.New("x")}, now) {
-		t.Fatal("no DirectML on this system")
+	if g.crashed(run("cpu"), now) || !g.crashed(run("cpu"), now.Add(time.Minute)) {
+		t.Fatal("crashes after moving to the CPU count too")
 	}
-	unproven = true
-	if !g.crashed(crashError{err: errors.New("x")}, now) {
-		t.Fatal("a sidecar that cannot start must be tried without the GPU at once")
+	early := run("directml")
+	early.ran = 5 * time.Second
+	for _, e := range []crashError{early, {err: errors.New("x")}} {
+		g = gpuGuard{}
+		if !g.crashed(e, now) {
+			t.Fatal("one that dies at the start must be tried without the GPU at once")
+		}
 	}
 }
