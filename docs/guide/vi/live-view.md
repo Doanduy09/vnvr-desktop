@@ -27,6 +27,22 @@ Bảng chi tiết của camera nằm dưới hình. Bấm **mũi tên xuống** 
 - Lưới cũng luôn rộng hết khung. Ở cửa sổ thấp, cuộn chuột xuống để thấy các hàng camera còn lại.
 - Khi bảng đã đóng, các nút nghe, nói, chụp ảnh và ghi clip nằm trên hình; rê chuột vào hình để thấy.
 
+### Giám sát: khung nhận diện, số đếm và biển số
+
+Bật công tắc **Giám sát** trên thanh công cụ để vẽ những gì AI đang thấy lên hình. Công tắc này dùng được cả ở lưới, trên mọi camera đã bật AI cùng lúc, và khi xem riêng một camera.
+
+- **Nhãn AI** xanh sáng: camera đang được phân tích. Nhãn xám: đã bật AI nhưng lúc này không phân tích được, ví dụ camera mất tín hiệu. Không có nhãn: camera chưa bật AI. Nhãn hiện cả khi công tắc **Giám sát** tắt.
+- **Bộ đếm** dưới tên camera: ↙ là số lượt vào, ↗ là số lượt ra trong ngày. Chỉ có ở camera đã vẽ vạch đếm.
+- **Khung** quanh người và xe có màu theo loại. Camera có đọc biển số thì biển hiện ngay dưới khung.
+
+Bấm chữ **Giám sát** cạnh công tắc để chọn những gì cần hiện:
+
+- **AI của camera này:** bật hoặc tắt AI cho camera đang xem; ở lưới thì cho camera đang chọn. Khi tắt, VNVR hỏi lại, vì lúc đó camera không đếm, không đọc biển số và không cảnh báo. Kết quả cũ và cấu hình được giữ nguyên, ghi hình không bị ảnh hưởng.
+- **Biển số vừa đọc:** mỗi biển mới nổi lên ở góc trái dưới của hình, kèm biểu tượng loại xe, và ở lại khoảng 20 giây. Xem riêng một camera hiện tối đa 5 biển, ở lưới tối đa 3. Ô quá nhỏ thì không hiện.
+- **Người**, **Xe**, **Vạch đếm và số đếm**, **Vùng:** hiện hoặc ẩn từng loại. Mục bị mờ có ghi lý do bên dưới.
+
+Hiện khung trên nhiều camera cùng lúc làm máy tốn thêm sức xử lý. Bật AI, vẽ vạch đếm và bật đọc biển số ở trang **Giám sát**: xem [Sự kiện và AI](events-and-ai.md).
+
 ### HD và SD
 
 Trên lưới nhiều ô, VNVR mở **luồng phụ (SD)** để tiết kiệm băng thông; ở bố cục 1 ô thì mở **luồng chính (HD)**. Khi phóng to một camera từ lưới, luồng không đổi để hình hiện ngay; chọn **HD** trong tab Camera nếu cần đủ độ nét. Ô hiện nhãn HD hoặc SD.

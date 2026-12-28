@@ -27,6 +27,22 @@ A camera's details sit under the picture. Press the **down arrow** in the middle
 - The grid always fills the width too. In a low window, scroll down for the remaining rows of cameras.
 - With the details closed, listen, talk, snapshot and record are on the picture; point at it to see them.
 
+### Monitoring: boxes, counts and plates
+
+Turn on **Monitoring** in the toolbar to draw what the AI sees over the picture. It works in the grid, on every camera with AI on at once, and with one camera shown alone.
+
+- **AI label**, bright blue: the camera is being analysed. Grey: AI is on but the camera cannot be analysed right now, for example because its signal is lost. No label: AI is off for this camera. The label shows even when **Monitoring** is off.
+- **Counter** under the camera's name: ↙ is how many went in and ↗ how many went out today. Only cameras with a counting line have it.
+- **Boxes** around people and vehicles have a colour for each kind. On a camera that reads plates, the plate is right under the box.
+
+Click the word **Monitoring** beside the switch to choose what to show:
+
+- **AI for this camera:** turns AI on or off for the camera you are watching; in the grid, for the selected one. VNVR asks before turning it off, because the camera then does not count, read plates or alert. Past results and settings are kept, and recording is not affected.
+- **Plates just read:** each new plate floats up at the bottom left of the picture with the kind of vehicle, and stays for about 20 seconds. One camera alone shows up to 5 plates, the grid up to 3. Very small tiles show none.
+- **People**, **Vehicles**, **Counting lines and totals**, **Zones:** show or hide each kind. A greyed entry says why below it.
+
+Boxes on many cameras at once take more processing power. Turn on AI, draw counting lines and turn on plate reading on the **Monitor** page: see [Events and AI](events-and-ai.md).
+
 ### HD and SD
 
 On a grid of several tiles VNVR opens the **sub stream (SD)** to save bandwidth; in the 1-tile layout it opens the **main stream (HD)**. When you maximize a camera from the grid the stream stays the same so the picture shows at once; pick **HD** in the Camera tab for full detail. Tiles show an HD or SD badge.
