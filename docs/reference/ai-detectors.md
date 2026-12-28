@@ -79,6 +79,7 @@ Detection must not stop because of the GPU:
 | No `DirectML.dll`, no GPU, the model does not open, or the trial frame fails or takes over 10 s | The CPU from the start |
 | While running, the GPU reports an error, hangs for 5 s or returns NaN/Inf | The CPU takes over in the same process, starting with that very frame, until the sidecar restarts |
 | The driver takes the sidecar down | The core restarts it. After a crash in its first minute, two in 30 minutes, or when it cannot start, it adds `-accel=false` for 24 hours. The crash report is in the core's log (`vnvr-ai crashed`) |
+| Windows has no `dxcore.dll` (Windows 10 before 2004) | ONNX Runtime still starts; the GPU is tried as usual |
 
 `-model auto` is YOLOX Tiny on the GPU and Nano on the CPU, so falling back also changes the model. `stats` messages carry `provider` and `model`, so the status follows without reconnecting a channel.
 

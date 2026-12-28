@@ -16,4 +16,6 @@ func symbol(lib uintptr, name string) (uintptr, error) {
 	return purego.Dlsym(lib, name)
 }
 
-func loadDirectML(string) error { return errors.New("DirectML is only on Windows") }
+func prepareDirectML(uintptr, string) (unusable, err error) {
+	return errors.New("DirectML is only on Windows"), nil
+}

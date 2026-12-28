@@ -114,10 +114,11 @@ func Load(path string) (*Runtime, error) {
 	if fn, err := symbol(lib, "OrtSessionOptionsAppendExecutionProvider_CoreML"); err == nil {
 		r.coreml = fn
 	}
-	// ONNX Runtime loads DirectML.dll and Direct3D only when they are first
-	// used, and a missing one then ends the process: look before.
 	if fn, err := symbol(lib, "OrtSessionOptionsAppendExecutionProvider_DML"); err == nil {
-		if r.dmlErr = loadDirectML(path); r.dmlErr == nil {
+		if r.dmlErr, err = prepareDirectML(lib, path); err != nil {
+			return nil, fmt.Errorf("onnxruntime: %w", err)
+		}
+		if r.dmlErr == nil {
 			r.dml = fn
 		}
 	}

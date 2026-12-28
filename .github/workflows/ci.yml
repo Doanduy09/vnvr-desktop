@@ -61,8 +61,16 @@ jobs:
           $bin = "$PWD/third_party/bin/windows_amd64"
           $env:VNVR_ORT_LIB = "$bin/onnxruntime.dll"
           $env:VNVR_AI_MODELS = "$PWD/third_party/models"
+          $env:VNVR_ORT_WINDOWS_DLL = $env:VNVR_ORT_LIB
           go test -count=1 -v ./internal/ai/ort
           if ($LASTEXITCODE) { exit 1 }
+          # As on Windows 10 before 2004 (no dxcore.dll), and with nothing at all.
+          foreach ($m in 'dxcore.dll', 'dxcore.dll,dxgi.dll,d3d12.dll,directml.dll') {
+            $env:VNVR_TEST_MISSING_DLLS = $m
+            go test -count=1 -v -run '^TestMissingDLLs$' ./internal/ai/ort
+            if ($LASTEXITCODE) { exit 1 }
+          }
+          Remove-Item Env:VNVR_TEST_MISSING_DLLS
           Remove-Item "$bin/DirectML.dll"
           go test -count=1 -v -run 'TestOpenRealModel|TestRunYOLOX' ./internal/ai/ort
           if ($LASTEXITCODE) { exit 1 }
