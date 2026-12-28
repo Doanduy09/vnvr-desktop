@@ -31,6 +31,12 @@ const (
 	maxMP4Box = 32 << 20
 )
 
+// The ways to repair H.264 that does not play (Transcoder.Open).
+const (
+	RepairPack     = 1
+	RepairPictures = 2
+)
+
 // startTimeout is how long ffmpeg has to give its first picture.
 const startTimeout = 12 * time.Second
 
@@ -75,10 +81,30 @@ func (t *Transcoder) Available() bool { return t != nil && t.ffmpeg != "" && t.e
 // not H.265 is returned as it is. The graphics hardware decodes if it can; if
 // not, the source is opened again and the processor does.
 //
-// repair: the source is H.264 that a webview's decoder gives up on (damaged
-// pictures, or other parameters than the camera announced). It is decoded by
-// the processor, which carries on past the damage, and encoded again.
-func (t *Transcoder) Open(ctx context.Context, repair bool, open MSEOpener) (MSEStream, error) {
+// repair: the source is H.264 that a webview's decoder gives up on. RepairPack
+// puts right how the camera packs it (mend.go) and leaves the pictures alone;
+// if nothing is wrong there, or with RepairPictures, the pictures are damaged:
+// the processor decodes them, carries on past the damage, and they are encoded
+// again.
+func (t *Transcoder) Open(ctx context.Context, repair int, open MSEOpener) (MSEStream, error) {
+	if repair == RepairPack {
+		src, err := open(ctx, repairOffer)
+		if err != nil {
+			return nil, err
+		}
+		m := mend(src)
+		pctx, cancel := context.WithTimeout(ctx, startTimeout)
+		found, err := m.peek(pctx)
+		cancel()
+		if err != nil {
+			m.Close()
+			return nil, fmt.Errorf("stream: no video from the source: %w", err)
+		}
+		if found || !strings.Contains(m.Mime(), "avc1") {
+			return m, nil
+		}
+		m.Close()
+	}
 	if !t.Available() {
 		return nil, fmt.Errorf("%w: not possible on this computer", ErrConvert)
 	}
@@ -90,7 +116,7 @@ func (t *Transcoder) Open(ctx context.Context, repair bool, open MSEOpener) (MSE
 	release := sync.OnceFunc(func() { <-t.slots })
 	var err error
 	offer, decoders := transcodeOffer, [][]string{t.hwaccel, nil}
-	if repair {
+	if repair > 0 {
 		offer, decoders = repairOffer, [][]string{nil}
 	}
 	for _, hw := range decoders {
@@ -98,7 +124,7 @@ func (t *Transcoder) Open(ctx context.Context, repair bool, open MSEOpener) (MSE
 		if src, err = open(ctx, offer); err != nil {
 			break
 		}
-		if m := src.Mime(); !strings.Contains(m, "hvc1") && !strings.Contains(m, "hev1") && !(repair && strings.Contains(m, "avc1")) {
+		if m := src.Mime(); !strings.Contains(m, "hvc1") && !strings.Contains(m, "hev1") && !(repair > 0 && strings.Contains(m, "avc1")) {
 			release()
 			return src, nil
 		}

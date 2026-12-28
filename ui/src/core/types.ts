@@ -265,8 +265,9 @@ export interface LiveOpenParams {
   again?: string;
   /** Convert H.265 to H.264: this webview cannot decode it. */
   transcode?: boolean;
-  /** H.264 the webview failed to decode: read by the core and encoded afresh. */
-  repair?: boolean;
+  /** H.264 the webview failed to decode: 1 has its packing put right, 2 its
+   *  pictures (decoded and encoded afresh by the core). */
+  repair?: number;
 }
 export interface LiveTicket {
   /** The video comes as H.264 converted from H.265. */

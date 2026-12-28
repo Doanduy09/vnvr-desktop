@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"image/jpeg"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -236,5 +237,48 @@ func TestDecodeSoftwareFallback(t *testing.T) {
 		if err := fr.Err(); err != nil || n < 9 || n > 11 {
 			t.Errorf("%s: %d frames, err %v", name, n, err)
 		}
+	}
+}
+
+// slowEnd is a live stream: it stays open a while after its last data.
+type slowEnd struct{ d time.Duration }
+
+func (r *slowEnd) Read([]byte) (int, error) { time.Sleep(r.d); return 0, io.EOF }
+
+// Hardware that takes everything and never gives a picture nor ends.
+func TestDecodeSilentHardware(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script")
+	}
+	ff, genFF := ffmpegOrSkip(t), generatorOrSkip(t)
+	dir := t.TempDir()
+	clip := filepath.Join(dir, "clip.mp4")
+	if out, err := exec.Command(genFF, "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=size=320x240:rate=25", "-t", "2",
+		"-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "frag_keyframe+empty_moov", clip).CombinedOutput(); err != nil {
+		t.Skipf("libx264: %v %s", err, out)
+	}
+	fake := filepath.Join(dir, "ffmpeg")
+	script := "#!/bin/sh\ncase \"$*\" in *-hwaccel*) exec cat >/dev/null;; esac\nexec '" + ff + "' \"$@\"\n"
+	if err := os.WriteFile(fake, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(clip)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func(d time.Duration) { hwPatience = d }(hwPatience)
+	hwPatience = 200 * time.Millisecond
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	fr, err := decode(ctx, fake, "pipe:0", io.MultiReader(bytes.NewReader(data), &slowEnd{time.Second}), 5, "hw", true, MaxSide)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for range fr.C {
+		n++
+	}
+	if err := fr.Err(); err != nil || n < 9 || n > 11 {
+		t.Errorf("%d frames, err %v", n, err)
 	}
 }

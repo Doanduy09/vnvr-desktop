@@ -32,10 +32,12 @@ describe('choices', () => {
     expect(decoding.brokeOn('d:4', 'sub', broke)).toBe(false);
     expect(decoding.brokeOn('d:4', 'sub', { ...broke, steady: true })).toBe(false);
     expect(decoding.brokeOn('d:4', 'sub', broke)).toBe(true);
-    expect(decoding.needsRepair('d:4', 'sub')).toBe(true);
-    expect(decoding.needsRepair('d:4', 'main')).toBe(false);
-    decoding.unrepaired('d:4', 'sub');
-    expect(decoding.needsRepair('d:4', 'sub')).toBe(false);
+    expect(decoding.repair('d:4', 'sub')).toBe(1);
+    expect(decoding.repair('d:4', 'main')).toBe(0);
+    expect(decoding.unrepaired('d:4', 'sub')).toBe(true);
+    expect(decoding.repair('d:4', 'sub')).toBe(2);
+    expect(decoding.unrepaired('d:4', 'sub')).toBe(false);
+    expect(decoding.repair('d:4', 'sub')).toBe(0);
     decoding.forget('d:3');
     expect(decoding.plays('d:3', 'main')).toBe(true);
   });

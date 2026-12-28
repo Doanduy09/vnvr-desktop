@@ -239,9 +239,10 @@ func (c *Client) open(ctx context.Context, x *rpc.Session, s *session.Session, m
 	// Converting is done here: the Hub, maybe an older one, is not asked.
 	asked, _ := params["transcode"].(bool)
 	delete(params, "transcode")
-	repair, _ := params["repair"].(bool)
+	level, _ := params["repair"].(float64)
+	repair := int(level)
 	delete(params, "repair")
-	convert := (asked || repair) && c.o.Transcoder.Available()
+	convert := (asked || repair > 0) && c.o.Transcoder.Available()
 	var r struct {
 		TrackID string `json:"trackId"`
 		Codec   string `json:"codec"`

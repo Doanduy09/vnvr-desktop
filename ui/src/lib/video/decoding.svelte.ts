@@ -39,6 +39,7 @@ class DecodingChoices {
   private readonly failures = new HevcFailures();
   /** The same for H.264: streams the webview's decoder gives up on. */
   private readonly damaged = new HevcFailures();
+  private readonly repairs = new Map<string, number>();
   /** Counts up with every change of `failures`. */
   private changes = $state(0);
 
@@ -81,17 +82,28 @@ class DecodingChoices {
 
   /** Notes that H.264 broke the decoder; true: have the core repair it. */
   brokeOn(key: ChannelKey, stream: StreamKind, f: DecodeFailure): boolean {
-    return this.damaged.add(id(key, stream), f);
+    const k = id(key, stream);
+    if (!this.damaged.add(k, f)) return false;
+    this.repairs.set(k, 1);
+    return true;
   }
 
-  /** The H.264 stream is to be opened repaired. */
-  needsRepair(key: ChannelKey, stream: StreamKind): boolean {
-    return this.damaged.has(id(key, stream));
+  /** How the core is to repair the H.264 stream (core/types.ts); 0: not at all. */
+  repair(key: ChannelKey, stream: StreamKind): number {
+    return this.repairs.get(id(key, stream)) ?? 0;
   }
 
-  /** Repairing did not help: as it is again. */
-  unrepaired(key: ChannelKey, stream: StreamKind): void {
-    this.damaged.forget(id(key, stream));
+  /** This repair did not help. True: there is a stronger one; false: as it is again. */
+  unrepaired(key: ChannelKey, stream: StreamKind): boolean {
+    const k = id(key, stream);
+    const next = (this.repairs.get(k) ?? 0) + 1;
+    if (next <= 2) {
+      this.repairs.set(k, next);
+      return true;
+    }
+    this.repairs.delete(k);
+    this.damaged.forget(k);
+    return false;
   }
 
   forget(key: ChannelKey): void {

@@ -137,10 +137,10 @@ func (a *App) SetTranscoder(t *stream.Transcoder) { a.transcoder = t }
 // issue gives the ticket for a stream; converted says its H.265 will arrive as
 // H.264. Where that cannot be done the plain ticket is given and the UI
 // decides what to show.
-func (a *App) issue(name string, transcode, repair bool) (stream.Ticket, bool, error) {
+func (a *App) issue(name string, transcode bool, repair int) (stream.Ticket, bool, error) {
 	gw, _ := a.d.Gateway.(stream.SourceGateway)
 	media, _ := a.d.Streams.(stream.MSESource)
-	if !(transcode || repair) || gw == nil || media == nil || !a.transcoder.Available() {
+	if !(transcode || repair > 0) || gw == nil || media == nil || !a.transcoder.Available() {
 		t, err := a.d.Gateway.Issue(name, a.d.TicketTTL)
 		return t, false, err
 	}

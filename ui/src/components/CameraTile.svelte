@@ -336,7 +336,7 @@
       {#if pinned}<span class="vn-chip app-tile__pin" title={t('Pinned')}><Pin size={12} /></span>{/if}
       {#if original}<span class="vn-chip vn-chip--data">{t('Original')}</span>{/if}
       {#if noHevc}<span class="vn-chip vn-chip--data" title={noHevcText}>{t('No H.265')}</span>{/if}
-      {#if repaired}<span class="vn-chip vn-chip--data" title={t('This computer cannot play the H.264 as the camera sends it, so VNVR repairs it. This uses more processor power.')}>H264c</span>{/if}
+      {#if repaired}<span class="vn-chip vn-chip--data" title={t('The camera sends H.264 that this computer cannot play as it is, so VNVR repairs it.')}>H264c</span>{/if}
       {#if converted}<span class="vn-chip vn-chip--data" title={channelKey && decoding.of(channelKey) === 'converted' ? t('Converted from H.265, as chosen for this camera.') : t('This computer cannot play H.265, so VNVR converts it. This uses more processor power.')}>H265c</span>{/if}
       <!-- One state top-right: who is watching through this Hub, else LIVE. -->
       {#if replay}

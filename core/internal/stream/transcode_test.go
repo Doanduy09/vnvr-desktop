@@ -103,7 +103,7 @@ func TestTranscodeReal(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	for round := range MaxTranscodes + 1 {
-		s, err := tc.Open(ctx, false, func(context.Context, string) (MSEStream, error) {
+		s, err := tc.Open(ctx, 0, func(context.Context, string) (MSEStream, error) {
 			return &fileSource{mime: `video/mp4; codecs="hvc1.1.6.L153.B0,flac"`, msgs: [][]byte{raw}}, nil
 		})
 		if err != nil {
@@ -152,10 +152,10 @@ func TestRepairReal(t *testing.T) {
 	src := &fileSource{mime: `video/mp4; codecs="avc1.640029,flac"`, msgs: [][]byte{raw}}
 	var offered string
 	open := func(_ context.Context, codecs string) (MSEStream, error) { offered = codecs; return src, nil }
-	if s, err := tc.Open(ctx, false, open); err != nil || s != MSEStream(src) {
+	if s, err := tc.Open(ctx, 0, open); err != nil || s != MSEStream(src) {
 		t.Fatalf("not asked to repair: %v, %v", s, err)
 	}
-	s, err := tc.Open(ctx, true, open)
+	s, err := tc.Open(ctx, RepairPictures, open)
 	if err != nil {
 		t.Fatal(err)
 	}

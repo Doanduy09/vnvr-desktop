@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/vnvr-app/vnvr-desktop/core/internal/ai/procattr"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/ai/vision"
@@ -173,6 +174,16 @@ func decode(ctx context.Context, ffmpeg, input string, in io.Reader, fps int, hw
 			// What waits is still handed over before C closes.
 			defer live.close()
 		}
+		if rep != nil {
+			// The hardware may refuse every picture and yet never end: then
+			// it is ended here, and the software takes over.
+			t := time.AfterFunc(hwPatience, func() {
+				if rep.waiting() {
+					_ = run.cmd.Process.Kill()
+				}
+			})
+			defer t.Stop()
+		}
 		n, err := f.pump(ctx, run, ch, live, rep)
 		if n == 0 && err != nil && hwaccel != "" && ctx.Err() == nil && (rep == nil || !rep.lost()) {
 			if rep != nil {
@@ -257,6 +268,10 @@ func (f *Frames) pump(ctx context.Context, d *decoder, ch chan *vision.RGB, live
 // its first frame or its error.
 const maxReplay = 32 << 20
 
+// hwPatience is how long the hardware has for its first picture: a camera may
+// send a whole one only every 10 s.
+var hwPatience = 14 * time.Second
+
 // replay passes r through and keeps what was read until stop, so that it can
 // be read again.
 type replay struct {
@@ -284,6 +299,13 @@ func (p *replay) stop() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.off, p.kept = true, nil
+}
+
+// waiting: video came in, and no picture out.
+func (p *replay) waiting() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return !p.off && len(p.kept) > 0
 }
 
 func (p *replay) lost() bool {

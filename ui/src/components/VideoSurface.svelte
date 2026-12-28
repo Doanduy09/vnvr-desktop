@@ -259,7 +259,7 @@
   let used: StreamKind = 'main';
   let converting = false;
   /** The open stream is H.264 that the core repairs. */
-  let repairing = false;
+  let repairing = 0;
 
   /** Whether H.265 of this stream is to be played as it comes. */
   const playsHevc = (s: StreamKind) => how === 'direct' || (how === 'auto' && decoding.plays(key, s));
@@ -326,8 +326,9 @@
     if (converting) return false;
     const steady = !!playingSince && Date.now() - playingSince >= STEADY_MS;
     if (repairing) {
-      if (!steady) decoding.unrepaired(key, used);
-      return false;
+      // Broken again by the decoder: the stronger repair. Anything else is
+      // the camera or the network, and this one stays.
+      return !steady && !!video.error && decoding.unrepaired(key, used);
     }
     const code = video.error?.code ?? 0;
     if (code !== 3 && code !== 4) return false;
@@ -336,7 +337,7 @@
 
   /** Opens the H.265 that does not decode here converted instead. */
   function convertInstead(why: string): void {
-    if (decoding.needsRepair(key, used)) {
+    if (decoding.repair(key, used)) {
       note(`${why}; repaired by the core next`);
       playingSince = 0;
       return replan();
@@ -465,11 +466,11 @@
     if (!own && !next) return unplayable();
     used = own ? stream : next!.stream;
     converting = !own && next!.transcode;
-    repairing = !own && !converting && decoding.needsRepair(key, used);
+    repairing = own || converting ? 0 : decoding.repair(key, used);
     planned = used !== stream ? 'sub' : converting ? 'converted' : repairing ? 'repaired' : '';
     // Said that nothing works: that stands until there is a picture.
     if (deadEnds < 2) fallback = planned;
-    const transcode = converting ? { transcode: true } : repairing ? { repair: true } : {};
+    const transcode = converting ? { transcode: true } : repairing ? { repair: repairing } : {};
     tries++;
     try {
       const opening = playbackStart
