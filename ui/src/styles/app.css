@@ -1069,8 +1069,10 @@ html[data-chrome] .app-setup__inner { padding-top: 48px; }
 .vn-seg button { white-space: nowrap; }
 .app-seg--fixed { flex: none; flex-wrap: nowrap; }
 
-/* Tabs keep their words on one line; a narrow row scrolls sideways. */
-.app-page .vn-tabs { overflow-x: auto; flex-shrink: 0; }
+/* Tabs keep their words on one line; in a narrow window they go on to a second
+   row. No scrolling: overflow-x also turns on a vertical scrollbar, for the 1px
+   the underline hangs over the line. */
+.app-page .vn-tabs { flex-wrap: wrap; column-gap: var(--space-5); row-gap: 0; flex-shrink: 0; }
 .app-page .vn-tabs button { white-space: nowrap; flex-shrink: 0; }
 
 /* Second screen: the toolbar button, and the window itself (MonitorRoot). */
