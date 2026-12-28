@@ -954,6 +954,11 @@ func (m *Manager) session(ctx context.Context, k chanKey, cs ChannelSettings, pe
 	}
 	rcancel()
 	recErr := <-recDone
+	if noVideo(serr) {
+		// The media server's failure is the cause; the decoder only saw nothing.
+		m.log.Warn("ai: no video", "channel", k.String(), "stream", errText(recErr), "decoder", serr)
+		return errNoVideo
+	}
 	if serr == nil && recErr != nil && !errors.Is(recErr, context.Canceled) {
 		serr = recErr
 	}

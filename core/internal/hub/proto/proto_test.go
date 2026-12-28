@@ -255,9 +255,9 @@ func TestRoles(t *testing.T) {
 		if strings.HasPrefix(m, "settings") || strings.HasPrefix(m, "hub.") {
 			t.Fatalf("%s must not be remote", m)
 		}
-		// Of device management, only adding is remote, and only for the owner.
+		// Of device management only these are remote, and only for the owner.
 		if (strings.HasPrefix(m, "devices.") && m != "devices.list") || strings.HasPrefix(m, "discovery.") {
-			if (m != "devices.add" && m != "discovery.scan") || p != PermDevices {
+			if (m != "devices.add" && m != "devices.update" && m != "devices.remove" && m != "discovery.scan") || p != PermDevices {
 				t.Fatalf("%s must not be remote", m)
 			}
 		}

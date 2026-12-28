@@ -3716,5 +3716,7 @@
   "Stop adding and close?": "Dừng thêm và đóng?",
   "The device being added now is finished first. The ones still waiting are not added. Devices already added stay.": "Thiết bị đang thêm sẽ được làm xong. Những thiết bị đang chờ sẽ không được thêm. Thiết bị đã thêm vẫn được giữ.",
   "Keep adding": "Thêm tiếp",
-  "Stop and close": "Dừng và đóng"
+  "Stop and close": "Dừng và đóng",
+  "The camera sent no video. Check that it is online and that its picture plays in Live.": "Camera không gửi video. Hãy kiểm tra camera đang hoạt động và xem được hình ở Trực tiếp.",
+  "Enter the password again to change the address": "Hãy nhập lại mật khẩu để đổi địa chỉ"
 }

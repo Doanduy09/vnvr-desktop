@@ -35,6 +35,15 @@ func TestRemoteAddDevice(t *testing.T) {
 			e.srv.Handle(rpc.MethodDiscoveryScan, func(context.Context, *rpc.Session, json.RawMessage) (any, error) {
 				return rpc.DiscoveryScanResult{Found: []model.Found{{Host: "192.0.2.20"}}}, nil
 			})
+			var changed []string
+			e.srv.Handle("devices.update", func(context.Context, *rpc.Session, json.RawMessage) (any, error) {
+				changed = append(changed, "update")
+				return rpc.DeviceResult{Device: model.Device{ID: "d1", Name: "Door", Host: "192.0.2.21"}}, nil
+			})
+			e.srv.Handle(rpc.MethodDevicesRemove, func(context.Context, *rpc.Session, json.RawMessage) (any, error) {
+				changed = append(changed, "remove")
+				return struct{}{}, nil
+			})
 			s, err := e.dial(t)
 			if err != nil {
 				t.Fatal(err)
@@ -49,13 +58,16 @@ func TestRemoteAddDevice(t *testing.T) {
 			scanErr := s.RPC.Call(ctx, rpc.MethodDiscoveryScan, struct{}{}, &scan)
 			addErr := s.RPC.Call(ctx, rpc.MethodDevicesAdd, rpc.DevicesAddParams{Host: "192.0.2.20", Username: "admin", Password: "pw"}, &res)
 			if !c.may {
-				for _, err := range []error{scanErr, addErr} {
+				id := map[string]string{"deviceId": "d1"}
+				updErr := s.RPC.Call(ctx, "devices.update", id, nil)
+				rmErr := s.RPC.Call(ctx, rpc.MethodDevicesRemove, id, nil)
+				for _, err := range []error{scanErr, addErr, updErr, rmErr} {
 					var re *rpc.Error
 					if !errors.As(err, &re) || re.Code != rpc.CodeForbidden {
 						t.Fatalf("got %v", err)
 					}
 				}
-				if added.Host != "" {
+				if added.Host != "" || len(changed) != 0 {
 					t.Fatal("the handler ran")
 				}
 				return
@@ -65,6 +77,13 @@ func TestRemoteAddDevice(t *testing.T) {
 			}
 			if added.Password != "pw" || res.Device.ID != "d9" || res.Device.Host != "" || res.Device.RTSPURL != "" || res.Device.Info.Serial != "" {
 				t.Fatalf("added %+v answered %+v", added, res.Device)
+			}
+			var up rpc.DeviceResult
+			if err := s.RPC.Call(ctx, "devices.update", map[string]any{"deviceId": "d1", "name": "Door"}, &up); err != nil || up.Device.Host != "" {
+				t.Fatalf("update %v %+v", err, up.Device)
+			}
+			if err := s.RPC.Call(ctx, rpc.MethodDevicesRemove, map[string]string{"deviceId": "d1"}, nil); err != nil || len(changed) != 2 {
+				t.Fatalf("remove %v %v", err, changed)
 			}
 		})
 	}

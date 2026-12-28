@@ -139,6 +139,25 @@ func (m *Manager) serveRPC(s *session, conn *dc.Stream) {
 			return call(method, ctx, x, raw)
 		}
 	}
+	// device answers devices.add and devices.update like devices.list shows
+	// the device.
+	device := func(method string) rpc.Handler {
+		return func(ctx context.Context, x *rpc.Session, raw json.RawMessage) (any, error) {
+			res, err := call(method, ctx, x, raw)
+			if err != nil {
+				return nil, err
+			}
+			var r rpc.DeviceResult
+			if err := recode(res, &r); err != nil {
+				return nil, err
+			}
+			devs := s.grantNow(m).Devices([]model.Device{r.Device})
+			if len(devs) != 1 {
+				return nil, errForbidden
+			}
+			return rpc.DeviceResult{Device: devs[0]}, nil
+		}
+	}
 	handlers := map[string]rpc.Handler{
 		"devices.list": func(ctx context.Context, x *rpc.Session, raw json.RawMessage) (any, error) {
 			res, err := call("devices.list", ctx, x, raw)
@@ -153,24 +172,10 @@ func (m *Manager) serveRPC(s *session, conn *dc.Stream) {
 			devs := g.Devices(r.Devices)
 			return rpc.DevicesListResult{Devices: devs, Groups: g.Groups(r.Groups, devs), Order: g.Order(r.Order, devs)}, nil
 		},
-		// A device added from afar is answered like devices.list shows it.
-		rpc.MethodDevicesAdd: func(ctx context.Context, x *rpc.Session, raw json.RawMessage) (any, error) {
-			res, err := call(rpc.MethodDevicesAdd, ctx, x, raw)
-			if err != nil {
-				return nil, err
-			}
-			var r rpc.DeviceResult
-			if err := recode(res, &r); err != nil {
-				return nil, err
-			}
-			devs := s.grantNow(m).Devices([]model.Device{r.Device})
-			if len(devs) != 1 {
-				return nil, errForbidden
-			}
-			return rpc.DeviceResult{Device: devs[0]}, nil
-		},
-		"live.open":     opened("live.open"),
-		"playback.open": opened("playback.open"),
+		rpc.MethodDevicesAdd: device(rpc.MethodDevicesAdd),
+		"devices.update":     device("devices.update"),
+		"live.open":          opened("live.open"),
+		"playback.open":      opened("playback.open"),
 		"live.close": func(ctx context.Context, x *rpc.Session, raw json.RawMessage) (any, error) {
 			res, err := call("live.close", ctx, x, raw)
 			m.o.OnSessions()

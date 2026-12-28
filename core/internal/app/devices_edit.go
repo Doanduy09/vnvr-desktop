@@ -132,6 +132,11 @@ func (a *App) devicesUpdate(ctx context.Context, x *rpc.Session, raw json.RawMes
 		changed["address"] = map[string]any{"from": addressText(d), "to": addressText(&nd)}
 		// The stored password would be sent to whatever answers there.
 		if t.Creds.Password != "" && c.Password == t.Creds.Password && (p.Password == nil || *p.Password == "") {
+			// A paired device has nothing to confirm with: it types the
+			// device's password.
+			if x != nil && x.Actor().Kind == rpc.ActorRemote {
+				return nil, invalid("Enter the password again to change the address")
+			}
 			if err := x.Confirm("devices.update"); err != nil {
 				return nil, err
 			}
