@@ -310,7 +310,7 @@
         <div data-theme="dark" class="vn-tile__state"><History /><span>{inlinePlayback.searching ? t('Searching recordings…') : inlinePlayback.recs.length ? t('Click the timeline to play.') : t('No recordings on this day.')}</span></div>
       {/if}
     {:else if liveFallback === 'busy'}
-      <div data-theme="dark" class="vn-tile__state app-tile__state--off"><VideoOff /><span>{t('Too many H.265 cameras are being converted at once.')}</span><small>{t('Show fewer cameras, or set the video to H.264 in the camera settings.')}</small></div>
+      <div data-theme="dark" class="vn-tile__state app-tile__state--off"><VideoOff /><span>{t('Too many H.265 cameras are being converted at once.')}</span><small>{t('Show fewer cameras at once.')}</small></div>
     {:else if liveFallback === 'none'}
       <div data-theme="dark" class="vn-tile__state app-tile__state--off"><VideoOff /><span>{t('This computer cannot play H.265.')}</span><small>{t('Set the video to H.264 in the camera settings.')}</small></div>
     {:else if refused && status !== 'playing'}
