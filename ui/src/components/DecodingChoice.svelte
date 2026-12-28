@@ -28,7 +28,8 @@
 </script>
 
 {#if channel}
-  <div class="app-setting">
+  <!-- Four choices leave no room for the text beside them. -->
+  <div class="app-setting" class:app-setting--stack={hevc}>
     <div class="app-setting__label" id="decoding-label">
       <b>{t('Video decoding')}</b>
       <span>{pictures ? t('Compatibility mode: pictures instead of video, without sound. Uses more processor power.') : !hevc ? t('Auto is recommended. Choose JPEG if the picture does not show.') : plays ? t('Auto is recommended. On this computer it plays H.265 directly.') : t('Auto is recommended. On this computer it converts to H.264.')}</span>
