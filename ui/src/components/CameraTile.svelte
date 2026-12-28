@@ -58,10 +58,12 @@
     channelKey: string | null;
     onselect: () => void;
     onmaximize: () => void;
+    /** A double click on the picture (default: onmaximize). */
+    ondouble?: () => void;
     /** The second-screen window: the picture and its state, nothing to press. */
     bare?: boolean;
   }
-  let { device, channel, number, stream, selected, maximized, pinned = false, onpin, onremove, channelKey, onselect, onmaximize, bare = false }: Props = $props();
+  let { device, channel, number, stream, selected, maximized, pinned = false, onpin, onremove, channelKey, onselect, onmaximize, ondouble = onmaximize, bare = false }: Props = $props();
 
   // One zoom for live and playback: switching between them keeps the spot.
   const zoom = new PictureZoom();
@@ -225,7 +227,8 @@
   });
 
   // Maximized: the detail's tab row drives these, so they are always in sight.
-  const barred = $derived(maximized && !app.fullscreen);
+  // With Info off there is no detail, and the picture keeps its own buttons.
+  const barred = $derived(maximized && !app.fullscreen && app.tileInfo);
   $effect(() => {
     if (!maximized) return;
     const actions: TileActions = {
@@ -282,7 +285,7 @@
     aria-pressed={selected}
     aria-label={t('{name}, channel {channel}', { name: channel.name, channel: channel.index })}
     onclick={onselect}
-    ondblclick={onmaximize}
+    ondblclick={ondouble}
     oncontextmenu={(e) => {
       e.preventDefault();
       if (channelKey && !bare) app.toggleOriginalAspect(channelKey);

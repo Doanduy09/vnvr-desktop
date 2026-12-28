@@ -22,6 +22,8 @@
   import DeviceStrip from './DeviceStrip.svelte';
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
+  import { TileClicks } from '../lib/tile-clicks.ts';
+  import LayoutGrid from '@lucide/svelte/icons/layout-grid';
   import X from '@lucide/svelte/icons/x';
   import Plus from '@lucide/svelte/icons/plus';
   import Monitor from '@lucide/svelte/icons/monitor';
@@ -96,13 +98,14 @@
   // A maximized camera keeps room for its details and recent events: below
   // the 16:9 picture when the window is tall, beside it when it is wide —
   // whichever leaves the bigger picture. Full screen gives it everything.
-  // The camera detail tabs always sit below the
+  // Info switched off gives it the whole stage too: no tabs, only the camera.
+  // The camera detail tabs otherwise always sit below the
   // picture, across the whole stage, with at least PANEL_MIN of height: the
   // picture gives way, never the tabs.
   const PANEL_MIN = 280;
   const layoutMax = $derived.by(() => {
     const whole = Math.min(stageW, (stageH * 16) / 9);
-    if (!app.maximized || app.fullscreen) return { w: whole, left: undefined, band: null };
+    if (!app.maximized || app.fullscreen || !app.tileInfo) return { w: whole, left: undefined, band: null };
     const below = Math.min(stageW, ((stageH - PANEL_MIN - GAP) * 16) / 9);
     // A low window: a small picture, and the tabs scroll in what is left.
     const w = Math.max(below, Math.min(stageW, 320));
@@ -113,8 +116,8 @@
   const maxBox = $derived.by(() => {
     const w = layoutMax.w;
     const h = (w * 9) / 16;
-    // Pinned to the top; centred across (with the band, when it is beside).
-    return { w, h, left: layoutMax.left ?? (stageW - w) / 2, top: 0 };
+    // Pinned to the top, over its band; alone it sits in the middle.
+    return { w, h, left: layoutMax.left ?? (stageW - w) / 2, top: layoutMax.band ? 0 : Math.max(0, (stageH - h) / 2) };
   });
   const band = $derived(layoutMax.band);
   /** Where the maximized camera is among its recorder's channels (‹ › over the picture). */
@@ -156,6 +159,18 @@
   /** Next page, wrapping around. */
   function step(page: number, delta: number): number {
     return (((page + delta) % pages) + pages) % pages;
+  }
+
+  // Info off: only the pictures matter, so one click on a camera shows it over
+  // the whole area.
+  const clicks = new TileClicks();
+  function select(key: ChannelKey | null) {
+    if (!key) return;
+    app.selected = key;
+    if (clicks.click(app.tileInfo, app.maximized !== null, performance.now())) app.toggleMaximize(key);
+  }
+  function double(key: ChannelKey | null) {
+    if (clicks.double(performance.now())) app.toggleMaximize(key);
   }
 
   function go(delta: number) {
@@ -392,6 +407,9 @@
       <NoDevices title={t('No devices yet')} text={t('Add a recorder or camera on this network to start watching.')} />
     {:else}
       <div class="app-toolbar app-toolbar--wall" role="toolbar" aria-label={t('Live wall controls')} use:fitToolbar>
+        {#if app.maximized && !app.tileInfo}
+          <button class="vn-btn vn-btn--soft" title={t('Back to the grid (Esc)')} onclick={() => app.toggleMaximize(app.maximized)}><LayoutGrid />{t('Back to the grid')}</button>
+        {:else}
         <div class="app-toolbar__group">
           <button class="vn-btn vn-btn--ghost vn-btn--icon" aria-label={t('Previous page')} title={t('Previous page (Page Up)')} disabled={scroll || (pages < 2 && !app.maximized)} onclick={() => go(-1)}><ChevronLeft /></button>
           <span class="app-toolbar__text" aria-live="polite">{t('Page {page} of {count}', { page: current + 1, count: pages })}</span>
@@ -411,8 +429,9 @@
             </select>
           {/if}
         </div>
+        {/if}
 
-        <label class="vn-switch" title={t('Show the name, stream and LIVE over each picture')}>
+        <label class="vn-switch" title={app.tileInfo ? t('Turn off to see only the pictures: a click on a camera then fills the whole area') : t('Turn on to show the camera names and the details below')}>
           <input type="checkbox" checked={app.tileInfo} onchange={(e) => app.setTileInfo(e.currentTarget.checked)} />
           <span class="vn-switch__track"></span><span>{t('Info')}</span>
         </label>
@@ -488,8 +507,9 @@
                 {pinned}
                 onpin={scroll ? () => key && app.togglePin(key) : undefined}
                 onremove={onlyDevice ? undefined : () => key && app.removeFromWall(key)}
-                onselect={() => key && (app.selected = key)}
+                onselect={() => select(key)}
                 onmaximize={() => app.toggleMaximize(key)}
+                ondouble={() => double(key)}
               />
             </div>
           {/each}
@@ -522,7 +542,7 @@
         {/if}
       </div>
       <!-- The selected camera's tabs under the grid. -->
-      {#if app.inspectorOpen && app.selected && !app.maximized && app.lookup(app.selected).channel}
+      {#if app.inspectorOpen && app.tileInfo && app.selected && !app.maximized && app.lookup(app.selected).channel}
         <div class="app-wall__detail"><CameraDetail channelKey={app.selected} /></div>
       {/if}
     {/if}
