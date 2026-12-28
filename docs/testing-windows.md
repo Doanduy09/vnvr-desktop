@@ -39,6 +39,7 @@ Run the installer (on the same LAN as a recorder if you want to test real device
 - [ ] People/vehicle AI uses the GPU (DirectML); watch CPU/GPU use in Task Manager.
 - [ ] Recording on this computer: the switch, schedule, event recording; the computer does not sleep while recording.
 - [ ] Hub: turn on Hub, pair another computer, watch remotely.
+- [ ] Hub on a network Windows marks **Public** (also after updating from an older version): a phone pairs with nothing changed on the computer.
 - [ ] In normal use Windows Firewall does not ask to open a port (the core listens on 127.0.0.1 only; receiving a handover over the network temporarily opens a LAN port).
 - [ ] Restart Windows: the service starts before sign-in.
 
