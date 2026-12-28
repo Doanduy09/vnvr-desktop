@@ -400,10 +400,10 @@ func (c *Client) Call(method, paramsJSON string) (string, error) {
 	return string(res), nil
 }
 
-// callTimeout: adding a device logs in to it, over P2P at times, which takes
+// callTimeout: adding or changing a device logs in to it, over P2P at times, which takes
 // far longer than other calls.
 func callTimeout(method string) time.Duration {
-	if method == "devices.add" {
+	if method == "devices.add" || method == "devices.update" {
 		return 90 * time.Second
 	}
 	return 20 * time.Second
