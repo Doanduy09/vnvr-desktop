@@ -470,7 +470,7 @@ html, body { overflow: hidden; }
 .app-tile__pin { padding: 0 5px; }
 /* AI is on for this camera; grey while it is not being analysed. A very narrow
    tile keeps the sign alone, and no count. */
-.app-tile .vn-chip.app-tile__ai { gap: 3px; padding: 0 5px; background: #1d4ed8; border-color: #1d4ed8; color: #fff; font-weight: 600; }
+.app-tile .vn-chip.app-tile__ai { gap: 3px; padding: 0 5px; background: #0e7c9b; border-color: #0e7c9b; color: #fff; font-weight: 600; }
 .app-tile .vn-chip.app-tile__ai--idle { background: #4b5563; border-color: #4b5563; }
 @container (max-width: 200px) {
   .app-tile .app-tile__ai-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }

@@ -9,8 +9,8 @@
   import { boxesAt, push, type Sample } from '../lib/box-delay.ts';
   import { displayPlate } from '../lib/plates.ts';
   import { linesOutside } from '../lib/zones.ts';
-  import LogIn from '@lucide/svelte/icons/log-in';
-  import LogOut from '@lucide/svelte/icons/log-out';
+  import ArrowDownLeft from '@lucide/svelte/icons/arrow-down-left';
+  import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
   import Settings2 from '@lucide/svelte/icons/sliders-horizontal';
   import { moduleLabel } from '../lib/modules.ts';
   import { classLabel } from '../lib/event-labels.ts';
@@ -154,7 +154,7 @@
     void app.countsVersion;
     const counts = async () => {
       // Many tiles ask at once: only those that show a total.
-      if (untrack(() => grid && !lines.length)) return;
+      if (untrack(() => grid && !chan?.lines)) return;
       const day = new Date();
       day.setHours(0, 0, 0, 0);
       try {
@@ -227,10 +227,11 @@
   {#if guard.on && ((why && !grid) || (shows.has('count') && count))}
     <div class="lg-tags" class:lg-tags--below={app.tileInfo} data-theme="dark">
       {#if shows.has('count') && count}
-        <span class="vn-chip vn-chip--data lg-count">
-          <span>{t('Today')}</span>
-          <span class="lg-count__n"><LogIn size={13} aria-hidden="true" />{t('{count} in', { count: count.in })}</span>
-          <span class="lg-count__n"><LogOut size={13} aria-hidden="true" />{t('{count} out', { count: count.out })}</span>
+        {@const text = t('Today: {in} in, {out} out', { in: count.in, out: count.out })}
+        <span class="lg-count" role="img" aria-label={text} title={text}>
+          <!-- A number that changes lights up for a moment. -->
+          {#key count.in}<span class="lg-count__n lg-count__n--in"><ArrowDownLeft aria-hidden="true" />{count.in}</span>{/key}
+          {#key count.out}<span class="lg-count__n lg-count__n--out"><ArrowUpRight aria-hidden="true" />{count.out}</span>{/key}
         </span>
       {/if}
       {#if why && !grid}<span class="vn-chip">{why}</span>{/if}
@@ -289,7 +290,16 @@
   .lg-tags { position: absolute; left: var(--space-2); top: var(--space-2); max-width: calc(100% - 2 * var(--space-2)); display: flex; flex-wrap: wrap; gap: 4px; }
   /* Under the camera's name. */
   .lg-tags--below { top: 36px; }
-  .lg-count { display: inline-flex; align-items: center; gap: 10px; }
-  .lg-count__n { display: inline-flex; align-items: center; gap: 4px; }
+  .lg-count { display: inline-flex; align-items: center; height: 26px; border-radius: 999px; background: rgb(0 0 0 / .5); color: #fff; font: 600 15px/1 var(--font-sans); font-variant-numeric: tabular-nums; pointer-events: auto; overflow: hidden; }
+  .lg-count__n { display: inline-flex; align-items: center; gap: 3px; height: 100%; padding: 0 10px 0 7px; animation: lg-count 1.2s ease-out; }
+  .lg-count__n + .lg-count__n { box-shadow: inset 1px 0 0 rgb(255 255 255 / .18); }
+  .lg-count__n :global(svg) { width: 15px; height: 15px; stroke-width: 2.75; color: var(--c); }
+  .lg-count__n--in { --c: #4ade80; }
+  .lg-count__n--out { --c: #fbbf24; }
+  .lg--grid .lg-count { height: 20px; font-size: 12px; }
+  .lg--grid .lg-count__n { gap: 2px; padding: 0 7px 0 5px; }
+  .lg--grid .lg-count__n :global(svg) { width: 12px; height: 12px; }
+  @keyframes lg-count { from { background: color-mix(in srgb, var(--c) 55%, transparent); } to { background: transparent; } }
+  @media (prefers-reduced-motion: reduce) { .lg-count__n { animation: none; } }
   .lg-setup { width: 100%; justify-content: center; margin-top: var(--space-3); }
 </style>

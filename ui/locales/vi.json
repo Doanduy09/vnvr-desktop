@@ -145,14 +145,12 @@
   "{count, plural, one {Watching # camera since {time}} other {Watching # cameras since {time}}}": "{count, plural, other {Đang theo dõi # camera từ {time}}}",
   "{count} counting lines will count people and vehicles crossing them, in or out, every hour. Counts start when you save; earlier video is not counted.": "{count} đường đếm sẽ đếm người và xe đi qua, chiều vào hoặc ra, theo từng giờ. Việc đếm bắt đầu khi bạn lưu; video trước đó không được đếm.",
   "{count} critical": "{count} nghiêm trọng",
-  "{count} in": "{count} vào",
   "{count} info": "{count} thông tin",
   "{count} not on the list": "{count} xe lạ",
   "{count} not reviewed": "{count} chưa xem",
   "{count} of {max} counting lines: people and vehicles crossing them are counted in or out.": "{count}/{max} đường đếm: người và xe đi qua được đếm vào hoặc ra.",
   "{count} of {max} zones. Only objects whose feet or wheels are inside a zone count.": "{count}/{max} vùng. Chỉ tính vật có chân hoặc bánh xe nằm trong vùng.",
   "{count} of {max} zones. People and vehicles are followed only while their feet or wheels are inside a zone: outside it there is no box, no count and no alert.": "{count}/{max} vùng. Người và xe chỉ được theo dõi khi chân hoặc bánh xe nằm trong vùng: ngoài vùng không có khung, không đếm, không báo.",
-  "{count} out": "{count} ra",
   "{count} people": "{count} người",
   "{count} tiles": "{count} ô",
   "{count} tiles (Alt+{key})": "{count} ô (Alt+{key})",
@@ -3695,5 +3693,6 @@
   "No vehicle was seen yet. Plates are read on cameras with plate reading turned on in their AI settings.": "Chưa thấy xe nào. Biển số được đọc ở camera đã bật đọc biển số trong cài đặt AI.",
   "AI is not on for any camera on this page.": "Chưa camera nào trên trang này bật AI.",
   "AI is on for this camera.": "Camera này đang bật AI.",
-  "{count, plural, one {# camera on this page has AI on.} other {# cameras on this page have AI on.}}": "{count} camera trên trang này đang bật AI."
+  "{count, plural, one {# camera on this page has AI on.} other {# cameras on this page have AI on.}}": "{count} camera trên trang này đang bật AI.",
+  "Today: {in} in, {out} out": "Hôm nay: {in} vào, {out} ra"
 }
