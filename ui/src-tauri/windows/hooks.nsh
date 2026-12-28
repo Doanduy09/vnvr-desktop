@@ -23,13 +23,15 @@
     MessageBox MB_OK|MB_ICONEXCLAMATION "VNVR could not register its background service (code $0). Run the installer again as an administrator." /SD IDOK
   ${EndIf}
   ; Hub: other computers on the local network may find this one, pair and
-  ; connect without a relay (docs/reference/hub-discovery.md). Private networks
-  ; and the local subnet only. The core listens there only while it is a Hub.
+  ; connect without a relay (docs/reference/hub-discovery.md). Every profile:
+  ; Windows often marks a home or office network Public, and pairing then fails
+  ; with nothing shown on this computer. Local subnet only. The core listens
+  ; there only while it is a Hub.
   nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="VNVR Hub (local network)"'
   Pop $0
-  nsExec::ExecToLog 'netsh advfirewall firewall add rule name="VNVR Hub (local network)" dir=in action=allow program="$INSTDIR\vnvr-core.exe" protocol=TCP profile=private remoteip=LocalSubnet'
+  nsExec::ExecToLog 'netsh advfirewall firewall add rule name="VNVR Hub (local network)" dir=in action=allow program="$INSTDIR\vnvr-core.exe" protocol=TCP profile=any remoteip=LocalSubnet'
   Pop $0
-  nsExec::ExecToLog 'netsh advfirewall firewall add rule name="VNVR Hub (local network)" dir=in action=allow program="$INSTDIR\vnvr-core.exe" protocol=UDP profile=private remoteip=LocalSubnet'
+  nsExec::ExecToLog 'netsh advfirewall firewall add rule name="VNVR Hub (local network)" dir=in action=allow program="$INSTDIR\vnvr-core.exe" protocol=UDP profile=any remoteip=LocalSubnet'
   Pop $0
 !macroend
 
