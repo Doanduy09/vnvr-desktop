@@ -36,7 +36,8 @@ const startTimeout = 12 * time.Second
 // UI knows these words (VideoSurface.svelte) and then shows the SD stream.
 var ErrConvert = errors.New("stream: convert")
 
-// ErrBusy is returned when MaxTranscodes videos are being converted.
+// ErrBusy is returned when MaxTranscodes videos are being converted. The
+// UI knows these words too.
 var ErrBusy = fmt.Errorf("%w: too many videos at once", ErrConvert)
 
 // Transcoder converts H.265 streams to H.264.

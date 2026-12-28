@@ -152,7 +152,7 @@
     track: string | null;
     shown: boolean;
     report?: (() => string) | null;
-    fallback?: '' | 'converted' | 'sub' | 'none';
+    fallback?: '' | 'converted' | 'sub' | 'none' | 'busy';
     surface?: { frameJpeg(): string | null };
     /** Real position of a local file player. */
     pos?: number | null;

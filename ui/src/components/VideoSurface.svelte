@@ -73,8 +73,9 @@
     /** The port on which the camera turns video away (diag.refusedPort), else 0. */
     refused?: number;
     /** This computer cannot play H.265: 'converted' it arrives as H.264, 'sub'
-     *  the SD stream plays instead, 'none' nothing can. */
-    fallback?: '' | 'converted' | 'sub' | 'none';
+     *  the SD stream plays instead, 'none' nothing can,
+     *  'busy' too many others are being converted. A live view goes on trying. */
+    fallback?: '' | 'converted' | 'sub' | 'none' | 'busy';
     /** The page can be opened behind this surface: H.265 may play in the app's own player, under it. */
     under?: boolean;
   }
@@ -233,7 +234,7 @@
 
   // A video that says it is offline has given up for now: no need to wait.
   $effect(() => {
-    const due = !shown && !failed && fallback !== 'none' && status !== 'login' && status !== 'locked' && (stuck || status === 'offline');
+    const due = !shown && !failed && (fallback !== 'none' || !playbackStart) && status !== 'login' && status !== 'locked' && (stuck || status === 'offline');
     report = due || restarts >= UNSTABLE ? reportText : null;
   });
 
@@ -339,7 +340,28 @@
     again = `${step}: ${why}, after ${Math.round(played / 1000)} s`;
   }
 
+  /** Times in a row that no way of playing the stream worked. */
+  let deadEnds = 0;
+  /** The last conversion was turned down only for want of room. */
+  let crowded = false;
+  /** What `fallback` says once this plan shows a picture. */
+  let planned: typeof fallback = '';
+
   function unplayable(): void {
+    // A live tile never gives up: what stood in the way (the player starting
+    // again, four other conversions, a camera away) may be gone in a moment.
+    if (!playbackStart) {
+      decoding.forget(key);
+      h265.clear();
+      unconverted.clear();
+      native.retry(streamKey(stream));
+      choice.reset();
+      if (++deadEnds >= 2) fallback = crowded ? 'busy' : 'none';
+      const why = crowded ? 'no room to convert the H.265' : 'H.265 neither decoded nor converted';
+      crowded = false;
+      attempt = Math.min(attempt, 4); // at most 30 s apart: it may work any moment
+      return reopen('reconnecting', '', why);
+    }
     // The webview does say it plays H.265: no last word, start over later.
     if (canPlayHevc()) {
       decoding.forget(key);
@@ -353,7 +375,7 @@
     bare = false;
     fallback = 'none';
     status = 'offline';
-    if (playbackStart) failed = true;
+    failed = true;
   }
 
   /** Our player failed: the webview takes the tile, unless the picture had been fine until now. */
@@ -423,7 +445,9 @@
     if (!own && !next) return unplayable();
     used = own ? stream : next!.stream;
     converting = !own && next!.transcode;
-    fallback = used !== stream ? 'sub' : converting ? 'converted' : '';
+    planned = used !== stream ? 'sub' : converting ? 'converted' : '';
+    // Said that nothing works: that stands until there is a picture.
+    if (deadEnds < 2) fallback = planned;
     const transcode = converting ? { transcode: true } : {};
     tries++;
     try {
@@ -459,7 +483,10 @@
         // The core's own words (stream/transcode.go), or the gateway's when
         // it has no H.265 to send. Sound alone means the same: the camera's
         // video is not what it said (ONVIF cannot say H.265).
-        if (converting && msg.includes('stream: convert:')) return failedH265();
+        if (converting && msg.includes('stream: convert:')) {
+          crowded = msg.includes('too many videos');
+          return failedH265();
+        }
         if (!converting && (msg.includes('H265') || msg === NO_VIDEO) && !playsHevc(used)) return failedH265();
         const why = p.detail ? `${msg} (${p.detail()})` : msg;
         // Without a decoder the gateway has nothing to send: the choice cannot work.
@@ -523,7 +550,8 @@
   }
 
   function playing(): void {
-    refused = 0;
+    refused = deadEnds = 0;
+    fallback = planned;
     status = 'playing';
     check = false;
     playingSince ||= Date.now();
@@ -651,6 +679,7 @@
     unconverted.clear();
     told = false;
     choice.reset();
+    deadEnds = 0;
     fallback = '';
     reason = '';
     check = false;

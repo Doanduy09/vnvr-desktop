@@ -1,4 +1,6 @@
 {
+  "Too many H.265 cameras are being converted at once.": "Quá nhiều camera H.265 cần đổi mã cùng lúc.",
+  "Show fewer cameras, or set the video to H.264 in the camera settings.": "Hãy xem ít camera hơn, hoặc đặt video sang H.264 trong cài đặt camera.",
   "The camera refuses the video connection (port {port}).": "Camera từ chối kết nối video (cổng {port}).",
   "Turn on RTSP in the camera or recorder, on this port.": "Hãy bật RTSP trên camera hoặc đầu ghi, đúng cổng này.",
   "Play H.265 with the graphics chip": "Phát H.265 bằng chip đồ hoạ",

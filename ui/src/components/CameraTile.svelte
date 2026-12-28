@@ -82,10 +82,10 @@
   let track = $state<string | null>(null);
   let report = $state<(() => string) | null>(null);
   let pbReport = $state<(() => string) | null>(null);
-  let liveFallback = $state<'' | 'converted' | 'sub' | 'none'>('');
+  let liveFallback = $state<'' | 'converted' | 'sub' | 'none' | 'busy'>('');
   /** The camera turns video away on this port. */
   let refused = $state(0);
-  let pbFallback = $state<'' | 'converted' | 'sub' | 'none'>('');
+  let pbFallback = $state<'' | 'converted' | 'sub' | 'none' | 'busy'>('');
   let surface = $state<{ frame(): Promise<string | null>; lag(): number } | undefined>();
   let liveSound = $state(false);
   let pbSound = $state(false);
@@ -309,6 +309,8 @@
       {:else}
         <div data-theme="dark" class="vn-tile__state"><History /><span>{inlinePlayback.searching ? t('Searching recordings…') : inlinePlayback.recs.length ? t('Click the timeline to play.') : t('No recordings on this day.')}</span></div>
       {/if}
+    {:else if liveFallback === 'busy'}
+      <div data-theme="dark" class="vn-tile__state app-tile__state--off"><VideoOff /><span>{t('Too many H.265 cameras are being converted at once.')}</span><small>{t('Show fewer cameras, or set the video to H.264 in the camera settings.')}</small></div>
     {:else if liveFallback === 'none'}
       <div data-theme="dark" class="vn-tile__state app-tile__state--off"><VideoOff /><span>{t('This computer cannot play H.265.')}</span><small>{t('Set the video to H.264 in the camera settings.')}</small></div>
     {:else if refused && status !== 'playing'}
