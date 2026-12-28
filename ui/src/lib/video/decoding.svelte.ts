@@ -4,9 +4,10 @@
 import type { StreamKind } from '../../core/types.ts';
 import type { ChannelKey } from '../wall.ts';
 import { canPlayHevc, HevcFailures, type DecodeFailure } from './codec.ts';
+import { BlindStrikes, type Break } from './compat-rule.ts';
 
-/** direct: played as it comes; converted: to H.264 by the core. */
-export const DECODINGS = ['auto', 'direct', 'converted'] as const;
+/** direct: played as it comes; converted: to H.264 by the core; compat: as pictures. */
+export const DECODINGS = ['auto', 'direct', 'converted', 'compat'] as const;
 export type Decoding = (typeof DECODINGS)[number];
 
 const KEY = 'vnvr.live.decoding';
@@ -16,7 +17,7 @@ export function parseDecodings(text: string | null | undefined): Record<ChannelK
   try {
     const v: unknown = JSON.parse(text ?? '{}');
     if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
-    return Object.fromEntries(Object.entries(v).filter(([, x]) => x === 'direct' || x === 'converted')) as Record<ChannelKey, Decoding>;
+    return Object.fromEntries(Object.entries(v).filter(([, x]) => x !== 'auto' && (DECODINGS as readonly unknown[]).includes(x))) as Record<ChannelKey, Decoding>;
   } catch {
     return {};
   }
@@ -42,6 +43,12 @@ class DecodingChoices {
   private readonly repairs = new Map<string, number>();
   /** Counts up with every change of `failures`. */
   private changes = $state(0);
+  /** Streams auto put in compatibility mode, until the app closes. */
+  private blindStreams = $state<Record<string, true>>({});
+  private readonly blind = new BlindStrikes();
+  /** Streams the core cannot show as pictures. */
+  private readonly noPictures = new Set<string>();
+  private readonly toldCompat = new Set<ChannelKey>();
 
   of(key: ChannelKey): Decoding {
     return this.chosen[key] ?? 'auto';
@@ -52,6 +59,9 @@ class DecodingChoices {
     if (how === 'auto') delete next[key];
     else next[key] = how;
     this.chosen = next;
+    // A new choice: what failed before is tried again.
+    this.forget(key);
+    this.forgetCompat(key);
     try {
       globalThis.localStorage?.setItem(KEY, JSON.stringify(next));
     } catch {
@@ -117,6 +127,56 @@ class DecodingChoices {
   forget(key: ChannelKey): void {
     for (const s of ['main', 'sub'] as const) this.failures.forget(id(key, s));
     this.changes++;
+  }
+
+  /** Lets video be tried again for a stream auto had put in compatibility mode. */
+  private forgetCompat(key: ChannelKey): void {
+    for (const s of ['main', 'sub'] as const) {
+      this.blind.forget(id(key, s));
+      this.noPictures.delete(id(key, s));
+    }
+    const rest = { ...this.blindStreams };
+    delete rest[id(key, 'main')];
+    delete rest[id(key, 'sub')];
+    this.blindStreams = rest;
+  }
+
+  /** Whether the stream is shown as pictures. */
+  compat(key: ChannelKey, stream: StreamKind): boolean {
+    const how = this.of(key);
+    return how === 'compat' || (how === 'auto' && !!this.blindStreams[id(key, stream)]);
+  }
+
+  /** Puts the stream in compatibility mode; false: not to be had. */
+  useCompat(key: ChannelKey, stream: StreamKind): boolean {
+    if (this.of(key) !== 'auto' || this.noPictures.has(id(key, stream))) return false;
+    this.blindStreams = { ...this.blindStreams, [id(key, stream)]: true };
+    return true;
+  }
+
+  /** The core gave video where pictures were asked for. */
+  noCompat(key: ChannelKey, stream: StreamKind): void {
+    this.noPictures.add(id(key, stream));
+    const rest = { ...this.blindStreams };
+    delete rest[id(key, stream)];
+    this.blindStreams = rest;
+  }
+
+  /** Notes that the video broke off; true: time for compatibility mode. */
+  broke(key: ChannelKey, stream: StreamKind, b: Break): boolean {
+    return this.blind.add(id(key, stream), b);
+  }
+
+  /** The video held up: earlier breaks were not in a row with what comes. */
+  steadied(key: ChannelKey, stream: StreamKind): void {
+    this.blind.forget(id(key, stream));
+  }
+
+  /** True the first time: the user is told once per camera. */
+  tellCompat(key: ChannelKey): boolean {
+    if (this.toldCompat.has(key)) return false;
+    this.toldCompat.add(key);
+    return true;
   }
 }
 

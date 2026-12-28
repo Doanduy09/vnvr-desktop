@@ -268,10 +268,14 @@ export interface LiveOpenParams {
   /** H.264 the webview failed to decode: 1 has its packing put right, 2 its
    *  pictures (decoded and encoded afresh by the core). */
   repair?: number;
+  /** Send JPEG pictures instead of video (compatibility mode). */
+  compat?: boolean;
 }
 export interface LiveTicket {
   /** The video comes as H.264 converted from H.265. */
   converted?: boolean;
+  /** JPEG pictures come instead of video. */
+  compat?: boolean;
   trackId: string;
   /** POST an SDP offer here with `Authorization: Bearer <token>` (WebRTC, H.264). */
   webrtcUrl: string;

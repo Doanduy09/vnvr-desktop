@@ -239,10 +239,13 @@ func (c *Client) open(ctx context.Context, x *rpc.Session, s *session.Session, m
 	// Converting is done here: the Hub, maybe an older one, is not asked.
 	asked, _ := params["transcode"].(bool)
 	delete(params, "transcode")
+	wanted, _ := params["compat"].(bool)
+	delete(params, "compat")
 	level, _ := params["repair"].(float64)
 	repair := int(level)
 	delete(params, "repair")
-	convert := (asked || repair > 0) && c.o.Transcoder.Available()
+	compat := wanted && c.o.Transcoder.CompatAvailable()
+	convert := !compat && (asked || repair > 0) && c.o.Transcoder.Available()
 	var r struct {
 		TrackID string `json:"trackId"`
 		Codec   string `json:"codec"`
@@ -260,7 +263,12 @@ func (c *Client) open(ctx context.Context, x *rpc.Session, s *session.Session, m
 		return mediaStream{m}, nil
 	}
 	play := media
-	if convert {
+	switch {
+	case compat:
+		play = func(ctx context.Context, _ string) (stream.MSEStream, error) {
+			return c.o.Transcoder.OpenCompat(ctx, media)
+		}
+	case convert:
 		play = func(ctx context.Context, _ string) (stream.MSEStream, error) {
 			return c.o.Transcoder.Open(ctx, repair, media)
 		}
@@ -278,7 +286,7 @@ func (c *Client) open(ctx context.Context, x *rpc.Session, s *session.Session, m
 		x.OnClose(func() { c.closeUI(id) })
 	}
 	c.mu.Unlock()
-	return rpc.LiveOpenResult{Ticket: t, Codec: r.Codec, Quality: r.Quality, Converted: convert}, nil
+	return rpc.LiveOpenResult{Ticket: t, Codec: r.Codec, Quality: r.Quality, Converted: convert, Compat: compat}, nil
 }
 
 func (c *Client) liveClose(ctx context.Context, x *rpc.Session, local string) (any, error) {

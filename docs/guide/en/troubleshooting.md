@@ -52,6 +52,15 @@ More things to try:
 - A device added through the vendor cloud needs internet on both sides, and P2P still on in the device.
 - A camera seen through a Hub: check that the Hub computer is on, and the Hub state on the **Hub** page.
 
+## Compatibility mode
+
+When the video reaches the computer and no way of playing it shows a picture (it cannot be decoded, and converting does not work either), VNVR puts that camera in **compatibility mode**: the processor decodes it and VNVR draws it picture by picture. The tile shows **Compatibility**.
+
+- No sound, about 8 pictures a second, at most 1280 pixels wide, and snapshots have that size too.
+- It uses more of the processor, and at most 9 cameras can be shown this way at once.
+- A camera that is offline or loses the network is not moved there.
+- To choose it yourself: show the camera alone, and in the **Camera** tab choose **JPEG** under **Video decoding**. Choose **Auto** to try normal video again.
+
 ## H.265 cameras
 
 There is nothing to install. VNVR picks how to play an H.265 (HEVC) camera:
@@ -62,7 +71,7 @@ There is nothing to install. VNVR picks how to play an H.265 (HEVC) camera:
 VNVR changes to the second way by itself when the first shows no picture. If the picture still has wrong colours, lies outside its tile, stands still or does not appear:
 
 - **All cameras:** turn off **Settings › General › Live wall › Play H.265 with the graphics chip**. It takes effect at once.
-- **One camera:** show that camera alone, and in the **Camera** tab choose **H.264** under **H.265 decoding**. Choose **Auto** to go back to the default.
+- **One camera:** show that camera alone, and in the **Camera** tab choose **H.264** under **Video decoding**. Choose **Auto** to go back to the default.
 - **Still no picture:** use **SD** if the sub stream is H.264, or set the camera's main stream to H.264.
 
 To ask for help, press **Copy report** under **Video report** in the **Camera** tab while the problem is there, and send it to the VNVR team.

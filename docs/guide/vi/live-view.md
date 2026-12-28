@@ -47,7 +47,7 @@ Hiện khung trên nhiều camera cùng lúc làm máy tốn thêm sức xử l�
 
 Trên lưới nhiều ô, VNVR mở **luồng phụ (SD)** để tiết kiệm băng thông; ở bố cục 1 ô thì mở **luồng chính (HD)**. Khi phóng to một camera từ lưới, luồng không đổi để hình hiện ngay; chọn **HD** trong tab Camera nếu cần đủ độ nét. Ô hiện nhãn HD hoặc SD.
 
-Camera H.265 được phát bằng chip đồ hoạ của máy. Nếu hình của một camera không ổn, đổi cách phát ở **Giải mã H.265** ngay dưới lựa chọn HD/SD: xem [Camera H.265](troubleshooting.md#camera-h265).
+Camera H.265 được phát bằng chip đồ hoạ của máy. Nếu hình của một camera không ổn, đổi cách phát ở **Giải mã video** ngay dưới lựa chọn HD/SD: xem [Camera H.265](troubleshooting.md#camera-h265).
 
 Trạng thái ô: **Đang kết nối…**, **Đang kết nối lại…** (VNVR tự thử lại), **Mất tín hiệu** (camera hoặc kênh đang ngoại tuyến).
 

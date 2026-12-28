@@ -88,12 +88,12 @@
   let track = $state<string | null>(null);
   let report = $state<(() => string) | null>(null);
   let pbReport = $state<(() => string) | null>(null);
-  let liveFallback = $state<'' | 'converted' | 'repaired' | 'sub' | 'none' | 'busy'>('');
+  let liveFallback = $state<'' | 'converted' | 'repaired' | 'sub' | 'compat' | 'none' | 'busy' | 'full'>('');
   /** The camera turns video away on this port. */
   let refused = $state(0);
   /** It takes the connection, or should, and sends no video. */
   let silent = $state(false);
-  let pbFallback = $state<'' | 'converted' | 'repaired' | 'sub' | 'none' | 'busy'>('');
+  let pbFallback = $state<'' | 'converted' | 'repaired' | 'sub' | 'compat' | 'none' | 'busy' | 'full'>('');
   let surface = $state<{ frame(): Promise<string | null>; lag(): number; shownAt(): number | null; hold(ms: number): void } | undefined>();
   let liveSound = $state(false);
   let pbSound = $state(false);
@@ -199,6 +199,7 @@
   const noHevcText = $derived(t('This computer cannot play H.265, so this camera shows in SD.'));
   const converted = $derived((replay ? pbFallback : liveFallback) === 'converted');
   const repaired = $derived((replay ? pbFallback : liveFallback) === 'repaired');
+  const compat = $derived((replay ? pbFallback : liveFallback) === 'compat');
   const dataChip = $derived.by(() => {
     if (!channel) return '';
     const parts = [quality === 'standard' ? t('Standard quality') : stream === 'main' && !noHevc ? t('HD') : t('SD')];
@@ -319,6 +320,8 @@
       {:else}
         <div data-theme="dark" class="vn-tile__state"><History /><span>{inlinePlayback.searching ? t('Searching recordings…') : inlinePlayback.recs.length ? t('Click the timeline to play.') : t('No recordings on this day.')}</span></div>
       {/if}
+    {:else if liveFallback === 'full' && status !== 'playing'}
+      <div data-theme="dark" class="vn-tile__state app-tile__state--off"><VideoOff /><span>{t('Too many cameras are in compatibility mode.')}</span><small>{t('Show fewer of them at once. This one is tried again.')}</small></div>
     {:else if liveFallback === 'busy'}
       <div data-theme="dark" class="vn-tile__state app-tile__state--off"><VideoOff /><span>{t('Too many H.265 cameras are being converted at once.')}</span><small>{t('Show fewer cameras at once.')}</small></div>
     {:else if liveFallback === 'none'}
@@ -348,6 +351,7 @@
       {#if pinned}<span class="vn-chip app-tile__pin" title={t('Pinned')}><Pin size={12} /></span>{/if}
       {#if original}<span class="vn-chip vn-chip--data">{t('Original')}</span>{/if}
       {#if noHevc}<span class="vn-chip vn-chip--data" title={noHevcText}>{t('No H.265')}</span>{/if}
+      {#if compat}<span class="vn-chip vn-chip--data" title={t('Compatibility mode: the camera is shown as pictures, without sound.')}>{t('Compatibility')}</span>{/if}
       {#if app.tileInfo && repaired}<span class="vn-chip vn-chip--data" title={t('The camera sends H.264 that this computer cannot play as it is, so VNVR repairs it.')}>H264c</span>{/if}
       {#if app.tileInfo && converted}<span class="vn-chip vn-chip--data" title={channelKey && decoding.of(channelKey) === 'converted' ? t('Converted from H.265, as chosen for this camera.') : t('This computer cannot play H.265, so VNVR converts it. This uses more processor power.')}>H265c</span>{/if}
       <!-- One state top-right: who is watching through this Hub, else LIVE. -->

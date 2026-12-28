@@ -174,6 +174,8 @@ type LiveOpenParams struct {
 	// how the camera packs it, 2 (that did not help) its pictures, which are
 	// decoded and encoded afresh.
 	Repair int `json:"repair,omitempty"`
+	// Compat asks for JPEG pictures instead of video (compatibility mode).
+	Compat bool `json:"compat,omitempty"`
 }
 type LiveOpenResult struct {
 	stream.Ticket
@@ -184,6 +186,8 @@ type LiveOpenResult struct {
 	Quality string `json:"quality,omitempty"`
 	// Converted says the video comes as H.264 converted from H.265.
 	Converted bool `json:"converted,omitempty"`
+	// Compat says JPEG pictures come instead of video.
+	Compat bool `json:"compat,omitempty"`
 }
 
 // RecordingsSearchParams asks for recordings that overlap [From, To).
@@ -210,6 +214,8 @@ type PlaybackOpenParams struct {
 	Transcode bool `json:"transcode,omitempty"`
 	// Repair is LiveOpenParams.Repair.
 	Repair int `json:"repair,omitempty"`
+	// Compat is LiveOpenParams.Compat.
+	Compat bool `json:"compat,omitempty"`
 }
 
 // ClipStartParams records what a track is playing into an MP4 file.

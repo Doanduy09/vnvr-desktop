@@ -5,6 +5,7 @@ import type { LiveTicket } from '../../core/types.ts';
 import type { VideoStep } from './diag.ts';
 import { WebRtcPlayer } from './webrtc.ts';
 import { MsePlayer } from './mse.ts';
+import { JpegPlayer } from './compat.ts';
 
 export interface Player {
   /** Resolves once media is flowing (or at least negotiated). */
@@ -53,6 +54,7 @@ export function pickPlayer(ticket: Pick<LiveTicket, 'codec'> & { webrtcUrl?: str
 
 /** live false: a recording, which may stop by ending. */
 export function createPlayer(ticket: LiveTicket, video: HTMLVideoElement, onfail: FailHandler, live = true): Player {
+  if (ticket.compat) return new JpegPlayer(ticket.mseUrl, ticket.token, video, onfail);
   return pickPlayer(ticket) === 'webrtc'
     ? new WebRtcPlayer(ticket.webrtcUrl, ticket.token, video, onfail)
     : new MsePlayer(ticket.mseUrl, ticket.token, video, onfail, live);

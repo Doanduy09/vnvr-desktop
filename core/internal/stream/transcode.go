@@ -16,6 +16,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/vnvr-app/vnvr-desktop/core/internal/mediaclock"
@@ -57,11 +58,13 @@ type Transcoder struct {
 	encoder []string // nil: this system has no H.264 encoder we ship
 	hwaccel []string
 	slots   chan struct{}
+	// pictureSlots are those of compatibility mode (compat.go).
+	pictureSlots chan struct{}
 }
 
 // NewTranscoder uses the ffmpeg at path ("" turns converting off).
 func NewTranscoder(path string, log *slog.Logger) *Transcoder {
-	t := &Transcoder{ffmpeg: path, log: log, slots: make(chan struct{}, MaxTranscodes)}
+	t := &Transcoder{ffmpeg: path, log: log, slots: make(chan struct{}, MaxTranscodes), pictureSlots: make(chan struct{}, MaxCompat)}
 	switch runtime.GOOS {
 	case "windows":
 		// Media Foundation: the H.264 encoder that comes with Windows.
@@ -205,6 +208,8 @@ func (t *Transcoder) start(ctx context.Context, src MSEStream, hw []string, rele
 	// comes before it is dropped.
 	started := make(chan struct{})
 	fed := make(chan struct{})
+	// lost says why the source stopped giving, when that came first.
+	var lost atomic.Pointer[error]
 	go func() {
 		defer close(fed)
 		defer in.Close()
@@ -228,6 +233,10 @@ func (t *Transcoder) start(ctx context.Context, src MSEStream, hw []string, rele
 				return
 			}
 			if b, err = src.Next(run); err != nil {
+				if run.Err() == nil {
+					gone := err
+					lost.Store(&gone)
+				}
 				return
 			}
 		}
@@ -271,7 +280,10 @@ func (t *Transcoder) start(ctx context.Context, src MSEStream, hw []string, rele
 		cancel()
 		<-fed
 		exit := cmd.Wait()
-		if ended {
+		if gone := lost.Load(); ended && gone != nil {
+			// The camera or the way to it, not this computer (compat-rule.ts).
+			c.err = fmt.Errorf("stream: the source of the converted video stopped: %w", *gone)
+		} else if ended {
 			c.err = fmt.Errorf("stream: the converted video ended: %v; ffmpeg: %v %s", err, exit, stderr.last())
 		}
 	}()
