@@ -125,6 +125,7 @@ export class MockMseSocket implements MseSocket {
   send(data: string): void {
     const msg = JSON.parse(data) as { type?: string };
     if (msg.type !== 'mse' || this.closed) return;
+    if (this.videoUrl === 'compat') return this.pictures();
     if (this.videoUrl.startsWith('error:')) return this.emit({ type: 'error', value: decodeURIComponent(this.videoUrl.slice(6)) });
     loadClip(this.videoUrl).then(
       (clip) => this.stream(clip),
@@ -142,6 +143,25 @@ export class MockMseSocket implements MseSocket {
 
   private deliver(data: string | ArrayBuffer): void {
     if (!this.closed) this.onmessage?.(new MessageEvent('message', { data }));
+  }
+
+  /** Compatibility mode: JPEG pictures, here a counter on a plain ground. */
+  private pictures(): void {
+    this.emit({ type: 'mse', value: 'image/jpeg' });
+    const canvas = document.createElement('canvas');
+    canvas.width = 1280;
+    canvas.height = 720;
+    const g = canvas.getContext('2d')!;
+    let n = 0;
+    this.timer = setInterval(() => {
+      g.fillStyle = '#1d3140';
+      g.fillRect(0, 0, 1280, 720);
+      g.fillStyle = '#cfe8ff';
+      g.font = '96px sans-serif';
+      g.fillText(`JPEG ${++n}`, 440, 390);
+      g.fillRect((n * 16) % 1280, 640, 80, 24);
+      canvas.toBlob((b) => void b?.arrayBuffer().then((data) => this.emitBinary(data)), 'image/jpeg', 0.8);
+    }, 125);
   }
 
   private stream(clip: Clip): void {

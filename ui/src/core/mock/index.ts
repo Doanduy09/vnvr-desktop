@@ -572,7 +572,7 @@ export class MockCore implements Transport {
       },
       'playback.open': async (p: PlaybackOpenParams) => {
         if (!p?.start || Number.isNaN(Date.parse(p.start))) throw new RpcError(ErrorCode.Invalid, 'Invalid parameters.');
-        return this.open({ deviceId: p.deviceId, channel: p.channel, stream: p.stream });
+        return this.open({ deviceId: p.deviceId, channel: p.channel, stream: p.stream, compat: p.compat });
       },
       'clip.start': (p: { trackId: string }) => {
         if (!this.tracks.has(p?.trackId)) throw new RpcError(ErrorCode.NotFound, 'Not found.');
@@ -1100,7 +1100,8 @@ export class MockCore implements Transport {
       trackId,
       // A remote camera is served by the local gateway over MSE only.
       webrtcUrl: p.deviceId.startsWith('r-') ? '' : url,
-      mseUrl: url,
+      mseUrl: p.compat ? 'mock:compat' : url,
+      ...(p.compat ? { compat: true } : {}),
       token: `mock-${trackId}`,
       expiresAt: new Date(Date.now() + 60_000).toISOString(),
       codec: ch[p.stream].codec ?? '',

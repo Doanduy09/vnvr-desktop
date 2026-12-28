@@ -81,6 +81,11 @@ export function setMseSocketFactory(factory: SocketFactory): void {
   socketFactory = factory;
 }
 
+/** The gateway's WebSocket, or the mock's. */
+export function openSocket(url: string): MseSocket {
+  return socketFactory(url);
+}
+
 /**
  * go2rtc names FLAC and Opus in lower case; WebKit only knows them as fLaC and
  * Opus. Without the translation a Mac is never offered the sound of a G.711

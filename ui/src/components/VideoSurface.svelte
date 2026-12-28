@@ -75,9 +75,11 @@
     /** The device sent no video at all, several times in a row. */
     silent?: boolean;
     /** This computer cannot play H.265: 'converted' it arrives as H.264, 'sub'
-     *  the SD stream plays instead, 'none' nothing can,
-     *  'busy' too many others are being converted. A live view goes on trying. */
-    fallback?: '' | 'converted' | 'repaired' | 'sub' | 'none' | 'busy';
+     *  the SD stream plays instead, 'none' nothing can, 'compat': shown as
+     *  pictures (compatibility mode), whatever the codec,
+     *  'busy' too many others are being converted. A live view goes on trying.
+     *  'full': too many cameras are shown as pictures already. */
+    fallback?: '' | 'converted' | 'repaired' | 'sub' | 'compat' | 'none' | 'busy' | 'full';
     /** The page can be opened behind this surface: H.265 may play in the app's own player, under it. */
     under?: boolean;
   }
@@ -162,6 +164,8 @@
   const key = $derived(keyOf(deviceId, channel));
   /** The user's choice for this camera; it is done as said, and a failure is told. */
   const how = $derived(decoding.of(key));
+  /** Shown as pictures: chosen, or nothing else showed it here. */
+  const compatMode = $derived(decoding.compat(key, stream));
 
   // For the report on a video that does not show (lib/video/diag.ts).
   let history: string[] = [];
@@ -199,6 +203,12 @@
     return () => clearTimeout(id);
   });
 
+  $effect(() => {
+    if (!shown) return;
+    const id = setTimeout(() => decoding.steadied(key, used), STEADY_MS);
+    return () => clearTimeout(id);
+  });
+
   // H.265 chosen by the user that plays well after all: auto may use it again.
   $effect(() => {
     if (!shown || how !== 'direct') return;
@@ -233,6 +243,7 @@
       stream: used,
       codec,
       converted: converting,
+      compat: compatMode,
       chosen: how,
       playback: !!playbackStart,
       step,
@@ -285,7 +296,8 @@
     told = true;
     const k = key;
     const name = app.lookup(k).channel?.name ?? '';
-    toast(how === 'direct' ? t('{name}: this computer cannot play its H.265 directly.', { name }) : t('{name}: its H.265 could not be converted.', { name }), {
+    if (how === 'compat') toast(t('{name}: compatibility mode does not work on this computer.', { name }), { kind: 'danger', ms: 20_000, action: { label: t('Use Auto (recommended)'), run: () => decoding.set(k, 'auto') } });
+    else toast(how === 'direct' ? t('{name}: this computer cannot play its H.265 directly.', { name }) : t('{name}: its H.265 could not be converted.', { name }), {
       kind: 'danger',
       ms: 20_000,
       action: { label: t('Use Auto (recommended)'), run: () => decoding.set(k, 'auto') },
@@ -298,7 +310,7 @@
   function wantsOwn(): boolean {
     const found = app.lookup(key);
     // Converted was chosen for this camera: the webview has it.
-    if (how === 'converted') return false;
+    if (how === 'converted' || compatMode) return false;
     const hevc = found.channel?.[stream]?.codec === 'h265' || h265.has(stream) || native.isHevc(streamKey(stream));
     return choice.wants({ available: native.available, under, playback: !!playbackStart, remote: !!found.device?.remote, sound, hevc, avoid: native.avoids(streamKey(stream)) });
   }
@@ -341,7 +353,10 @@
     if (repairing) {
       // Broken again by the decoder: the stronger repair. Anything else is
       // the camera or the network, and this one stays.
-      return !steady && !!video.error && decoding.unrepaired(key, used);
+      if (steady || !video.error) return false;
+      if (decoding.unrepaired(key, used)) return true;
+      unrepairable = true;
+      return false;
     }
     const code = video.error?.code ?? 0;
     if (code !== 3 && code !== 4) return false;
@@ -374,6 +389,33 @@
     again = `${step}: ${why}, after ${Math.round(played / 1000)} s`;
   }
 
+  /** No repair of the H.264 helped: pictures are what is left. */
+  let unrepairable = false;
+
+  /** Shows the camera as pictures from now on; false: not to be had, or not asked of us. */
+  function goCompat(why: string): boolean {
+    if (compatMode || !decoding.useCompat(key, stream)) return false;
+    note(`${why}; compatibility mode next`);
+    playingSince = 0;
+    // The effect below opens again, as pictures.
+    if (decoding.tellCompat(key)) toast(t('{name}: shown in compatibility mode, without sound.', { name: app.lookup(key).channel?.name ?? '' }), { ms: 12_000 });
+    return true;
+  }
+
+  /** The player broke off: whether this computer keeps failing to show the video. */
+  function blind(p: Player, msg: string, why: string): boolean {
+    if (compatMode || how !== 'auto') return false;
+    const now = decoding.broke(key, used, {
+      converting,
+      step: p.step?.() ?? 'format',
+      closed: msg === CLOSED,
+      detail: p.detail?.() ?? '',
+      steady: !!playingSince && Date.now() - playingSince >= STEADY_MS,
+    });
+    // The webview refused the format itself: no second look needed.
+    return (now || unrepairable || msg === UNSUPPORTED) && goCompat(why);
+  }
+
   /** Times in a row that the device sent nothing (diag.sentNothing). */
   let silences = 0;
   // Only a picture ends it: the core says playing before there is one.
@@ -390,6 +432,9 @@
   let planned: typeof fallback = '';
 
   function unplayable(): void {
+    // Pictures, when a second round found no way either: not for want of
+    // room, and not for a camera that was away for a moment.
+    if (!crowded && (playbackStart || deadEnds >= 1) && goCompat('neither the video nor the converted one can be shown')) return;
     // A live tile never gives up: what stood in the way (the player starting
     // again, four other conversions, a camera away) may be gone in a moment.
     if (!playbackStart) {
@@ -483,15 +528,15 @@
     if (gen !== generation) return;
     const own = wantsOwn();
     const found = app.lookup(key).channel;
-    const next = plan(stream, (k) => h265.has(k) || found?.[k]?.codec === 'h265', playsHevc, (k) => unconverted.has(k));
+    const next = compatMode ? { stream, transcode: false } : plan(stream, (k) => h265.has(k) || found?.[k]?.codec === 'h265', playsHevc, (k) => unconverted.has(k));
     if (!own && !next) return unplayable();
     used = own ? stream : next!.stream;
     converting = !own && next!.transcode;
-    repairing = own || converting ? 0 : decoding.repair(key, used);
-    planned = used !== stream ? 'sub' : converting ? 'converted' : repairing ? 'repaired' : '';
+    repairing = own || converting || compatMode ? 0 : decoding.repair(key, used);
+    planned = compatMode ? 'compat' : used !== stream ? 'sub' : converting ? 'converted' : repairing ? 'repaired' : '';
     // Said that nothing works: that stands until there is a picture.
-    if (deadEnds < 2) fallback = planned;
-    const transcode = converting ? { transcode: true } : repairing ? { repair: repairing } : {};
+    if (deadEnds < 2 && !(compatMode && fallback === 'full')) fallback = planned;
+    const transcode = compatMode ? { compat: true } : converting ? { transcode: true } : repairing ? { repair: repairing } : {};
     tries++;
     try {
       const opening = playbackStart
@@ -515,9 +560,16 @@
         if (ticket.webrtcUrl === '') return ownFailed('native: not a local stream');
         return void openOwn(gen, ticket);
       }
+      // Asked for pictures and given video: this service cannot make them.
+      if (compatMode && !ticket.compat) {
+        if (how !== 'compat') return decoding.noCompat(key, stream);
+        // Video it is, and the tile does not claim otherwise.
+        fallback = planned = '';
+        tellChoiceFailed();
+      }
       if (ticket.codec === 'h265') native.sawHevc(streamKey(used));
       // H.265 that would arrive as it is: ask again, converted or another stream.
-      if (ticket.codec === 'h265' && !playsHevc(used) && !ticket.converted) return failedH265();
+      if (ticket.codec === 'h265' && !playsHevc(used) && !ticket.converted && !compatMode) return failedH265();
       watchFirstFrame(gen);
       codec = ticket.codec;
       quality = ticket.quality ?? '';
@@ -530,14 +582,19 @@
           crowded = msg.includes('too many videos');
           return failedH265();
         }
-        if (!converting && (msg.includes('H265') || msg === NO_VIDEO) && !playsHevc(used)) return failedH265();
+        if (!converting && !compatMode && (msg.includes('H265') || msg === NO_VIDEO) && !playsHevc(used)) return failedH265();
+        if (ticket.compat && msg.includes('stream: compat:')) {
+          if (msg.includes('too many videos')) fallback = 'full';
+          if (how === 'compat') tellChoiceFailed();
+        }
         const why = p.detail ? `${msg} (${p.detail()})` : msg;
         // Without a decoder the gateway has nothing to send: the choice cannot work.
         if (how === 'direct' && (msg.includes('H265') || msg === NO_VIDEO)) tellChoiceFailed();
         if (undecodable(p, msg)) return convertInstead(why);
+        if (blind(p, msg, why)) return;
         reopen('reconnecting', '', why);
       }, !playbackStart);
-      if (!converting && !repairing && !playbackStart) {
+      if (!converting && !repairing && !ticket.compat && !playbackStart) {
         p.onglued = () => {
           if (gen !== generation || !decoding.glued(key, used)) return;
           note('glued H.264; repaired by the core next');
@@ -545,10 +602,11 @@
         };
       }
       player = p;
-      const res = await within(p.start().then(() => 'ok' as const), converting || repairing ? CONVERT_TIMEOUT_MS : START_TIMEOUT_MS);
+      const res = await within(p.start().then(() => 'ok' as const), converting || repairing || ticket.compat ? CONVERT_TIMEOUT_MS : START_TIMEOUT_MS);
       if (gen !== generation) return;
       if (res === 'timeout') {
-        if (repairing) decoding.unrepaired(key, used);
+        if (repairing && !decoding.unrepaired(key, used) && p.step?.() === 'decode' && goCompat('no repair gave a picture')) return;
+        if (blind(p, '', `no video in time (${p.detail?.() ?? ''})`)) return;
         reopen('offline', t('The device did not answer in time.'), `no video in time (${p.detail?.() ?? ''})`);
         return;
       }
@@ -568,7 +626,10 @@
       playing();
     } catch (e) {
       if (gen !== generation) return;
-      if (player && e instanceof Error && e.message === UNSUPPORTED && undecodable(player, e.message)) return convertInstead(e.message);
+      if (player && e instanceof Error && e.message === UNSUPPORTED) {
+        if (undecodable(player, e.message)) return convertInstead(e.message);
+        if (blind(player, e.message, e.message)) return;
+      }
       const err = RpcError.from(e);
       if (err.code === ErrorCode.DeviceAuth || err.code === ErrorCode.DeviceLocked) {
         reopen(err.code === ErrorCode.DeviceAuth ? 'login' : 'locked', errorText(e));
@@ -713,6 +774,7 @@
     void playbackStart;
     void speed;
     void how;
+    void compatMode;
     teardown();
     if (openedKey && openedKey !== key) {
       dropLeaving();
@@ -734,6 +796,7 @@
     choice.reset();
     deadEnds = silences = 0;
     silent = false;
+    unrepairable = false;
     fallback = '';
     reason = '';
     check = false;

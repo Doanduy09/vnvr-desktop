@@ -52,6 +52,15 @@ Thêm vài cách:
 - Thiết bị thêm qua cloud của hãng cần internet ở cả hai phía và P2P vẫn bật trên thiết bị.
 - Camera xem qua Hub: kiểm tra máy Hub đang bật và trạng thái Hub trên trang **Hub**.
 
+## Chế độ tương thích
+
+Khi hình đã về tới máy mà cách nào cũng không hiện được (máy không giải mã được, đổi mã cũng không xong), VNVR tự chuyển camera đó sang **chế độ tương thích**: VNVR giải mã bằng bộ xử lý và vẽ từng ảnh lên ô. Ô hiện nhãn **Tương thích**.
+
+- Không có tiếng, khoảng 8 hình mỗi giây, rộng tối đa 1280 điểm ảnh, ảnh chụp cũng theo cỡ đó.
+- Tốn nhiều sức xử lý hơn, và tối đa 9 camera cùng lúc.
+- Camera mất tín hiệu hoặc rớt mạng thì không chuyển.
+- Muốn chọn tay: mở riêng camera, trong tab **Camera** chọn **JPEG** ở **Giải mã video**. Chọn **Tự động** để thử lại cách phát bình thường.
+
 ## Camera H.265
 
 Bạn không cần cài thêm gì. VNVR tự chọn cách phát camera H.265 (HEVC):
@@ -62,7 +71,7 @@ Bạn không cần cài thêm gì. VNVR tự chọn cách phát camera H.265 (HE
 VNVR tự chuyển sang cách thứ hai khi cách thứ nhất không ra hình. Nếu hình vẫn sai màu, lệch khỏi ô, đứng hoặc không lên:
 
 - **Tất cả camera:** tắt **Cài đặt › Chung › Màn hình giám sát › Phát H.265 bằng chip đồ hoạ**. Có hiệu lực ngay.
-- **Chỉ một camera:** mở riêng camera đó, trong tab **Camera** chọn **H.264** ở **Giải mã H.265**. Chọn lại **Tự động** để về mặc định.
+- **Chỉ một camera:** mở riêng camera đó, trong tab **Camera** chọn **H.264** ở **Giải mã video**. Chọn lại **Tự động** để về mặc định.
 - **Vẫn không được:** dùng **SD** nếu luồng phụ là H.264, hoặc đổi luồng chính của camera sang H.264.
 
 Để nhờ trợ giúp, bấm **Sao chép báo cáo** ở **Báo cáo video** trong tab **Camera** ngay khi đang bị lỗi, rồi gửi cho nhóm VNVR.

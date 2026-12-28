@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Under the HD/SD choice: how the camera's H.265 is shown on this computer.
+  // Under the HD/SD choice: how the camera's video is shown on this computer.
   import { t } from '../lib/i18n.svelte.ts';
   import { app } from '../lib/app.svelte.ts';
   import type { ChannelKey } from '../lib/wall.ts';
@@ -11,24 +11,27 @@
   const channel = $derived(app.lookup(channelKey).channel);
   const stream = $derived(app.streamOf(channelKey));
   const how = $derived(decoding.of(channelKey));
-  /** Nothing to choose for a camera without H.265. */
-  const shown = $derived(how !== 'auto' || channel?.main.codec === 'h265' || channel?.sub.codec === 'h265' || decoding.sawHevc(channelKey));
+  const pictures = $derived(decoding.compat(channelKey, stream));
+  /** Only an H.265 camera has a decoder to choose; any can be shown as pictures. */
+  const hevc = $derived(how === 'direct' || how === 'converted' || channel?.main.codec === 'h265' || channel?.sub.codec === 'h265' || decoding.sawHevc(channelKey));
   /** In the app's own player, or the webview. */
   const own = $derived(native.available && !app.lookup(channelKey).device?.remote && !native.avoids(`${channelKey}/${stream}`));
   const plays = $derived(own || decoding.plays(channelKey, stream));
 
-  const choices = $derived<{ id: Decoding; label: string; title: string }[]>([
+  const all = $derived<{ id: Decoding; label: string; title: string }[]>([
     { id: 'auto', label: t('Auto'), title: t('VNVR picks what this computer can show') },
     { id: 'direct', label: 'H.265', title: t('Play H.265 as it comes: least processor power') },
     { id: 'converted', label: 'H.264', title: t('Convert H.265 to H.264 (the tile shows H265c): works on more computers, uses more processor power') },
+    { id: 'compat', label: 'JPEG', title: t('Compatibility mode: pictures instead of video, without sound. Works on any computer.') },
   ]);
+  const choices = $derived(hevc ? all : all.filter((c) => c.id === 'auto' || c.id === 'compat'));
 </script>
 
-{#if shown}
+{#if channel}
   <div class="app-setting">
     <div class="app-setting__label" id="decoding-label">
-      <b>{t('H.265 decoding')}</b>
-      <span>{plays ? t('Auto is recommended. On this computer it plays H.265 directly.') : t('Auto is recommended. On this computer it converts to H.264.')}</span>
+      <b>{t('Video decoding')}</b>
+      <span>{pictures ? t('Compatibility mode: pictures instead of video, without sound. Uses more processor power.') : !hevc ? t('Auto is recommended. Choose JPEG if the picture does not show.') : plays ? t('Auto is recommended. On this computer it plays H.265 directly.') : t('Auto is recommended. On this computer it converts to H.264.')}</span>
     </div>
     <div class="vn-seg app-seg--fixed" role="group" aria-labelledby="decoding-label">
       {#each choices as c (c.id)}
