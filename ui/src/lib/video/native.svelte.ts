@@ -11,12 +11,14 @@ import type { View } from '../zoom.svelte.ts';
 import { withToken } from './mse.ts';
 import { SvelteSet } from 'svelte/reactivity';
 import { Machine, trouble } from './native-choice.ts';
+import { hole, sheetPath } from './sheet.ts';
 
 const KEY = 'vnvr.ownPlayer';
 const SLOTS = 64;
 
 interface Stats {
   frames: number;
+  behind?: number;
   bytes: number;
   width: number;
   height: number;
@@ -113,7 +115,10 @@ export const native = new Native();
 const holes = new Map<Element, number>();
 
 function openHole(from: Element): () => void {
-  if (!holes.size) tint(from);
+  if (!holes.size) {
+    tint(from);
+    putSheet(from);
+  }
   const path: Element[] = [];
   for (let el: Element | null = from.parentElement; el; el = el.parentElement) path.push(el);
   for (const el of path) {
@@ -129,10 +134,40 @@ function openHole(from: Element): () => void {
         el.classList.remove('app-hole');
       }
     }
+    if (!holes.size) {
+      sheet?.remove();
+      sheet = null;
+    }
   };
 }
 
-/** The window paints what shows between the tiles: the theme's colour, or the second screen's black. */
+/**
+ * The page's own background while there are holes: one sheet behind everything,
+ * cut out where the pictures are. The window is not relied on for it: on
+ * Windows it does not repaint what lies behind the page, so the colour of the
+ * theme before would stay.
+ */
+let sheet: HTMLElement | null = null;
+const cuts = new Map<number, string>();
+
+function cut(slot: number, shape: string): void {
+  if ((cuts.get(slot) ?? '') === shape) return;
+  if (shape) cuts.set(slot, shape);
+  else cuts.delete(slot);
+  if (sheet) sheet.style.clipPath = sheetPath(window.innerWidth, window.innerHeight, [...cuts.values()]);
+}
+
+function putSheet(from: Element): void {
+  sheet = document.createElement('div');
+  sheet.className = from.closest('.app-monitor') ? 'app-sheet app-sheet--black' : 'app-sheet';
+  sheet.style.clipPath = sheetPath(window.innerWidth, window.innerHeight, [...cuts.values()]);
+  document.body.append(sheet);
+}
+window.addEventListener('resize', () => {
+  if (sheet) sheet.style.clipPath = sheetPath(window.innerWidth, window.innerHeight, [...cuts.values()]);
+});
+
+/** The window's colour behind the page, seen for a moment while it is resized. */
 function tint(at: Element): void {
   const hex = (at.closest('.app-monitor') ? '#000000' : getComputedStyle(document.body).getPropertyValue('--bg-000').trim()).match(/^#(\w\w)(\w\w)(\w\w)$/);
   if (hex) void invoke('native_background', { r: parseInt(hex[1]!, 16), g: parseInt(hex[2]!, 16), b: parseInt(hex[3]!, 16) });
@@ -147,6 +182,9 @@ export interface Frame {
   /** Read on every frame. */
   view(): { zoom: View; aspect: number };
 }
+
+/** A picture stays until the next: on average it is this much older than when it was drawn. */
+const STAYS_MS = 20;
 
 export class NativePlayer implements Player {
   private readonly slot = native.take();
@@ -164,6 +202,9 @@ export class NativePlayer implements Player {
   private closeHole: (() => void) | null = null;
   private stopped = false;
   private done = false;
+  /** Milliseconds from a picture's arrival to the screen, evened out; -1: not known. */
+  private behind = -1;
+  private held = 0;
   private started: { resolve(): void; reject(e: Error): void } | null = null;
 
   constructor(ticket: LiveTicket, frame: Frame, onfail: FailHandler) {
@@ -198,7 +239,9 @@ export class NativePlayer implements Player {
     this.layout();
     // The window under the page first, then the hole: never a gap between.
     await new Promise((r) => setTimeout(r, 80));
-    if (!this.stopped) this.closeHole ??= openHole(this.frame.box);
+    if (this.stopped) return;
+    this.closeHole ??= openHole(this.frame.box);
+    this.layout();
   }
 
   stop(): void {
@@ -206,6 +249,7 @@ export class NativePlayer implements Player {
     this.stopped = true;
     cancelAnimationFrame(this.raf);
     clearInterval(this.poll);
+    cut(this.slot, '');
     this.closeHole?.();
     this.closeHole = null;
     this.started?.reject(new Error('stopped'));
@@ -249,6 +293,7 @@ export class NativePlayer implements Player {
       aspect: aspect < 0 ? (this.stats?.height ? this.stats.width / this.stats.height : 0) : aspect,
       visible: this.showing && seen && r.width > 0 && box.checkVisibility({ visibilityProperty: true, opacityProperty: true }),
     };
+    cut(this.slot, this.closeHole && layout.visible ? hole({ left, top, right, bottom }, r, layout.radius) : '');
     const next = JSON.stringify(layout);
     if (next === this.last) return;
     this.last = next;
@@ -258,8 +303,14 @@ export class NativePlayer implements Player {
   /** The elements around the tile that cut off what does not fit in them. */
   private findClippers(): void {
     this.clippers = [];
+    // An absolute tile (one camera over the grid) is not cut by the unpositioned
+    // elements between it and what it is placed in.
+    let floating = false;
     for (let el = this.frame.box.parentElement; el && el !== document.body; el = el.parentElement) {
-      if (getComputedStyle(el).overflow !== 'visible') this.clippers.push(el);
+      const { overflow, position } = getComputedStyle(el);
+      if (floating && position === 'static') continue;
+      if (overflow !== 'visible') this.clippers.push(el);
+      floating = position === 'absolute';
     }
   }
 
@@ -268,6 +319,7 @@ export class NativePlayer implements Player {
     const s = await invoke<Stats | null>('native_stats', { slot: this.slot }).catch(() => null);
     if (this.stopped || this.done) return;
     if (s) this.stats = s;
+    if (s?.behind) this.behind = this.behind < 0 || Math.abs(s.behind - this.behind) > 200 ? s.behind : this.behind + (s.behind - this.behind) * 0.2;
     const now = performance.now();
     if (s && s.frames > this.seen) {
       this.seen = s.frames;
@@ -300,6 +352,16 @@ export class NativePlayer implements Player {
     c.height = h;
     c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(raw, 8), w, h), 0, 0);
     return c;
+  }
+
+  shownAt(): number | null {
+    return this.behind < 0 ? null : Date.now() - this.behind - STAYS_MS;
+  }
+
+  hold(ms: number): void {
+    if (this.stopped || this.slot < 0 || ms === this.held) return;
+    this.held = ms;
+    void invoke('native_hold', { slot: this.slot, ms }).catch(() => undefined);
   }
 
   bytesReceived(): number {

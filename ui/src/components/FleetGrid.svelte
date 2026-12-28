@@ -366,7 +366,7 @@
             {#each COLS as c, ci (c)}
               <td class="fg-cell" class:fg-cell--bad={c === 'plate' && bad}>
                 <input
-                  class:vn-mono={c === 'plate'}
+                  class:vn-plate={c === 'plate'}
                   data-r={ri}
                   data-c={ci}
                   maxlength={MAX[c]}
@@ -432,7 +432,7 @@
         <div>
           <b>{g.title}</b>
           <ul class="fg-list">
-            {#each g.list.slice(0, 6) as r (r.key)}<li><span class="vn-mono">{r.plate.trim() || '—'}</span>{#if r.name.trim()} · {r.name.trim()}{/if}{#if g.k === 'changed' && r.orig && normalizePlate(r.plate) !== r.orig.plate} <span class="fg-muted">({t('was {plate}', { plate: displayPlate(r.orig.plate) })})</span>{/if}</li>{/each}
+            {#each g.list.slice(0, 6) as r (r.key)}<li><span class="vn-plate">{r.plate.trim() || '—'}</span>{#if r.name.trim()} · {r.name.trim()}{/if}{#if g.k === 'changed' && r.orig && normalizePlate(r.plate) !== r.orig.plate} <span class="fg-muted">({t('was {plate}', { plate: displayPlate(r.orig.plate) })})</span>{/if}</li>{/each}
             {#if g.list.length > 6}<li class="fg-muted">{t('and {n} more', { n: g.list.length - 6 })}</li>{/if}
           </ul>
         </div>
@@ -474,7 +474,7 @@
   .fg-cell input {
     width: 100%; height: 34px; border: 0; background: transparent; color: var(--ink); padding: 0 8px; font: inherit; outline: none;
   }
-  .fg-cell input.vn-mono { font-family: var(--font-mono); }
+  .fg-cell input.vn-plate { font-family: var(--font-sans); font-variant-numeric: tabular-nums; }
   .fg-cell:focus-within { box-shadow: inset 0 0 0 2px var(--brand); background: var(--bg-100); }
   .fg-cell--bad { background: color-mix(in srgb, var(--danger) 10%, transparent); box-shadow: inset 0 0 0 1px var(--danger); }
   .fg-row--new .fg-n { box-shadow: inset 3px 0 0 var(--ok); }

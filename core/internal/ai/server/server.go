@@ -332,6 +332,9 @@ func readLine(r *bufio.Reader, limit int) ([]byte, error) {
 // tracksMessage is what one analysed frame has in view, boxes normalised.
 func tracksMessage(f pipeline.DebugFrame) proto.Message {
 	m := proto.Message{Type: proto.TypeTracks, Start: f.T, Boxes: []proto.TrackBox{}}
+	if f.Image != nil {
+		m.At = f.Image.Shot
+	}
 	if f.W <= 0 || f.H <= 0 {
 		return m
 	}
@@ -340,8 +343,12 @@ func tracksMessage(f pipeline.DebugFrame) proto.Message {
 		if t.Lost {
 			continue
 		}
-		m.Boxes = append(m.Boxes, proto.TrackBox{ID: t.ID, Class: t.Class,
-			Box: [4]float32{round4(t.Box[0] / w), round4(t.Box[1] / h), round4(t.Box[2] / w), round4(t.Box[3] / h)}})
+		b := t.Det
+		if b == ([4]float32{}) {
+			b = t.Box
+		}
+		m.Boxes = append(m.Boxes, proto.TrackBox{ID: t.ID, Class: t.Class, Plate: t.Plate,
+			Box: [4]float32{round4(b[0] / w), round4(b[1] / h), round4(b[2] / w), round4(b[3] / h)}})
 	}
 	return m
 }

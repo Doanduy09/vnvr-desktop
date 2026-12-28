@@ -3,12 +3,13 @@
 
 import type { AIModule, Visit } from '../core/types.ts';
 
-export type SectionId = 'vehicles' | 'counting' | 'people' | 'detections' | 'violations' | 'camera';
-export const SECTIONS: readonly SectionId[] = ['vehicles', 'counting', 'people', 'detections', 'violations', 'camera'];
+export type SectionId = 'plates' | 'vehicles' | 'counting' | 'people' | 'detections' | 'violations' | 'camera';
+export const SECTIONS: readonly SectionId[] = ['plates', 'vehicles', 'counting', 'people', 'detections', 'violations', 'camera'];
 
 /** Whether a section's monitoring is switched off (camera events never are). */
 export function switchedOff(s: SectionId, off: readonly AIModule[]): boolean {
   if (s === 'camera') return false;
+  if (s === 'plates') return off.includes('visits') && off.includes('vehicle');
   if (s === 'detections') return off.includes('person') && off.includes('vehicle');
   const module: AIModule = s === 'vehicles' ? 'visits' : s === 'counting' ? 'count' : s === 'violations' ? 'rules' : 'people';
   return off.includes(module);
@@ -55,6 +56,17 @@ export function passes(visits: readonly Visit[], gateName: (id: string) => strin
     }
   }
   return out.sort((a, b) => b.at - a.at);
+}
+
+/**
+ * The list after its newest page was read again: new rows on top, rows that
+ * page still has as it has them, and the older ones already opened below.
+ */
+export function mergeNewest<T extends { id: number }>(list: readonly T[], newest: readonly T[], keep: number): T[] {
+  const last = newest.at(-1)?.id ?? 0;
+  // Nothing in common: rows between the two are missing, so start afresh.
+  const joined = list.some((x) => x.id >= last);
+  return [...newest, ...(joined ? list.filter((x) => x.id < last) : [])].slice(0, keep);
 }
 
 export type SortValue = string | number;

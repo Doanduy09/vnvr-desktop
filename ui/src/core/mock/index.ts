@@ -37,6 +37,7 @@ import {
   type LocalRecording,
   type LocalRecordingSettings,
   type LocalRecordingPatch,
+  type PictureKind,
   type RecordingConfig,
   type StreamKind,
   type NoticeItem,
@@ -67,6 +68,7 @@ import {
 } from '../types.ts';
 import { makeChannel, seedDevices, seedEvents, seedFound, seedHosts } from './fixtures.ts';
 import { MockHub } from './hub.ts';
+import { MockStorage } from './storage.ts';
 import { MockSecurity } from './security.ts';
 import { MockConfig } from './config.ts';
 import { passwordProblem } from '../../lib/device-config.ts';
@@ -121,6 +123,7 @@ export class MockCore implements Transport {
   private eventTimer: ReturnType<typeof setInterval> | undefined;
   private zoneTimer: ReturnType<typeof setInterval> | undefined;
   private gateTimer: ReturnType<typeof setInterval> | undefined;
+  private plateTimer: ReturnType<typeof setInterval> | undefined;
   gates!: MockGates;
   people!: MockPeople;
   private readonly eventEnds = new Set<ReturnType<typeof setTimeout>>();
@@ -160,6 +163,7 @@ export class MockCore implements Transport {
     },
   });
   readonly plates: MockPlates = new MockPlates({
+    emit: () => this.emitLater({ method: 'ai.plates.changed', params: {} }),
     channelOk: (id, ch) => {
       try {
         this.channel(id, ch);
@@ -196,6 +200,8 @@ export class MockCore implements Transport {
   readonly security: MockSecurity;
   /** Device configuration. */
   readonly config: MockConfig;
+  /** What pictures and recordings take, and clearing pictures. */
+  readonly storage: MockStorage;
   /** Installer mode and the audit log. */
   readonly installer: MockInstaller;
   /** VNVR's own detection: switches, AI files, detectors. */
@@ -285,6 +291,8 @@ export class MockCore implements Transport {
     if (this.opts.aiDemo && !opts.devices) {
       this.ai.seedDemo();
       this.gates.seedDemo();
+      this.plates.seedDemo();
+      if (this.opts.eventEveryMs > 0) this.plateTimer = setInterval(() => !this.ai.paused && this.plates.tick(), 9e3);
       this.people.seedDemo();
       if (this.opts.eventEveryMs > 0) this.gateTimer = setInterval(() => !this.ai.paused && this.gates.tick(), 40e3);
       this.events.push(...seedAIEvents(Date.now(), this.eventSeq + 1));
@@ -308,6 +316,19 @@ export class MockCore implements Transport {
         this.timers.add(t);
       },
       changed: () => this.emitLater({ method: 'devices.changed' }),
+    });
+
+    this.storage = new MockStorage({
+      slow: this.opts.latencyMs ? 500 : 0,
+      later: (ms, fn) => {
+        const t = setTimeout(() => {
+          this.timers.delete(t);
+          fn();
+        }, ms);
+        this.timers.add(t);
+      },
+      clear: (kind, before) => this.dropPictures(kind, before),
+      record: (d) => this.installer.record('pictures.clear', '', d),
     });
 
     this.installer = new MockInstaller({
@@ -612,6 +633,7 @@ export class MockCore implements Transport {
         return this.noticesChanged();
       },
       'system.info': () => ({ coreVersion: '0.1.0-mock', go2rtcVersion: '1.9.9' }),
+      ...this.storage.handlers,
       'recording.config.get': () => this.recConfig(),
       'recording.config.set': (p: { enabled?: boolean; dir?: string; retentionDays?: number; minFreePercent?: number }) => {
         if (p.dir !== undefined && !p.dir.startsWith('/')) throw new RpcError(ErrorCode.Invalid, 'This folder cannot be used for recordings. Choose another folder.');
@@ -730,7 +752,7 @@ export class MockCore implements Transport {
     }
     const r = await h(params);
     this.installer.after(method, params, r);
-    return r;
+    return this.withoutCleared(method, r);
   }
 
   subscribe(fn: (n: Notification) => void): () => void {
@@ -751,6 +773,7 @@ export class MockCore implements Transport {
     clearInterval(this.eventTimer);
     clearInterval(this.zoneTimer);
     clearInterval(this.gateTimer);
+    clearInterval(this.plateTimer);
     this.eventEnds.forEach((t) => clearTimeout(t));
     this.eventEnds.clear();
     this.listeners.clear();
@@ -784,6 +807,8 @@ export class MockCore implements Transport {
     this.noticeSeq = 3;
   }
 
+  /** Demo: by device id, the media server's words when it cannot get the video. */
+  readonly videoErrors = new Map<string, string>();
   private refusedLogin = new Set<string>();
 
   /** Makes the device refuse its stored login on a checked live.open (as when
@@ -1067,8 +1092,9 @@ export class MockCore implements Transport {
     if (p.check && this.refusedLogin.has(p.deviceId)) throw new RpcError(ErrorCode.DeviceAuth, 'Wrong user name or password.');
     const trackId = `t${++this.seq}`;
     this.tracks.set(trackId, { deviceId: p.deviceId, channel: p.channel, state: 'playing' });
-    const url = `mock:${this.opts.videoUrl}`;
-    this.emitLater({ method: 'stream.state', params: { trackId, state: 'playing' } });
+    const broken = this.videoErrors.get(p.deviceId);
+    const url = broken ? `mock:error:${encodeURIComponent(broken)}` : `mock:${this.opts.videoUrl}`;
+    if (!broken) this.emitLater({ method: 'stream.state', params: { trackId, state: 'playing' } });
     this.hub.tracksChanged();
     return {
       trackId,
@@ -1092,6 +1118,29 @@ export class MockCore implements Transport {
     const ids = [...this.tracks.entries()].filter(([, t]) => t.state === 'playing').map(([id]) => id);
     if (!ids.length) return;
     this.setTrackState(ids[Math.floor(Math.random() * ids.length)], 'reconnecting', 'Connection to the device was lost.');
+  }
+
+  /** storage.pictures.clear: these records have no picture any more. */
+  private dropPictures(kind: PictureKind, before: number): void {
+    if (kind === 'events') for (const e of this.events) if (Date.parse(e.start) < before) delete e.snapshot;
+    if (kind === 'violations') for (const v of this.rules.violations) if (v.status !== 'confirmed' && Date.parse(v.at) < before) v.pictures = 0;
+    if (kind === 'scan') for (const a of this.scan.found) if (Date.parse(a.start) < before) a.picture = false;
+    if (kind === 'people') for (const s of this.people.seen) if (s.status !== 'review' && Date.parse(s.at) < before) delete s.picture;
+  }
+
+  /** Objects, plates and visits are made up on each call, so their cleared pictures are left out of the answer. */
+  private withoutCleared(method: string, r: any): unknown {
+    const gone = this.storage.goneBefore;
+    const old = (at: string | undefined, kind: 'objects' | 'plates') => !!at && Date.parse(at) < (gone[kind] ?? 0);
+    if (method === 'ai.objects.list' && gone.objects) for (const o of r.objects) if (old(o.first, 'objects')) delete o.thumb;
+    if (method === 'ai.plates.search' && gone.plates)
+      for (const h of [...r.results, ...(r.unread ?? [])]) if (old(h.first, 'plates')) { delete h.plateJpeg; delete h.vehicleJpeg; }
+    if (method === 'ai.visits.list' && gone.plates)
+      for (const v of r.visits) {
+        if (old(v.inAt, 'plates')) { delete v.inPlateJpeg; delete v.inVehicleJpeg; }
+        if (old(v.outAt, 'plates')) { delete v.outPlateJpeg; delete v.outVehicleJpeg; }
+      }
+    return r;
   }
 
   private recConfig(): RecordingConfig {

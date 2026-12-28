@@ -92,7 +92,7 @@ func (a *App) liveOpen(ctx context.Context, s *rpc.Session, raw json.RawMessage)
 		ref.timer = nil
 		ref.gen++
 	}
-	ticket, converted, err := a.issue(name, p.Transcode)
+	ticket, converted, err := a.issue(name, p.Transcode, p.Repair)
 	if err != nil {
 		if ref.refs == 0 {
 			a.scheduleIdleLocked(name, ref)
@@ -137,15 +137,15 @@ func (a *App) SetTranscoder(t *stream.Transcoder) { a.transcoder = t }
 // issue gives the ticket for a stream; converted says its H.265 will arrive as
 // H.264. Where that cannot be done the plain ticket is given and the UI
 // decides what to show.
-func (a *App) issue(name string, transcode bool) (stream.Ticket, bool, error) {
+func (a *App) issue(name string, transcode bool, repair int) (stream.Ticket, bool, error) {
 	gw, _ := a.d.Gateway.(stream.SourceGateway)
 	media, _ := a.d.Streams.(stream.MSESource)
-	if !transcode || gw == nil || media == nil || !a.transcoder.Available() {
+	if !(transcode || repair > 0) || gw == nil || media == nil || !a.transcoder.Available() {
 		t, err := a.d.Gateway.Issue(name, a.d.TicketTTL)
 		return t, false, err
 	}
 	t, err := gw.IssueSource(func(ctx context.Context, _ string) (stream.MSEStream, error) {
-		return a.transcoder.Open(ctx, func(ctx context.Context, codecs string) (stream.MSEStream, error) {
+		return a.transcoder.Open(ctx, repair, func(ctx context.Context, codecs string) (stream.MSEStream, error) {
 			return media.MSE(ctx, name, codecs)
 		})
 	}, a.d.TicketTTL)

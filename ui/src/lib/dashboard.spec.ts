@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseHidden, passes, sortRows, switchedOff } from './dashboard.ts';
+import { mergeNewest, parseHidden, passes, sortRows, switchedOff } from './dashboard.ts';
 import type { Visit } from '../core/types.ts';
 
 const at = (h: number) => new Date(Date.UTC(2026, 11, 22, h)).toISOString();
@@ -21,6 +21,19 @@ describe('sortRows', () => {
     expect(sortRows([10, 2, 1], (n) => n, false)).toEqual([1, 2, 10]);
     expect(sortRows(['Cam 10', 'Cam 2'], (s) => s, false)).toEqual(['Cam 2', 'Cam 10']);
     expect(sortRows([1, 3, 2], (n) => n, true)).toEqual([3, 2, 1]);
+  });
+});
+
+describe('mergeNewest', () => {
+  const ids = (...n: number[]) => n.map((id) => ({ id }));
+  it('puts new rows on top and keeps the older ones opened', () => {
+    expect(mergeNewest(ids(5, 4, 3, 2, 1), ids(7, 6, 5), 9)).toEqual(ids(7, 6, 5, 4, 3, 2, 1));
+    expect(mergeNewest(ids(3, 2, 1), ids(5, 4, 3), 4)).toEqual(ids(5, 4, 3, 2));
+  });
+  it('starts afresh when rows in between were missed or the list was empty', () => {
+    expect(mergeNewest(ids(3, 2), ids(9, 8), 9)).toEqual(ids(9, 8));
+    expect(mergeNewest([], ids(2, 1), 9)).toEqual(ids(2, 1));
+    expect(mergeNewest(ids(2, 1), [], 9)).toEqual([]);
   });
 });
 

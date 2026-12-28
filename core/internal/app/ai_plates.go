@@ -41,13 +41,14 @@ func (a *App) recordPlate(ctx context.Context, objectID int64, deviceID string, 
 		a.log.Warn("ai: plate not stored", "device", deviceID, "channel", channel, "err", err)
 		return
 	}
+	a.notify(rpc.NotifyAIPlates, struct{}{})
 	if !unread { // too little was seen of it to count as a pass
 		a.recordGatePass(ctx, deviceID, channel, msg, id)
 	}
 }
 
 func (a *App) keepUnread(ctx context.Context, deviceID string, channel int, msg proto.Message) bool {
-	if !plate.VehicleClass(msg.Class) || len(msg.JPEG) == 0 || ai.IsOff(ctx, a.d.Store, ai.ModuleVisits) && ai.IsOff(ctx, a.d.Store, ai.ModuleVehicle) {
+	if !plate.VehicleClass(msg.Class) || len(msg.Vehicle()) == 0 || ai.IsOff(ctx, a.d.Store, ai.ModuleVisits) && ai.IsOff(ctx, a.d.Store, ai.ModuleVehicle) {
 		return false
 	}
 	cs, err := ai.GetSettings(ctx, a.d.Store, deviceID, channel)
@@ -57,7 +58,7 @@ func (a *App) keepUnread(ctx context.Context, deviceID string, channel int, msg 
 func plateRecord(objectID int64, deviceID string, channel int, msg proto.Message) plate.Record {
 	r := plate.Record{ObjectID: objectID, DeviceID: deviceID, Channel: channel, Class: msg.Class, First: msg.Start, Last: msg.End,
 		Text: msg.Plate, Score: msg.PlateScore, Confidence: msg.PlateConfidence, Looks: msg.PlateLooks, Color: msg.PlateColor,
-		PlateJPEG: msg.PlateJPEG, VehicleJPEG: msg.JPEG}
+		PlateJPEG: msg.PlateJPEG, VehicleJPEG: msg.Vehicle()}
 	for _, alt := range msg.PlateAlts {
 		r.Alts = append(r.Alts, plate.Alt{Text: alt.Text, Score: alt.Score})
 	}
@@ -69,6 +70,7 @@ func plateRecord(objectID int64, deviceID string, channel int, msg proto.Message
 
 func (a *App) registerPlates(s *rpc.Server) {
 	s.Handle(rpc.MethodAIPlatesSearch, a.aiPlatesSearch)
+	s.Handle(rpc.MethodAIPlatesRecent, a.aiPlatesRecent)
 	s.Handle(rpc.MethodAIPlateClassesGet, a.aiPlateClassesGet)
 	s.Handle(rpc.MethodAIPlateClassesSet, a.aiPlateClassesSet)
 }
@@ -179,6 +181,25 @@ func (a *App) aiPlatesSearch(ctx context.Context, _ *rpc.Session, raw json.RawMe
 		return nil, mapErr(err)
 	}
 	return rpc.AIPlatesSearchResult{SearchResult: res, JobID: started.JobID, Coverage: started.Coverage, ScanError: scanErrText}, nil
+}
+
+func (a *App) aiPlatesRecent(ctx context.Context, _ *rpc.Session, raw json.RawMessage) (any, error) {
+	ps := a.plates.Load()
+	if ps == nil {
+		return nil, errNoPlates
+	}
+	var p rpc.AIPlatesRecentParams
+	if err := rpc.DecodeParams(raw, &p); err != nil {
+		return nil, err
+	}
+	hits, more, err := ps.Recent(ctx, plate.RecentQuery{Before: p.Before, ReadOnly: p.ReadOnly, Limit: p.Limit, Classes: a.plateClasses(ctx)})
+	if errors.Is(err, plate.ErrInvalid) {
+		return nil, invalid("Invalid parameters")
+	}
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	return rpc.AIPlatesRecentResult{Plates: hits, More: more}, nil
 }
 
 // RecordScanPlate stores a plate read from a recording, unless it is known

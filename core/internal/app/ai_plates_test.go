@@ -65,6 +65,13 @@ func TestAIPlatesSearch(t *testing.T) {
 	if len(res.Cameras) != 1 || res.Cameras[0].Vehicles != 2 || res.Cameras[0].Read != 1 {
 		t.Fatalf("cameras %+v", res.Cameras)
 	}
+	var recent rpc.AIPlatesRecentResult
+	if err := call(c, rpc.MethodAIPlatesRecent, rpc.AIPlatesRecentParams{}, &recent); err != nil || len(recent.Plates) != 2 || recent.Plates[1].Plate != "51F12341" {
+		t.Fatalf("recent: %v %+v", err, recent)
+	}
+	if err := call(c, rpc.MethodAIPlatesRecent, rpc.AIPlatesRecentParams{ReadOnly: true, Limit: 1}, &recent); err != nil || len(recent.Plates) != 1 || recent.Plates[0].Plate == "" {
+		t.Fatalf("recent, read only: %v %+v", err, recent)
+	}
 	q.Plate.Mode = "exact"
 	if err := call(c, rpc.MethodAIPlatesSearch, q, &res); err != nil || len(res.Results) != 0 {
 		t.Fatalf("exact: %v %+v", err, res.Results)

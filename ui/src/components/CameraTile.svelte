@@ -42,6 +42,9 @@
   import Pencil from '@lucide/svelte/icons/pencil';
   import Monitor from '@lucide/svelte/icons/monitor';
   import User from '@lucide/svelte/icons/user';
+  import ScanSearch from '@lucide/svelte/icons/scan-search';
+  import { aiCams, aiOn } from '../lib/ai-cams.svelte.ts';
+  import { guard } from '../lib/guard.svelte.ts';
 
   interface Props {
     device?: Device;
@@ -63,6 +66,9 @@
   }
   let { device, channel, number, stream, selected, maximized, pinned = false, onpin, onremove, channelKey, onselect, onmaximize, bare = false }: Props = $props();
 
+  const ai = $derived(device && channel && !device.remote && !bare ? aiOn(aiCams.status, device.id, channel.index) : undefined);
+  const aiText = $derived(ai?.running ? t('AI is on for this camera.') : aiCams.status?.paused ? t('Monitoring is paused.') : ai?.error || t('This camera is not being analysed right now.'));
+
   // One zoom for live and playback: switching between them keeps the spot.
   const zoom = new PictureZoom();
   $effect(() => {
@@ -82,9 +88,13 @@
   let track = $state<string | null>(null);
   let report = $state<(() => string) | null>(null);
   let pbReport = $state<(() => string) | null>(null);
-  let liveFallback = $state<'' | 'converted' | 'sub' | 'none'>('');
-  let pbFallback = $state<'' | 'converted' | 'sub' | 'none'>('');
-  let surface = $state<{ frame(): Promise<string | null>; lag(): number } | undefined>();
+  let liveFallback = $state<'' | 'converted' | 'repaired' | 'sub' | 'none' | 'busy'>('');
+  /** The camera turns video away on this port. */
+  let refused = $state(0);
+  /** It takes the connection, or should, and sends no video. */
+  let silent = $state(false);
+  let pbFallback = $state<'' | 'converted' | 'repaired' | 'sub' | 'none' | 'busy'>('');
+  let surface = $state<{ frame(): Promise<string | null>; lag(): number; shownAt(): number | null; hold(ms: number): void } | undefined>();
   let liveSound = $state(false);
   let pbSound = $state(false);
   let clip = $state<ClipHandle | null>(null);
@@ -188,6 +198,7 @@
   const noHevc = $derived((replay ? pbFallback : liveFallback) === 'sub');
   const noHevcText = $derived(t('This computer cannot play H.265, so this camera shows in SD.'));
   const converted = $derived((replay ? pbFallback : liveFallback) === 'converted');
+  const repaired = $derived((replay ? pbFallback : liveFallback) === 'repaired');
   const dataChip = $derived.by(() => {
     if (!channel) return '';
     const parts = [quality === 'standard' ? t('Standard quality') : stream === 'main' && !noHevc ? t('HD') : t('SD')];
@@ -222,7 +233,8 @@
   });
 
   // Maximized: the detail's tab row drives these, so they are always in sight.
-  const barred = $derived(maximized && !app.fullscreen);
+  // With the panel closed the picture keeps its own buttons.
+  const barred = $derived(maximized && !app.fullscreen && app.inspectorOpen);
   $effect(() => {
     if (!maximized) return;
     const actions: TileActions = {
@@ -292,7 +304,7 @@
     {/if}
     {#if live}
       {#key `${device.id}:${channel.index}`}
-        <VideoSurface deviceId={device.id} channel={channel.index} {stream} fit={original ? 'contain' : 'fill'} {aspect} thumbKey={channelKey ?? undefined} {zoom} bind:this={surface} bind:status bind:codec bind:quality bind:kbps bind:shown bind:held bind:track sound={listening} bind:hasSound={liveSound} bind:report bind:fallback={liveFallback} under />
+        <VideoSurface deviceId={device.id} channel={channel.index} {stream} fit={original ? 'contain' : 'fill'} {aspect} thumbKey={channelKey ?? undefined} {zoom} bind:this={surface} bind:status bind:codec bind:quality bind:kbps bind:shown bind:held bind:track sound={listening} bind:hasSound={liveSound} bind:report bind:fallback={liveFallback} bind:refused bind:silent under />
       {/key}
     {/if}
 
@@ -307,8 +319,14 @@
       {:else}
         <div data-theme="dark" class="vn-tile__state"><History /><span>{inlinePlayback.searching ? t('Searching recordings…') : inlinePlayback.recs.length ? t('Click the timeline to play.') : t('No recordings on this day.')}</span></div>
       {/if}
+    {:else if liveFallback === 'busy'}
+      <div data-theme="dark" class="vn-tile__state app-tile__state--off"><VideoOff /><span>{t('Too many H.265 cameras are being converted at once.')}</span><small>{t('Show fewer cameras at once.')}</small></div>
     {:else if liveFallback === 'none'}
       <div data-theme="dark" class="vn-tile__state app-tile__state--off"><VideoOff /><span>{t('This computer cannot play H.265.')}</span><small>{t('Set the video to H.264 in the camera settings.')}</small></div>
+    {:else if refused && status !== 'playing'}
+      <div data-theme="dark" class="vn-tile__state app-tile__state--off"><VideoOff /><span>{t('The camera refuses the video connection (port {port}).', { port: refused })}</span><small>{t('Turn on RTSP in the camera or recorder, on this port.')}</small></div>
+    {:else if silent && status !== 'playing' && !offline}
+      <div data-theme="dark" class="vn-tile__state app-tile__state--off"><VideoOff /><span>{t('The device sends no video.')}</span><small>{maximized ? t('It may be busy or out of connections. Close other apps that watch it, or restart it. VNVR keeps trying.') : t('It may be busy or out of connections.')}</small></div>
     {:else if offline}
       <div data-theme="dark" class="vn-tile__state app-tile__state--off"><VideoOff /><span>{t('Signal lost')}</span></div>
     {:else if status === 'login' || status === 'locked'}
@@ -319,17 +337,19 @@
       <div data-theme="dark" class="vn-tile__state {again ? 'app-tile__state--retry' : 'app-tile__state--busy'}"><LoadRing label={again ? t('Reconnecting…') : t('Connecting…')} /></div>
     {/if}
 
-    {#if maximized && !bare && !replay && !offline && channelKey && !device.remote}
-      <LiveGuard deviceId={device.id} channel={channel.index} fit={original ? aspect : undefined} transform={zoom.css} lag={() => surface?.lag() ?? 0} />
+    {#if (maximized || (guard.on && ai && !app.maximized)) && !bare && !replay && !offline && channelKey && !device.remote}
+      <LiveGuard grid={!maximized} deviceId={device.id} channel={channel.index} fit={original ? aspect : undefined} transform={zoom.css} lag={() => surface?.lag() ?? 0} shownAt={() => surface?.shownAt() ?? null} hold={(ms) => surface?.hold(ms)} />
     {/if}
 
     <div class="vn-tile__top">
       {#if app.tileInfo}<span class="vn-chip app-tile__name"><span class="app-tile__num" aria-hidden="true">{number}</span><span>{channel.name}</span></span>{/if}
       <span class="app-spacer"></span>
+      {#if ai}<span class="vn-chip app-tile__ai" class:app-tile__ai--idle={!ai.running} role="img" aria-label={aiText} title={aiText}><ScanSearch size={12} /><span class="app-tile__ai-text">AI</span></span>{/if}
       {#if pinned}<span class="vn-chip app-tile__pin" title={t('Pinned')}><Pin size={12} /></span>{/if}
       {#if original}<span class="vn-chip vn-chip--data">{t('Original')}</span>{/if}
       {#if noHevc}<span class="vn-chip vn-chip--data" title={noHevcText}>{t('No H.265')}</span>{/if}
-      {#if converted}<span class="vn-chip vn-chip--data" title={channelKey && decoding.of(channelKey) === 'converted' ? t('Converted from H.265, as chosen for this camera.') : t('This computer cannot play H.265, so VNVR converts it. This uses more processor power.')}>H265c</span>{/if}
+      {#if app.tileInfo && repaired}<span class="vn-chip vn-chip--data" title={t('The camera sends H.264 that this computer cannot play as it is, so VNVR repairs it.')}>H264c</span>{/if}
+      {#if app.tileInfo && converted}<span class="vn-chip vn-chip--data" title={channelKey && decoding.of(channelKey) === 'converted' ? t('Converted from H.265, as chosen for this camera.') : t('This computer cannot play H.265, so VNVR converts it. This uses more processor power.')}>H265c</span>{/if}
       <!-- One state top-right: who is watching through this Hub, else LIVE. -->
       {#if replay}
         {@const at = inlinePlayback.position}

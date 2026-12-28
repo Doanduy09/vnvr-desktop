@@ -9,8 +9,8 @@
 //         (physical pixels; aspect: the shape to keep, 0 fills; x y w h
 //         is the part in sight, from cx cy of a tile of tw by th) | close <slot>. The URL comes here and not on the
 //         command line: it carries a ticket. End of stdin closes the player.
-//         grab <slot> <max width, 0: full size>
-// stdout: "stats <slot> <frames> <bytes> <width> <height> <audio> <ended> <error>"
+//         grab <slot> <max width, 0: full size> | hold <slot> <ms>
+// stdout: "stats <slot> <frames> <bytes> <width> <height> <audio> <behind> <ended> <error>"
 //         once a second, "log ..." lines, and for each grab
 //         "picture <slot> <width> <height> <n>" followed by n bytes of RGBA (n 0:
 //         no picture). No address is ever printed.
@@ -352,6 +352,7 @@ static void command(char *line) {
     if (!strcmp(verb, "open")) open_tile(slot, line + used);
     else if (!strcmp(verb, "close")) close_tile(slot);
     else if (!strcmp(verb, "grab")) grab(slot, atoi(line + used));
+    else if (!strcmp(verb, "hold") && g.tiles[slot]) player_hold(g.tiles[slot]->player, atoi(line + used));
     else if (!strcmp(verb, "layout") && g.tiles[slot]) layout_tile(g.tiles[slot], line + used);
 }
 
@@ -389,8 +390,8 @@ static LRESULT CALLBACK control_proc(HWND h, UINT m, WPARAM w, LPARAM l) {
             check_covered(t);
             if (t->covered >= 3) { s.ended = 1; snprintf(s.error, sizeof s.error, "the window is covered"); }
             char line[320];
-            out(line, snprintf(line, sizeof line, "stats %d %d %lld %lld %d %d %d %d %s\n", i, t->gen, (long long)s.frames,
-                               (long long)s.bytes, s.width, s.height, s.audio, s.ended, s.error), NULL, 0);
+            out(line, snprintf(line, sizeof line, "stats %d %d %lld %lld %d %d %d %d %d %s\n", i, t->gen, (long long)s.frames,
+                               (long long)s.bytes, s.width, s.height, s.audio, s.behind, s.ended, s.error), NULL, 0);
         }
         return 0;
     }

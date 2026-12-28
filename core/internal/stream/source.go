@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strconv"
+	"time"
 
 	"github.com/coder/websocket"
 )
@@ -58,6 +60,10 @@ func (g *HTTPGateway) serveSource(w http.ResponseWriter, r *http.Request, t *tra
 	if err := ws.Write(ctx, websocket.MessageText, b); err != nil {
 		return
 	}
+	// A converted picture comes later than the camera's; the page draws what
+	// the AI saw by the camera's time (mediaclock).
+	late, _ := src.(interface{ Behind() time.Duration })
+	told := time.Duration(0)
 	for {
 		frag, err := src.Next(ctx)
 		if err != nil {
@@ -73,6 +79,16 @@ func (g *HTTPGateway) serveSource(w http.ResponseWriter, r *http.Request, t *tra
 		}
 		if err := ws.Write(ctx, websocket.MessageBinary, frag); err != nil {
 			return
+		}
+		if late == nil {
+			continue
+		}
+		if d := late.Behind(); (d - told).Abs() >= 20*time.Millisecond {
+			told = d
+			b, _ := json.Marshal(map[string]string{"type": "behind", "value": strconv.FormatInt(d.Milliseconds(), 10)})
+			if err := ws.Write(ctx, websocket.MessageText, b); err != nil {
+				return
+			}
 		}
 	}
 }

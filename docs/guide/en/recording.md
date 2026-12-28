@@ -37,6 +37,39 @@ In **Settings › Recording settings**:
 - **Keep free space**: 10, 15, 20 or 30%. Below this, the oldest recordings are deleted.
 - With under 10% or 10 GB free on the disk, recording **pauses** and the settings page says so: free some space or choose a folder on another disk.
 
+## See and free disk space
+
+Open **Settings › Disk space** to see how much room pictures and video take on this computer, and to delete pictures when you need to.
+
+- **The disk bar**: pictures, recordings, saved clips and pictures, other files and free space. When recordings are on another disk, that disk gets its own bar.
+- **Measure again**: updates the numbers.
+- **See pictures**: opens the page with that kind of picture.
+- **Clean up** on a row deletes pictures of that kind only; **Clean up pictures** deletes several kinds at once.
+
+For **People and vehicles going past**, **Licence plates and their vehicles** and **Found by searching recordings**, **See pictures** opens **Search with AI** on the Playback page; choose what to look for and search to see them.
+
+Pictures older than 30 days are deleted automatically, except those of confirmed violations. Clean up by hand only when you want the room sooner.
+
+### Clean up pictures
+
+1. Choose **All pictures**, or only those older than 1, 3, 7 or 14 days.
+2. Tick the **kinds** to delete.
+3. Check **how many pictures and how much space** will go. This cannot be undone.
+4. Read **what stays**, then press the **Delete** button.
+
+VNVR deletes in the background; you can go on using the other pages. These always stay:
+
+- Events, plates read, counts, visits and violations stay in the lists, without a picture.
+- Recordings, the clips and pictures you saved, settings, and the pictures you added to recognise people.
+- Pictures of confirmed violations, and faces that wait for your answer.
+- Backups made earlier keep their event pictures, if they include pictures.
+
+Pictures of **Recognised people** are inside VNVR's database: the room they leave is used again for new data, so the disk does not show more free space right away.
+
+On the web interface of VNVR Server, cleaning up asks for the administrator password again. Paired phones and computers cannot do it. Every clean-up is written in the **Audit log**.
+
+To use less space for **recordings**, change **Keep recordings** or **Keep free space** above. VNVR never deletes the clips and pictures you saved.
+
 ## Playing back recordings from this computer
 
 On the **Playback** page, choose **This computer** as the source (see [Playback](playback.md)).

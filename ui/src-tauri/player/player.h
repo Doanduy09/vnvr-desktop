@@ -15,6 +15,7 @@ typedef struct {
     int64_t bytes;   // media received
     int width, height;
     int audio;       // 1: the stream carries sound (not played here)
+    int behind;      // ms from a picture's arrival to its drawing (0: not known)
     int ended;       // the stream is over; its ticket is used up
     char error[160]; // last error, empty while frames are drawn
 } PlayerStats;
@@ -23,6 +24,9 @@ typedef struct {
 // hwdevice is owned by the player from here on.
 Player *player_start(const char *url, AVBufferRef *hwdevice, int hwformat, player_frame_fn fn, void *ctx);
 void player_stats(Player *p, PlayerStats *out);
+// Pictures are drawn this many ms after they came (at most MAX_HOLD), so that
+// what the AI finds on them is there in time. They wait undecoded.
+void player_hold(Player *p, int ms);
 void player_fail(Player *p, const char *why); // the renderer's own error
 // The last picture as RGBA, at most max_width wide (0: full size). NULL: none.
 // The caller frees it.

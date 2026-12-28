@@ -87,7 +87,7 @@ interface Job {
 
 export class MockScan {
   private cover = new Map<string, R[]>();
-  private found: Appearance[] = [];
+  found: Appearance[] = [];
   private jobs = new Map<string, Job>();
   private seq = 0;
   private jobSeq = 0;

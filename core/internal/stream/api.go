@@ -257,7 +257,11 @@ func (c *apiClient) record(ctx context.Context, name string, w io.Writer) (int64
 	if resp.StatusCode != http.StatusOK {
 		return 0, fmt.Errorf("stream: record: HTTP %d", resp.StatusCode)
 	}
-	n, err := io.Copy(w, resp.Body)
+	mw := &mendWriter{w: w}
+	n, err := io.Copy(mw, resp.Body)
+	if ferr := mw.flush(); err == nil {
+		err = ferr
+	}
 	if ctx.Err() != nil {
 		err = nil // stopped on purpose
 	}

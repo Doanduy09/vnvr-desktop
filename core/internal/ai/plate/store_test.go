@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -121,6 +122,43 @@ func TestStoreSearch(t *testing.T) {
 		Query: Query{Text: "30E23510"}, Confidence: High})
 	if err != nil || len(r2.Results) != 2 {
 		t.Fatalf("high only: %+v %v", r2.Results, err)
+	}
+}
+
+func TestRecent(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	a := add(t, s, Record{Text: "30E23510", Confidence: High, PlateJPEG: []byte("p"), VehicleJPEG: []byte("v")})
+	b := add(t, s, Record{Confidence: Unreadable, DeviceID: "dev2", Channel: 1, First: t0.Add(time.Minute)})
+	c := add(t, s, Record{Text: "29B162315", Class: "motorcycle", Confidence: Low, First: t0.Add(2 * time.Minute)})
+	add(t, s, Record{Text: "51F12341", Confidence: High, Source: "scan", First: t0.Add(-time.Hour)})
+
+	ids := func(q RecentQuery) (out []int64, more bool) {
+		t.Helper()
+		hits, more, err := s.Recent(ctx, q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, h := range hits {
+			out = append(out, h.ID)
+		}
+		return out, more
+	}
+	if got, more := ids(RecentQuery{}); !slices.Equal(got, []int64{c, b, a}) || more {
+		t.Errorf("all: %v %v", got, more)
+	}
+	if got, more := ids(RecentQuery{Limit: 1, ReadOnly: true}); !slices.Equal(got, []int64{c}) || !more {
+		t.Errorf("first page: %v %v", got, more)
+	}
+	if got, more := ids(RecentQuery{Limit: 1, ReadOnly: true, Before: c}); !slices.Equal(got, []int64{a}) || more {
+		t.Errorf("next page: %v %v", got, more)
+	}
+	hits, _, _ := s.Recent(ctx, RecentQuery{})
+	if h := hits[2]; h.Display != "30E-235.10" || string(h.PlateJPEG) != "p" || string(h.Vehicle) != "v" || !h.First.Equal(t0) {
+		t.Errorf("%+v", h)
+	}
+	if _, _, err := s.Recent(ctx, RecentQuery{Limit: MaxLimit + 1}); !errors.Is(err, ErrInvalid) {
+		t.Errorf("limit: %v", err)
 	}
 }
 

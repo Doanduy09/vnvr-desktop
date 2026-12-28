@@ -237,6 +237,7 @@ pub fn run() {
             native_player::native_open,
             native_player::native_layout,
             native_player::native_stats,
+            native_player::native_hold,
             native_player::native_grab,
             native_player::native_close,
             user_catalog,

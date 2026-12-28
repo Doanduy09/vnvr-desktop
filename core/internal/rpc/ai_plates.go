@@ -12,6 +12,28 @@ import (
 // to the audit log.
 const MethodAIPlatesSearch = "ai.plates.search"
 
+// The vehicles read live, newest first, for the Monitoring page; not offered
+// to paired phones. NotifyAIPlates says there is a new one.
+const (
+	MethodAIPlatesRecent = "ai.plates.recent"
+	NotifyAIPlates       = "ai.plates.changed"
+)
+
+// AIPlatesRecentParams: Before continues after the last id of a list;
+// ReadOnly leaves out vehicles whose plate could not be read. Limit 1..200
+// (default 50).
+type AIPlatesRecentParams struct {
+	Before   int64 `json:"before,omitempty"`
+	ReadOnly bool  `json:"readOnly,omitempty"`
+	Limit    int   `json:"limit,omitempty"`
+}
+
+// AIPlatesRecentResult: More says older ones follow.
+type AIPlatesRecentResult struct {
+	Plates []plate.Hit `json:"plates"`
+	More   bool        `json:"more,omitempty"`
+}
+
 // Plate classes (what a background colour means: Vietnam red military,
 // blue state, white private, yellow service). get is a read (remote:
 // search permission); set only on this computer, audited.

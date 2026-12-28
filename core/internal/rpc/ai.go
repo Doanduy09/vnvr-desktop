@@ -527,6 +527,8 @@ type AITrackBox struct {
 	ID    uint64     `json:"id"`
 	Class string     `json:"class"`
 	Box   [4]float32 `json:"box"`
+	// Plate is what its plate reads so far, on a channel that reads plates.
+	Plate string `json:"plate,omitempty"`
 }
 
 // AITracks is the ai.tracks notice.
@@ -534,4 +536,7 @@ type AITracks struct {
 	DeviceID string       `json:"deviceId"`
 	Channel  int          `json:"channel"`
 	Boxes    []AITrackBox `json:"boxes"`
+	// At is when the analysed picture reached this computer, in ms since
+	// 1970 (package mediaclock); 0: not known.
+	At int64 `json:"at,omitempty"`
 }

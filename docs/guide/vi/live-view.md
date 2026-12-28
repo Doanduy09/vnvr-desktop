@@ -9,7 +9,7 @@ Trang **Trực tiếp** có danh sách thiết bị bên trái và màn hình gi
 - **Tự chuyển trang:** bật công tắc và chọn mỗi 10, 20, 30 hoặc 60 giây.
 - **Số camera mỗi hàng:** chọn **Chia trang** (mặc định) hoặc 2, 3, 4 camera mỗi hàng để xem mọi camera trên một trang cuộn.
 - **Sắp xếp:** kéo một camera từ danh sách thiết bị thả vào một ô, hoặc kéo một ô sang vị trí khác; các camera còn lại tự nhường chỗ. Giữ Alt khi thả để thay camera ở ô đó.
-- **Thông tin:** công tắc trên thanh công cụ hiện số thứ tự, tên, luồng, băng thông và LIVE trên mỗi hình. Mặc định tắt.
+- **Thông tin:** công tắc trên thanh công cụ hiện số thứ tự, tên, luồng, băng thông, LIVE và nhãn H264c, H265c trên mỗi hình. Mặc định tắt.
 - **Ghim lên đầu:** camera được ghim luôn đứng đầu và vẫn hiện khi cuộn; tối đa một hàng.
 - **Xem một camera:** bấm đúp vào ô hoặc nhấn Enter; bấm đúp lần nữa hoặc Esc để quay lại lưới. **Toàn màn hình:** phím F.
 - **Phóng to chi tiết (tới 10 lần):** khi xem một camera, cuộn chuột tại chỗ cần xem hoặc bấm nút kính lúp, rồi kéo để di chuyển hình. Ở lưới thì giữ thêm Ctrl (Mac: ⌘) khi cuộn và kéo. Bấm vào số lần phóng (ví dụ 2.0×) để về toàn hình. Xem lại và video sự kiện dùng y như vậy. Bật HD để thấy rõ hơn.
@@ -18,6 +18,30 @@ Trang **Trực tiếp** có danh sách thiết bị bên trái và màn hình gi
 Kéo mép phải của danh sách thiết bị để mở rộng hoặc thu hẹp (bấm đúp vào mép để về mặc định); trang Xem lại dùng chung độ rộng này. Chỉ phần danh sách cuộn, ô tìm kiếm và các nút giữ nguyên.
 
 Thu gọn danh sách thiết bị bằng **Ẩn danh sách thiết bị** để có thêm chỗ.
+
+### Đóng và mở bảng chi tiết
+
+Bảng chi tiết của camera nằm dưới hình. Bấm **mũi tên xuống** ở giữa đường kẻ trên cùng của bảng để đóng. Khi đó chỉ còn **mũi tên lên** ở cuối trang; bấm vào để mở lại. VNVR nhớ lựa chọn này cho lần mở sau.
+
+- Khi xem riêng một camera, hình luôn rộng hết khung và nằm sát mép trên. Nếu không đủ chỗ, bảng nằm phía dưới: cuộn chuột xuống, hoặc bấm mũi tên lên ở chân hình.
+- Lưới cũng luôn rộng hết khung. Ở cửa sổ thấp, cuộn chuột xuống để thấy các hàng camera còn lại.
+- Khi bảng đã đóng, các nút nghe, nói, chụp ảnh và ghi clip nằm trên hình; rê chuột vào hình để thấy.
+
+### Giám sát: khung nhận diện, số đếm và biển số
+
+Bật công tắc **Giám sát** trên thanh công cụ để vẽ những gì AI đang thấy lên hình. Công tắc này dùng được cả ở lưới, trên mọi camera đã bật AI cùng lúc, và khi xem riêng một camera.
+
+- **Nhãn AI** xanh sáng: camera đang được phân tích. Nhãn xám: đã bật AI nhưng lúc này không phân tích được, ví dụ camera mất tín hiệu. Không có nhãn: camera chưa bật AI. Nhãn hiện cả khi công tắc **Giám sát** tắt.
+- **Bộ đếm** dưới tên camera: ↙ là số lượt vào, ↗ là số lượt ra trong ngày. Chỉ có ở camera đã vẽ vạch đếm.
+- **Khung** quanh người và xe có màu theo loại. Camera có đọc biển số thì biển hiện ngay dưới khung.
+
+Bấm chữ **Giám sát** cạnh công tắc để chọn những gì cần hiện:
+
+- **AI của camera này:** bật hoặc tắt AI cho camera đang xem; ở lưới thì cho camera đang chọn. Khi tắt, VNVR hỏi lại, vì lúc đó camera không đếm, không đọc biển số và không cảnh báo. Kết quả cũ và cấu hình được giữ nguyên, ghi hình không bị ảnh hưởng.
+- **Biển số vừa đọc:** mỗi biển mới nổi lên ở góc trái dưới của hình, kèm biểu tượng loại xe, và ở lại khoảng 20 giây. Xem riêng một camera hiện tối đa 5 biển, ở lưới tối đa 3. Ô quá nhỏ thì không hiện.
+- **Người**, **Xe**, **Vạch đếm và số đếm**, **Vùng:** hiện hoặc ẩn từng loại. Mục bị mờ có ghi lý do bên dưới.
+
+Hiện khung trên nhiều camera cùng lúc làm máy tốn thêm sức xử lý. Bật AI, vẽ vạch đếm và bật đọc biển số ở trang **Giám sát**: xem [Sự kiện và AI](events-and-ai.md).
 
 ### HD và SD
 

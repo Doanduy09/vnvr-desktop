@@ -12,8 +12,11 @@ import (
 
 // PlateMaxSide is the long side of decoded frames on a channel that reads
 // plates: a motorbike plate needs ~90 px, which a
-// 640 px frame never has. Event pictures are still scaled to MaxSide.
-const PlateMaxSide = 1920
+// 640 px frame never has. Event pictures are scaled to EventSide.
+const PlateMaxSide = 2560
+
+// vehicleSide bounds the picture of a vehicle whose plate was read.
+const vehicleSide = 640
 
 // plateRun reads the plates of one channel. A nil *plateRun does nothing,
 // so channels without plates pay one nil check per frame.
@@ -80,16 +83,25 @@ func (p *plateRun) fill(m proto.Message, o count.Object) proto.Message {
 	}
 	if r.Plate != nil {
 		// The plate as it was: no resizing beyond the camera's pixels.
-		if b, err := r.Plate.Crop.JPEG(90, 0); err == nil {
+		if b, err := r.Plate.Crop.JPEG(95, 0); err == nil {
 			m.PlateJPEG = b
 		}
 	}
-	if r.Vehicle != nil && len(m.JPEG) == 0 {
-		if b, err := r.Vehicle.JPEG(80, 320); err == nil {
-			m.JPEG = b
+	// The vehicle as it was when the plate was read best.
+	if r.Vehicle != nil {
+		if b, err := r.Vehicle.JPEG(90, vehicleSide); err == nil {
+			m.VehicleJPEG = b
 		}
 	}
 	return m
+}
+
+// now is the plate of a track still in view (plate.Collector.Now).
+func (p *plateRun) now(id uint64) string {
+	if p == nil {
+		return ""
+	}
+	return p.c.Now(id)
 }
 
 func (p *plateRun) drop(gone []*track.Track) {

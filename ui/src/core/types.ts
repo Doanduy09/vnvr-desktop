@@ -265,6 +265,9 @@ export interface LiveOpenParams {
   again?: string;
   /** Convert H.265 to H.264: this webview cannot decode it. */
   transcode?: boolean;
+  /** H.264 the webview failed to decode: 1 has its packing put right, 2 its
+   *  pictures (decoded and encoded afresh by the core). */
+  repair?: number;
 }
 export interface LiveTicket {
   /** The video comes as H.264 converted from H.265. */
@@ -577,6 +580,46 @@ export interface RecordingConfig {
   /** How the service keeps running: Windows service, starts at login (macOS), or while the app is open. */
   background: 'service' | 'login' | 'app';
 }
+/** Pictures VNVR keeps by itself (core package pictures). */
+export const PICTURE_KINDS = ['events', 'objects', 'plates', 'violations', 'scan', 'people'] as const;
+export type PictureKind = (typeof PICTURE_KINDS)[number];
+/** Ages (days) the core adds pictures up by; 0 is every picture. */
+export const PICTURE_AGES = [0, 1, 3, 7, 14] as const;
+export interface StorageTotal {
+  count: number;
+  bytes: number;
+}
+export interface PictureUsage extends StorageTotal {
+  kind: PictureKind;
+  /** What clearing leaves alone: confirmed violations, faces waiting for an answer. */
+  kept: StorageTotal;
+  /** What clearing deletes, by age, counted back from measuredAt. */
+  ages: ({ days: number } & StorageTotal)[];
+}
+export interface StorageClear extends StorageTotal {
+  kinds: PictureKind[];
+  before: string;
+  /** Files that could not be deleted; clearing again tries them again. */
+  failed: number;
+  endedAt?: string;
+  error?: string;
+}
+/** What pictures and recordings take on this computer: the last measurement. */
+export interface StorageInfo {
+  /** Measuring runs on its own: ask again until it is done. */
+  measuring: boolean;
+  measuredAt?: string;
+  error?: string;
+  pictures: PictureUsage[];
+  recordings: ({ trigger: 'continuous' | 'event' } & StorageTotal)[];
+  /** Clips and pictures the user saved. */
+  saved: StorageTotal;
+  disk: { free: number; total: number };
+  /** Only when recordings go to another disk. */
+  recordingDisk?: { free: number; total: number };
+  clearing?: StorageClear;
+  cleared?: StorageClear;
+}
 export type LocalRecordingMode = 'continuous' | 'schedule' | 'events';
 /** Changes to a channel's recording; omitted fields are kept. */
 export interface LocalRecordingPatch {
@@ -845,6 +888,7 @@ export interface Methods {
   'ai.violations.picture': [{ id: number }, Snapshot];
   'ai.objects.list': [AIObjectsListParams, AIObjectsPage];
   'ai.plates.search': [AIPlatesSearchParams, AIPlatesSearchResult];
+  'ai.plates.recent': [AIPlatesRecentParams, AIPlatesRecentResult];
   'ai.plates.classes.get': [Record<string, never>, AIPlateClassesResult];
   'ai.plates.classes.set': [PlateClasses, AIPlateClassesResult];
   'ai.people.list': [Record<string, never>, PeopleList];
@@ -908,6 +952,8 @@ export interface Methods {
   'security.ack': [{ deviceId: string; findingId: string; ack: boolean }, { device: DeviceSecurity }];
   'recording.config.get': [Record<string, never>, RecordingConfig];
   'recording.config.set': [{ enabled?: boolean; dir?: string; retentionDays?: number; minFreePercent?: number }, RecordingConfig];
+  'storage.get': [{ refresh?: boolean }, StorageInfo];
+  'storage.pictures.clear': [{ kinds: PictureKind[]; before: string }, StorageInfo];
   'recording.settings.get': [{ deviceId: string; channel: number }, LocalRecordingSettings];
   'recording.settings.set': [{ deviceId: string; channel: number; enabled: boolean } & LocalRecordingPatch, LocalRecordingSettings];
   'recording.list': [{ deviceId: string; channel: number; from: string; to: string }, { files: LocalRecording[] }];
@@ -1156,6 +1202,7 @@ export interface Notifications {
   'ai.scan.progress': ScanProgress;
   'ai.lab.progress': AILabStatus;
   'ai.gates.changed': Record<string, never>;
+  'ai.plates.changed': Record<string, never>;
   'ai.people.changed': Record<string, never>;
   'backup.status': BackupInfo;
   'backup.signInFailed': { kind: BackupDriveKind; error: string };
@@ -1199,6 +1246,7 @@ export type Notification =
   | { method: 'ai.scan.progress'; params: ScanProgress }
   | { method: 'ai.lab.progress'; params: AILabStatus }
   | { method: 'ai.gates.changed'; params: Record<string, never> }
+  | { method: 'ai.plates.changed'; params: Record<string, never> }
   | { method: 'ai.people.changed'; params: Record<string, never> }
   | { method: 'handover.receive.changed'; params: Record<string, never> };
 
@@ -1894,6 +1942,16 @@ export interface PlateHit {
   plateJpeg?: string;
   vehicleJpeg?: string;
 }
+/** ai.plates.recent: vehicles read live, newest first; `before` is the last id of the list so far. */
+export interface AIPlatesRecentParams {
+  before?: number;
+  readOnly?: boolean;
+  limit?: number;
+}
+export interface AIPlatesRecentResult {
+  plates: PlateHit[];
+  more?: boolean;
+}
 /** How well a camera read plates in the searched time. */
 export interface PlateCamera {
   deviceId: string;
@@ -2381,11 +2439,15 @@ export interface AITrackBox {
   id: number;
   class: string;
   box: [number, number, number, number];
+  /** What its plate reads so far, on a camera that reads plates. */
+  plate?: string;
 }
 export interface AITracks {
   deviceId: string;
   channel: number;
   boxes: AITrackBox[];
+  /** When the analysed picture reached this computer, ms since 1970. */
+  at?: number;
 }
 
 // ---- Receiving an installer's handover (handover.receive.*) ----

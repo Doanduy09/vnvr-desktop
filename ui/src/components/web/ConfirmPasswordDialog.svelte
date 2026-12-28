@@ -26,6 +26,8 @@
       case 'backup.restore':
       case 'site.store.restore':
         return t('This replaces the data on this server with the data in the backup.');
+      case 'storage.pictures.clear':
+        return t('This deletes pictures on this server for good.');
       case 'site.store.backup':
       case 'file.download':
         return t('This file holds camera passwords, locked with its own password. Keep it safe.');

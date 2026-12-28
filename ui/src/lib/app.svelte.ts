@@ -26,7 +26,7 @@ export interface GroupDialogTarget {
   oncreated?: (groupId: string) => void;
 }
 export type LiveStatus = 'connecting' | 'playing' | 'reconnecting' | 'offline' | 'login' | 'locked';
-export type SettingsTab = 'general' | 'devices' | 'recording' | 'notifications' | 'backup' | 'installer' | 'audit' | 'about';
+export type SettingsTab = 'general' | 'devices' | 'recording' | 'storage' | 'notifications' | 'backup' | 'installer' | 'audit' | 'about';
 
 export function settingsTabLabel(tab: SettingsTab): string {
   switch (tab) {
@@ -34,6 +34,8 @@ export function settingsTabLabel(tab: SettingsTab): string {
       return t('Devices');
     case 'recording':
       return t('Recording settings');
+    case 'storage':
+      return t('Disk space');
     case 'notifications':
       return t('Notifications');
     case 'backup':
@@ -48,6 +50,8 @@ export function settingsTabLabel(tab: SettingsTab): string {
       return t('General');
   }
 }
+/** Tabs of Playback's "Search with AI". */
+export type PlaybackSearch = 'objects' | 'color' | 'plate';
 export type HubTab = 'hub' | 'connect';
 /** AI page tabs. */
 export type AITab = 'overview' | 'cameras' | 'vehicles' | 'people' | 'models';
@@ -245,7 +249,8 @@ class AppState {
 
   devicesCollapsed = $state(false);
   inspectorOpen = $state(true);
-  /** Name, stream, bitrate and LIVE over each live picture; off: the picture alone. */
+  /** Information on the Live page: name, stream, bitrate and LIVE over each picture, and
+   *  the details under it. Off: the pictures alone, and a click shows a camera over the whole area. */
   tileInfo = $state(false);
 
   /** Recording on this computer (null: not available from this service). */
@@ -699,6 +704,16 @@ class AppState {
     this.follow(() => {
       this.pick(key);
       this.playbackAt = at;
+      this.page = 'playback';
+    });
+  }
+
+  /** The search Playback opens with, once. */
+  playbackSearch = $state<PlaybackSearch | null>(null);
+  /** Opens Playback with its AI search: what it found, colours or plates. */
+  openPlaybackSearch(tab: PlaybackSearch): void {
+    this.follow(() => {
+      this.playbackSearch = tab;
       this.page = 'playback';
     });
   }

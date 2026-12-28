@@ -37,6 +37,9 @@ class DecodingChoices {
   /** Cameras that sent H.265 although they are on record as something else. */
   private seen = $state<Record<ChannelKey, true>>({});
   private readonly failures = new HevcFailures();
+  /** The same for H.264: streams the webview's decoder gives up on. */
+  private readonly damaged = new HevcFailures();
+  private readonly repairs = new Map<string, number>();
   /** Counts up with every change of `failures`. */
   private changes = $state(0);
 
@@ -75,6 +78,40 @@ class DecodingChoices {
     const gone = this.failures.add(id(key, stream), f);
     this.changes++;
     return gone;
+  }
+
+  /** Notes that H.264 broke the decoder; true: have the core repair it. */
+  brokeOn(key: ChannelKey, stream: StreamKind, f: DecodeFailure): boolean {
+    const k = id(key, stream);
+    if (!this.damaged.add(k, f)) return false;
+    this.repairs.set(k, 1);
+    return true;
+  }
+
+  /** H.264 no chip can read was seen: repaired from now on. True: it was not yet. */
+  glued(key: ChannelKey, stream: StreamKind): boolean {
+    const k = id(key, stream);
+    if (this.repairs.get(k)) return false;
+    this.repairs.set(k, 1);
+    return true;
+  }
+
+  /** How the core is to repair the H.264 stream (core/types.ts); 0: not at all. */
+  repair(key: ChannelKey, stream: StreamKind): number {
+    return this.repairs.get(id(key, stream)) ?? 0;
+  }
+
+  /** This repair did not help. True: there is a stronger one; false: as it is again. */
+  unrepaired(key: ChannelKey, stream: StreamKind): boolean {
+    const k = id(key, stream);
+    const next = (this.repairs.get(k) ?? 0) + 1;
+    if (next <= 2) {
+      this.repairs.set(k, next);
+      return true;
+    }
+    this.repairs.delete(k);
+    this.damaged.forget(k);
+    return false;
   }
 
   forget(key: ChannelKey): void {

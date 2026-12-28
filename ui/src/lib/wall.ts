@@ -294,6 +294,30 @@ export function fitCells(w: number, h: number, cols: number, rows: number, gap: 
   return { cellW, cellH, width: cellW * cols + gap * (cols - 1), height: cellH * rows + gap * (rows - 1) };
 }
 
+/** Between the pictures and the details panel: room for the arrow on the panel's top line. */
+export const PANEL_LINE = 14;
+const PANEL_MIN = 280;
+const PANEL_H = 380;
+
+/**
+ * One camera over the wall: the whole width of the stage, from its top, even
+ * when it is then taller than the stage. Full screen fits the screen instead.
+ */
+export function bigPicture(stageW: number, stageH: number, fullscreen: boolean): { w: number; h: number } {
+  const w = fullscreen ? Math.min(stageW, (stageH * 16) / 9) : stageW;
+  return { w, h: (w * 9) / 16 };
+}
+
+/**
+ * The details panel under pictures `contentH` tall: it takes what is left of
+ * the stage, or, when that is too little, its own height and the stage scrolls.
+ */
+export function panelUnder(contentH: number, stageH: number): { top: number; h: number } {
+  const top = contentH + PANEL_LINE;
+  const left = stageH - top;
+  return { top, h: left >= PANEL_MIN ? left : PANEL_H };
+}
+
 // ---- Rows added below a template ----
 //
 // Any template can grow downwards one row of small tiles at a time, as many

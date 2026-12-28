@@ -5,7 +5,7 @@
   // answers at once; the rest is scanned and results arrive as they are
   // found. A result opens the recording 5 s before it.
   import { t } from '../lib/i18n.svelte.ts';
-  import { app } from '../lib/app.svelte.ts';
+  import { app, type PlaybackSearch } from '../lib/app.svelte.ts';
   import { errorText } from '../lib/errors.ts';
   import { keyOf, parseKey } from '../lib/wall.ts';
   import { clock, DAY_MS, type View } from '../lib/timeline.ts';
@@ -41,7 +41,8 @@
   /** Some cameras are not being analysed, so stored results have gaps. */
   let gaps = $state(false);
   app.core?.aiStatus().then((s) => (gaps = !!s.paused || !!s.idle), () => {});
-  let tab = $state<'objects' | 'color' | 'plate'>('objects');
+  let tab = $state<PlaybackSearch>(app.playbackSearch ?? 'objects');
+  app.playbackSearch = null;
   let person = $state(true);
   let vehicle = $state(true);
   let span = $state<'day' | 'view'>('day');

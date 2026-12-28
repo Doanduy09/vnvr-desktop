@@ -13,13 +13,19 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/vnvr-app/vnvr-desktop/core/internal/ai/procattr"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/ai/vision"
+	"github.com/vnvr-app/vnvr-desktop/core/internal/mediaclock"
 )
 
-// MaxSide is the long side of analysed frames and event pictures.
+// MaxSide is the long side of analysed frames.
 const MaxSide = 640
+
+// EventSide bounds event pictures: a channel that is analysed in larger frames
+// (PlateMaxSide) has more to show.
+const EventSide = 1280
 
 // DecodeSide is the long side frames are decoded at for analysis. It is
 // MaxSide in the app; vnvr-ai -maxside changes it to measure larger frames. Set it before decoding starts.
@@ -48,6 +54,15 @@ func FFmpegArgs(input string, fps int, hwaccel string) []string {
 
 // FFmpegArgsSize is FFmpegArgs with another long side (PlateMaxSide).
 func FFmpegArgsSize(input string, fps int, hwaccel string, maxSide int) []string {
+	return ffmpegArgs(input, fps, hwaccel, maxSide, false)
+}
+
+// shotMark begins the lines of stderr that say, for each frame that comes out
+// (counted from 0), the stream time of the picture it is. The frame rate
+// filter takes the nearest picture, up to half a step off its own times.
+const shotMark = "shot "
+
+func ffmpegArgs(input string, fps int, hwaccel string, maxSide int, timed bool) []string {
 	args := []string{"-hide_banner", "-loglevel", "error", "-nostats",
 		"-flags", "low_delay",
 		"-probesize", "1000000", "-analyzeduration", "1000000"}
@@ -55,9 +70,30 @@ func FFmpegArgsSize(input string, fps int, hwaccel string, maxSide int) []string
 		args = append(args, "-hwaccel", hwaccel)
 	}
 	scale := fmt.Sprintf("scale='if(gt(iw,ih),min(%d,iw),-2)':'if(gt(iw,ih),-2,min(%d,ih))'", maxSide, maxSide)
-	return append(args, "-i", input, "-an", "-sn", "-dn",
+	if timed {
+		args = append(args, "-copyts")
+	}
+	args = append(args, "-i", input, "-an", "-sn", "-dn",
 		"-vf", "fps="+strconv.Itoa(fps)+","+scale,
-		"-pix_fmt", "rgb24", "-c:v", "ppm", "-f", "image2pipe", "pipe:1")
+		"-pix_fmt", "rgb24", "-c:v", "ppm")
+	if timed {
+		args = append(args, "-stats_enc_pre:v", "pipe:2", "-stats_enc_pre_fmt:v", shotMark+"{n} {ti}")
+	}
+	return append(args, "-f", "image2pipe", "pipe:1")
+}
+
+var tells sync.Map // ffmpeg path → func() bool
+
+// tellsShots: this ffmpeg can say which picture a frame is (since 6.0; the
+// bundled one does).
+func tellsShots(ffmpeg string) bool {
+	f, _ := tells.LoadOrStore(ffmpeg, sync.OnceValue(func() bool {
+		cmd := exec.Command(ffmpeg, "-hide_banner", "-h", "full")
+		procattr.Hide(cmd)
+		out, _ := cmd.Output()
+		return bytes.Contains(out, []byte("-stats_enc_pre_fmt"))
+	}))
+	return f.(func() bool)()
 }
 
 // FindFFmpeg returns the ffmpeg to use: next to the running executable, then
@@ -147,12 +183,17 @@ func DecodeFileSize(ctx context.Context, ffmpeg, path string, fps int, hwaccel s
 func decode(ctx context.Context, ffmpeg, input string, in io.Reader, fps int, hwaccel string, lossless bool, maxSide int) (*Frames, error) {
 	// What the hardware attempt reads from in is kept until its first frame,
 	// so the software attempt can start over.
+	var clock *mediaclock.Clock
+	if in != nil && !lossless && tellsShots(ffmpeg) {
+		clock = &mediaclock.Clock{}
+		in = &clocked{in, clock}
+	}
 	var rep *replay
 	if in != nil && hwaccel != "" {
 		rep = &replay{r: in}
 		in = rep
 	}
-	run, err := startDecoder(ctx, ffmpeg, input, in, fps, hwaccel, maxSide)
+	run, err := startDecoder(ctx, ffmpeg, input, in, fps, hwaccel, maxSide, clock)
 	if err != nil {
 		return nil, err
 	}
@@ -173,12 +214,22 @@ func decode(ctx context.Context, ffmpeg, input string, in io.Reader, fps int, hw
 			// What waits is still handed over before C closes.
 			defer live.close()
 		}
+		if rep != nil {
+			// The hardware may refuse every picture and yet never end: then
+			// it is ended here, and the software takes over.
+			t := time.AfterFunc(hwPatience, func() {
+				if rep.waiting() {
+					_ = run.cmd.Process.Kill()
+				}
+			})
+			defer t.Stop()
+		}
 		n, err := f.pump(ctx, run, ch, live, rep)
 		if n == 0 && err != nil && hwaccel != "" && ctx.Err() == nil && (rep == nil || !rep.lost()) {
 			if rep != nil {
 				in = rep.again()
 			}
-			if run, serr := startDecoder(ctx, ffmpeg, input, in, fps, "", maxSide); serr == nil {
+			if run, serr := startDecoder(ctx, ffmpeg, input, in, fps, "", maxSide, clock); serr == nil {
 				_, err = f.pump(ctx, run, ch, live, nil)
 			}
 		}
@@ -197,13 +248,99 @@ type decoder struct {
 	cmd    *exec.Cmd
 	out    io.Reader
 	stderr *tail
+	// clock and shots say which picture each frame is; nil: nobody does.
+	clock *mediaclock.Clock
+	shots chan shot
 }
 
-func startDecoder(ctx context.Context, ffmpeg, input string, in io.Reader, fps int, hwaccel string, maxSide int) (*decoder, error) {
-	cmd := exec.CommandContext(ctx, ffmpeg, FFmpegArgsSize(input, fps, hwaccel, maxSide)...)
+type shot struct {
+	n int
+	t float64 // stream time, seconds
+}
+
+// clocked shows what is read from r to a clock.
+type clocked struct {
+	r     io.Reader
+	clock *mediaclock.Clock
+}
+
+func (c *clocked) Read(b []byte) (int, error) {
+	n, err := c.r.Read(b)
+	c.clock.See(b[:n], time.Now())
+	return n, err
+}
+
+// shotLines passes ffmpeg's messages on to w, and its shot lines to shots.
+type shotLines struct {
+	w     io.Writer
+	shots chan<- shot
+	line  []byte
+}
+
+func (s *shotLines) Write(p []byte) (int, error) {
+	n := len(p)
+	for {
+		i := bytes.IndexByte(p, '\n')
+		if i < 0 {
+			break
+		}
+		s.line = append(s.line, p[:i+1]...)
+		p = p[i+1:]
+		s.end()
+	}
+	if s.line = append(s.line, p...); len(s.line) > 4096 {
+		s.end()
+	}
+	return n, nil
+}
+
+func (s *shotLines) end() {
+	if rest, ok := bytes.CutPrefix(s.line, []byte(shotMark)); ok {
+		var x shot
+		if _, err := fmt.Sscan(string(rest), &x.n, &x.t); err == nil {
+			select {
+			case s.shots <- x:
+			default: // frames do not come out: no use for their times
+			}
+		}
+	} else {
+		_, _ = s.w.Write(s.line)
+	}
+	s.line = s.line[:0]
+}
+
+// at is when the picture of frame n reached this computer; zero: not known.
+// ffmpeg says it before it writes the frame, on another pipe.
+func (d *decoder) at(n int) time.Time {
+	if d.shots == nil {
+		return time.Time{}
+	}
+	late := time.NewTimer(100 * time.Millisecond)
+	defer late.Stop()
+	for {
+		select {
+		case s := <-d.shots:
+			if s.n == n && s.t >= 0 { // not NaN
+				return d.clock.At(s.t)
+			}
+			if s.n >= n {
+				return time.Time{}
+			}
+		case <-late.C:
+			return time.Time{}
+		}
+	}
+}
+
+func startDecoder(ctx context.Context, ffmpeg, input string, in io.Reader, fps int, hwaccel string, maxSide int, clock *mediaclock.Clock) (*decoder, error) {
+	cmd := exec.CommandContext(ctx, ffmpeg, ffmpegArgs(input, fps, hwaccel, maxSide, clock != nil)...)
 	cmd.Stdin = in
-	d := &decoder{cmd: cmd, stderr: &tail{}}
+	d := &decoder{cmd: cmd, stderr: &tail{}, clock: clock}
 	cmd.Stderr = d.stderr
+	if clock != nil {
+		d.shots = make(chan shot, 64)
+		cmd.Stderr = &shotLines{w: d.stderr, shots: d.shots}
+	}
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		return nil, err
@@ -231,6 +368,7 @@ func (f *Frames) pump(ctx context.Context, d *decoder, ch chan *vision.RGB, live
 			}
 			break
 		}
+		img.Shot = d.at(n)
 		if n++; n == 1 && rep != nil {
 			rep.stop()
 		}
@@ -256,6 +394,10 @@ func (f *Frames) pump(ctx context.Context, d *decoder, ch chan *vision.RGB, live
 // maxReplay bounds what replay keeps: far more than a decoder reads before
 // its first frame or its error.
 const maxReplay = 32 << 20
+
+// hwPatience is how long the hardware has for its first picture: a camera may
+// send a whole one only every 10 s.
+var hwPatience = 14 * time.Second
 
 // replay passes r through and keeps what was read until stop, so that it can
 // be read again.
@@ -284,6 +426,13 @@ func (p *replay) stop() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.off, p.kept = true, nil
+}
+
+// waiting: video came in, and no picture out.
+func (p *replay) waiting() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return !p.off && len(p.kept) > 0
 }
 
 func (p *replay) lost() bool {

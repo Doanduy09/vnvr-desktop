@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -529,25 +530,14 @@ func (s *Store) Search(ctx context.Context, q SearchQuery) (SearchResult, error)
 	if len(idx) > q.Limit {
 		idx = idx[:q.Limit]
 	}
-	pictures := func(h *Hit, pics int) {
-		if s.Dir == "" {
-			return
-		}
-		if pics&picPlate != 0 {
-			h.PlateJPEG, _ = os.ReadFile(s.picPath(h.ID, h.First, "p"))
-		}
-		if pics&picVehicle != 0 {
-			h.Vehicle, _ = os.ReadFile(s.picPath(h.ID, h.First, "v"))
-		}
-	}
 	for _, i := range idx {
 		h := hits[i]
-		pictures(&h, images[i])
+		s.readPics(&h, images[i])
 		res.Results = append(res.Results, h)
 	}
 	res.Unread = []Hit{}
 	for i, h := range unread {
-		pictures(&h, unreadImages[i])
+		s.readPics(&h, unreadImages[i])
 		res.Unread = append(res.Unread, h)
 	}
 	if res.Results == nil {
@@ -559,6 +549,73 @@ func (s *Store) Search(ctx context.Context, q SearchQuery) (SearchResult, error)
 		res.Cameras = append(res.Cameras, *cam)
 	}
 	return res, nil
+}
+
+// RecentQuery asks for the vehicles stored last, whatever camera saw them.
+type RecentQuery struct {
+	// Before continues a list: only records older than this id (0: from the
+	// newest).
+	Before int64
+	// ReadOnly leaves out vehicles whose plate could not be read.
+	ReadOnly bool
+	Classes  Classes
+	Limit    int // 1..MaxLimit; 0: DefaultLimit
+}
+
+// Recent returns the vehicles read live, newest first, and whether older
+// ones follow. Plates found in recordings are left out: they passed long ago.
+func (s *Store) Recent(ctx context.Context, q RecentQuery) (hits []Hit, more bool, err error) {
+	switch {
+	case q.Limit == 0:
+		q.Limit = DefaultLimit
+	case q.Limit < 0 || q.Limit > MaxLimit || q.Before < 0:
+		return nil, false, fmt.Errorf("%w: limit/before", ErrInvalid)
+	}
+	if q.Before == 0 {
+		q.Before = math.MaxInt64
+	}
+	rows, err := s.DB.QueryContext(ctx, `SELECT id, COALESCE(object_id, 0), device_id, channel, class, first, last, text, score, confidence, images, color
+		FROM ai_plates WHERE id < ? AND source = 'live' AND (text <> '' OR NOT ?) ORDER BY id DESC LIMIT ?`, q.Before, q.ReadOnly, q.Limit+1)
+	if err != nil {
+		return nil, false, err
+	}
+	defer rows.Close()
+	hits = []Hit{}
+	for rows.Next() {
+		if len(hits) == q.Limit {
+			more = true
+			break
+		}
+		var h Hit
+		var first, last int64
+		var pics int
+		if err := rows.Scan(&h.ID, &h.ObjectID, &h.DeviceID, &h.Channel, &h.Class, &first, &last, &h.Plate,
+			&h.Score, &h.Confidence, &pics, &h.Color); err != nil {
+			return nil, false, err
+		}
+		h.First, h.Last = time.UnixMilli(first).UTC(), time.UnixMilli(last).UTC()
+		h.Display = Display(h.Plate, h.Class == "motorcycle")
+		h.Match = Match{Mode: ModeAll}
+		if k := q.Classes.Classify(h.Color, h.Plate); k != nil {
+			h.ClassID, h.ClassName = k.ID, k.Name
+		}
+		s.readPics(&h, pics)
+		hits = append(hits, h)
+	}
+	return hits, more, rows.Err()
+}
+
+// readPics loads a record's pictures; one that was cleared is left out.
+func (s *Store) readPics(h *Hit, pics int) {
+	if s.Dir == "" {
+		return
+	}
+	if pics&picPlate != 0 {
+		h.PlateJPEG, _ = os.ReadFile(s.picPath(h.ID, h.First, "p"))
+	}
+	if pics&picVehicle != 0 {
+		h.Vehicle, _ = os.ReadFile(s.picPath(h.ID, h.First, "v"))
+	}
 }
 
 // Pictures returns the plate and vehicle pictures of one record (nil when

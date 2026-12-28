@@ -108,7 +108,7 @@ void vnvr_player_layout(int slot, void *web, double x, double y, double w, doubl
     [CATransaction commit];
 }
 
-int vnvr_player_stats(int slot, long long *frames, long long *bytes, int *width, int *height, int *audio, int *ended, char *error, int n) {
+int vnvr_player_stats(int slot, long long *frames, long long *bytes, int *width, int *height, int *audio, int *behind, int *ended, char *error, int n) {
     if (slot < 0 || slot >= SLOTS || !slots[slot].player) return 0;
     PlayerStats st;
     player_stats(slots[slot].player, &st);
@@ -117,9 +117,14 @@ int vnvr_player_stats(int slot, long long *frames, long long *bytes, int *width,
     *width = st.width;
     *height = st.height;
     *audio = st.audio;
+    *behind = st.behind;
     *ended = st.ended;
     snprintf(error, n, "%s", st.error);
     return 1;
+}
+
+void vnvr_player_hold(int slot, int ms) {
+    if (slot >= 0 && slot < SLOTS && slots[slot].player) player_hold(slots[slot].player, ms);
 }
 
 // The caller frees the picture with free().

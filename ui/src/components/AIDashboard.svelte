@@ -13,6 +13,7 @@
   import { displayPlate } from '../lib/plates.ts';
   import type { AIStatsResult, AICounts, AIModule, AIViolation, DeviceEvent, GateInfo, PersonSeen, Visit } from '../core/index.ts';
   import DataTable, { type Column } from './DataTable.svelte';
+  import RecentPlates from './RecentPlates.svelte';
   import CarFront from '@lucide/svelte/icons/car-front';
   import ChartColumn from '@lucide/svelte/icons/chart-column';
   import UserCheck from '@lucide/svelte/icons/user-check';
@@ -65,6 +66,7 @@
 
   const rangeLabel = (r: RangeId) => (r === 'today' ? t('Today') : r === 'yesterday' ? t('Yesterday') : r === '7d' ? t('7 days') : t('30 days'));
   const sectionLabel: Record<SectionId, () => string> = {
+    plates: () => t('Plates just read'),
     vehicles: () => t('Vehicles in and out'),
     counting: () => t('Vehicle counting'),
     people: () => t('Known people'),
@@ -265,6 +267,8 @@
       {#each tiles as x (x.label)}<div class="vn-card"><dt>{x.label}</dt><dd>{x.value}</dd></div>{/each}
     </dl>
   {/if}
+
+  {#if on('plates')}<RecentPlates label={sectionLabel.plates()} />{/if}
 
   <div class="db-grid">
     {#if on('vehicles')}

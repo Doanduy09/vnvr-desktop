@@ -862,15 +862,25 @@ func (m *Manager) janitor(ctx context.Context) {
 // existingDiskFree measures the disk of dir, or of its nearest existing
 // parent when dir is not created yet (the policy must hold before the first
 // file is written).
-func existingDiskFree(dir string) (uint64, uint64, error) {
+func existingDiskFree(dir string) (uint64, uint64, error) { return diskFree(existing(dir)) }
+
+// existing is dir, or its nearest parent that exists.
+func existing(dir string) string {
 	for d := filepath.Clean(dir); ; {
 		if _, err := os.Stat(d); err == nil {
-			return diskFree(d)
+			return d
 		}
 		up := filepath.Dir(d)
 		if up == d {
-			return diskFree(dir)
+			return dir
 		}
 		d = up
 	}
 }
+
+// SameDisk reports whether two folders are on one disk.
+func SameDisk(a, b string) bool { return sameDisk(existing(a), existing(b)) }
+
+// DiskFree reports the free and total bytes of the disk that holds dir, or
+// will when dir is created.
+func DiskFree(dir string) (free, total uint64, err error) { return existingDiskFree(dir) }

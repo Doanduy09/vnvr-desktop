@@ -23,7 +23,30 @@ struct Player {
     int fatal;     // decoder thread only: no use reading on
     long packets;  // where this session ends
     atomic_int stop, finished;
+    atomic_int hold; // ms
+    // When stream time 0 came in, or would have, in ms (package mediaclock of the
+    // core does the same): the least delayed picture of the last seconds says it.
+    int64_t zero, zero_before, zero_since;
 };
+
+#define MAX_HOLD 1000
+#define MAX_WAITING 256
+#define CLOCK_WINDOW 5000
+
+static int64_t now_ms(void) { return av_gettime_relative() / 1000; }
+
+// Player's thread only.
+static void clock_add(Player *p, int64_t media, int64_t now) {
+    int64_t zero = now - media;
+    if (!p->zero_since || now - p->zero_since > 2 * CLOCK_WINDOW) {
+        p->zero = p->zero_before = zero;
+        p->zero_since = now;
+    } else if (now - p->zero_since > CLOCK_WINDOW) {
+        p->zero_before = p->zero;
+        p->zero = zero;
+        p->zero_since = now;
+    } else if (zero < p->zero) p->zero = zero;
+}
 
 // FFmpeg's MP4 reader keeps some 200 bytes for every packet until the stream is
 // closed: gigabytes on a wall left on for days. So a session ends after this
@@ -146,13 +169,20 @@ static enum AVPixelFormat pick_format(AVCodecContext *c, const enum AVPixelForma
     return AV_PIX_FMT_NONE;
 }
 
-static void deliver(Player *p, AVFrame *f) {
+static void deliver(Player *p, AVFrame *f, AVRational tb) {
     int drawn = p->fn(p->ctx, f);
+    int64_t behind = 0;
+    if (p->zero_since && f->best_effort_timestamp != AV_NOPTS_VALUE) {
+        int64_t zero = p->zero < p->zero_before ? p->zero : p->zero_before;
+        behind = now_ms() - zero - av_rescale_q(f->best_effort_timestamp, tb, (AVRational){1, 1000});
+        if (behind < 0 || behind > 60000) behind = 0;
+    }
     pthread_mutex_lock(&p->lock);
     if (drawn) {
         p->stats.frames++;
         p->stats.width = f->width;
         p->stats.height = f->height;
+        p->stats.behind = (int)behind;
         p->stats.error[0] = 0;
     }
     av_frame_unref(p->last);
@@ -162,6 +192,10 @@ static void deliver(Player *p, AVFrame *f) {
 
 // One session: open, decode until the stream ends, an error or stop.
 static void session(Player *p) {
+    // Video that waits for its time (player_hold), oldest first, and when it came.
+    AVPacket *waiting[MAX_WAITING];
+    int64_t came[MAX_WAITING];
+    int first = 0, count = 0;
     AVFormatContext *fc = avformat_alloc_context();
     AVCodecContext *cc = NULL;
     AVPacket *pkt = av_packet_alloc();
@@ -184,6 +218,7 @@ static void session(Player *p) {
     cc->get_format = pick_format;
     cc->flags |= AV_CODEC_FLAG_LOW_DELAY;
     cc->thread_count = 1;
+    cc->pkt_timebase = fc->streams[v]->time_base;
     if (p->hwdevice) cc->hw_device_ctx = av_buffer_ref(p->hwdevice);
     if ((err = avcodec_open2(cc, codec, NULL)) < 0) { set_error(p, "decoder", err); goto done; }
 
@@ -198,18 +233,35 @@ static void session(Player *p) {
         p->stats.bytes += pkt->size;
         pthread_mutex_unlock(&p->lock);
         if (pkt->stream_index == v) {
-            err = avcodec_send_packet(cc, pkt);
-            if (p->fatal) { av_packet_unref(pkt); break; } // keeps the reason
-            if (err < 0 && err != AVERROR(EAGAIN)) set_error(p, "decode", err);
-            while (avcodec_receive_frame(cc, frame) >= 0) {
-                deliver(p, frame);
-                av_frame_unref(frame);
+            AVRational tb = fc->streams[v]->time_base;
+            int64_t now = now_ms();
+            if (pkt->dts != AV_NOPTS_VALUE) clock_add(p, av_rescale_q(pkt->dts, tb, (AVRational){1, 1000}), now);
+            AVPacket *kept = av_packet_alloc();
+            av_packet_move_ref(kept, pkt);
+            int last = (first + count++) % MAX_WAITING;
+            waiting[last] = kept;
+            came[last] = now;
+            int hold = atomic_load(&p->hold);
+            while (count && !p->fatal && (came[first] + hold <= now || count == MAX_WAITING)) {
+                AVPacket *next = waiting[first];
+                first = (first + 1) % MAX_WAITING;
+                count--;
+                err = avcodec_send_packet(cc, next);
+                av_packet_free(&next);
+                if (p->fatal) break; // keeps the reason
+                if (err < 0 && err != AVERROR(EAGAIN)) set_error(p, "decode", err);
+                while (avcodec_receive_frame(cc, frame) >= 0) {
+                    deliver(p, frame, tb);
+                    av_frame_unref(frame);
+                }
             }
+            if (p->fatal) break;
         }
         av_packet_unref(pkt);
         if (--p->packets <= 0) { set_error(p, "time for a new session", 0); break; }
     }
 done:
+    for (; count; count--, first = (first + 1) % MAX_WAITING) av_packet_free(&waiting[first]);
     av_frame_free(&frame);
     av_packet_free(&pkt);
     avcodec_free_context(&cc);
@@ -249,6 +301,8 @@ void player_stats(Player *p, PlayerStats *out) {
     *out = p->stats;
     pthread_mutex_unlock(&p->lock);
 }
+
+void player_hold(Player *p, int ms) { atomic_store(&p->hold, ms < 0 ? 0 : ms > MAX_HOLD ? MAX_HOLD : ms); }
 
 void player_fail(Player *p, const char *why) { set_error(p, why, 0); }
 

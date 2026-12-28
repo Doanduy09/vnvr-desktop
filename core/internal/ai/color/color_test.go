@@ -1,6 +1,8 @@
 package color
 
 import (
+	"bytes"
+	"image/jpeg"
 	"math/rand"
 	"testing"
 	"time"
@@ -294,5 +296,26 @@ func BenchmarkDescribe(b *testing.B) {
 	car(img, box, rgb{190, 25, 30}, rnd)
 	for b.Loop() {
 		Describe(img, box, vision.Car, false)
+	}
+}
+
+// TestPictureSize: the picture kept is larger than the crop colours are read from.
+func TestPictureSize(t *testing.T) {
+	img := vision.NewRGB(1920, 1080)
+	p := NewPicker()
+	for i := range 3 { // each view better than the last
+		x := float32(200 + 40*i)
+		p.Update(img, []*track.Track{{ID: 1, Group: track.GroupVehicle, Det: vision.Box{X1: 100, Y1: 100, X2: 100 + 2*x, Y2: 100 + x}, Score: 0.9}})
+	}
+	if n := len(p.best[1]); n != 3 || p.best[1][1].pic != nil {
+		t.Fatalf("%d picks, or a picture kept for more than the best", n)
+	}
+	r, ok := p.Finish(1, vision.Car)
+	if !ok {
+		t.Fatal("no result")
+	}
+	c, err := jpeg.DecodeConfig(bytes.NewReader(r.Thumb))
+	if err != nil || c.Width != ThumbSide {
+		t.Errorf("picture %dx%d, %v", c.Width, c.Height, err)
 	}
 }

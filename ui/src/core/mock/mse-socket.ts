@@ -106,7 +106,7 @@ function loadClip(url: string): Promise<Clip> {
   return clip;
 }
 
-/** The mock's mseUrl is `mock:<video url>`; the player adds `?token=`. */
+/** The mock's mseUrl is `mock:<video url>`, or `mock:error:<text>`; the player adds `?token=`. */
 export class MockMseSocket implements MseSocket {
   binaryType: BinaryType = 'arraybuffer';
   onopen: ((ev: Event) => void) | null = null;
@@ -125,6 +125,7 @@ export class MockMseSocket implements MseSocket {
   send(data: string): void {
     const msg = JSON.parse(data) as { type?: string };
     if (msg.type !== 'mse' || this.closed) return;
+    if (this.videoUrl.startsWith('error:')) return this.emit({ type: 'error', value: decodeURIComponent(this.videoUrl.slice(6)) });
     loadClip(this.videoUrl).then(
       (clip) => this.stream(clip),
       () => this.emit({ type: 'error', value: 'The test video could not be loaded.' }),

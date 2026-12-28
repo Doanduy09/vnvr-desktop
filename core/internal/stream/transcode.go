@@ -17,16 +17,26 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/vnvr-app/vnvr-desktop/core/internal/mediaclock"
 )
 
 const (
 	// transcodeOffer is asked of the source: its H.265 as it is, and any sound.
 	transcodeOffer = "hvc1.1.6.L153.B0,mp4a.40.2,mp4a.40.5,flac,opus"
+	// repairOffer is asked of a source whose H.264 a webview cannot decode.
+	repairOffer = "avc1.640029,avc1.64002A,avc1.640033,mp4a.40.2,mp4a.40.5,flac,opus"
 	// MaxTranscodes is how many videos are converted at once: each one costs a
 	// good part of a processor core.
 	MaxTranscodes = 4
 	// maxMP4Box bounds one box of ffmpeg's output.
 	maxMP4Box = 32 << 20
+)
+
+// The ways to repair H.264 that does not play (Transcoder.Open).
+const (
+	RepairPack     = 1
+	RepairPictures = 2
 )
 
 // startTimeout is how long ffmpeg has to give its first picture.
@@ -36,7 +46,8 @@ const startTimeout = 12 * time.Second
 // UI knows these words (VideoSurface.svelte) and then shows the SD stream.
 var ErrConvert = errors.New("stream: convert")
 
-// ErrBusy is returned when MaxTranscodes videos are being converted.
+// ErrBusy is returned when MaxTranscodes videos are being converted. The
+// UI knows these words too.
 var ErrBusy = fmt.Errorf("%w: too many videos at once", ErrConvert)
 
 // Transcoder converts H.265 streams to H.264.
@@ -71,7 +82,31 @@ func (t *Transcoder) Available() bool { return t != nil && t.ffmpeg != "" && t.e
 // Open opens a source and converts its H.265 video to H.264. A source that is
 // not H.265 is returned as it is. The graphics hardware decodes if it can; if
 // not, the source is opened again and the processor does.
-func (t *Transcoder) Open(ctx context.Context, open MSEOpener) (MSEStream, error) {
+//
+// repair: the source is H.264 that a webview's decoder gives up on. RepairPack
+// puts right how the camera packs it (mend.go) and leaves the pictures alone;
+// if nothing is wrong there, or with RepairPictures, the pictures are damaged:
+// the processor decodes them, carries on past the damage, and they are encoded
+// again.
+func (t *Transcoder) Open(ctx context.Context, repair int, open MSEOpener) (MSEStream, error) {
+	if repair == RepairPack {
+		src, err := open(ctx, repairOffer)
+		if err != nil {
+			return nil, err
+		}
+		m := mend(src)
+		pctx, cancel := context.WithTimeout(ctx, startTimeout)
+		found, err := m.peek(pctx)
+		cancel()
+		if err != nil {
+			m.Close()
+			return nil, fmt.Errorf("stream: no video from the source: %w", err)
+		}
+		if found || !strings.Contains(m.Mime(), "avc1") {
+			return m, nil
+		}
+		m.Close()
+	}
 	if !t.Available() {
 		return nil, fmt.Errorf("%w: not possible on this computer", ErrConvert)
 	}
@@ -82,12 +117,16 @@ func (t *Transcoder) Open(ctx context.Context, open MSEOpener) (MSEStream, error
 	}
 	release := sync.OnceFunc(func() { <-t.slots })
 	var err error
-	for _, hw := range [][]string{t.hwaccel, nil} {
+	offer, decoders := transcodeOffer, [][]string{t.hwaccel, nil}
+	if repair > 0 {
+		offer, decoders = repairOffer, [][]string{nil}
+	}
+	for _, hw := range decoders {
 		var src MSEStream
-		if src, err = open(ctx, transcodeOffer); err != nil {
+		if src, err = open(ctx, offer); err != nil {
 			break
 		}
-		if !strings.Contains(src.Mime(), "hvc1") && !strings.Contains(src.Mime(), "hev1") {
+		if m := src.Mime(); !strings.Contains(m, "hvc1") && !strings.Contains(m, "hev1") && !(repair > 0 && strings.Contains(m, "avc1")) {
 			release()
 			return src, nil
 		}
@@ -126,6 +165,9 @@ type converted struct {
 	first  []byte
 	cancel context.CancelFunc
 	done   chan struct{}
+	// in and out are the clocks of the camera's video and of this one,
+	// which count the same stream time (-copyts).
+	in, out mediaclock.Clock
 	// err says why the video ended; set before msgs is closed.
 	err error
 }
@@ -167,6 +209,7 @@ func (t *Transcoder) start(ctx context.Context, src MSEStream, hw []string, rele
 		defer close(fed)
 		defer in.Close()
 		for b := init; ; {
+			c.in.See(b, time.Now())
 			if audio != nil {
 				var sound []byte
 				b, sound = audio.split(b)
@@ -206,6 +249,7 @@ func (t *Transcoder) start(ctx context.Context, src MSEStream, hw []string, rele
 			head, err = audio.join(head)
 		}
 		if err == nil {
+			c.out.See(head, time.Now())
 			c.first = head
 			close(started)
 		}
@@ -214,6 +258,7 @@ func (t *Transcoder) start(ctx context.Context, src MSEStream, hw []string, rele
 		for err == nil {
 			var msg []byte
 			if msg, err = readUntil(out, "mdat"); err == nil {
+				c.out.See(msg, time.Now())
 				select {
 				case c.msgs <- msg:
 				case <-run.Done():
@@ -260,6 +305,16 @@ func (t *Transcoder) start(ctx context.Context, src MSEStream, hw []string, rele
 }
 
 func (c *converted) Mime() string { return c.mime }
+
+// Behind is how much later than the camera's a converted picture comes.
+func (c *converted) Behind() time.Duration {
+	in, ok := c.in.Zero()
+	out, ok2 := c.out.Zero()
+	if !ok || !ok2 {
+		return 0
+	}
+	return max(0, out.Sub(in))
+}
 
 func (c *converted) Next(ctx context.Context) ([]byte, error) {
 	if b := c.first; b != nil {
@@ -319,7 +374,7 @@ func h264Mime(init []byte, source string) (string, error) {
 	codecs := []string{fmt.Sprintf("avc1.%02X%02X%02X", init[i+5], init[i+6], init[i+7])}
 	if _, list, ok := strings.Cut(source, `codecs="`); ok {
 		for _, c := range strings.Split(strings.TrimSuffix(list, `"`), ",") {
-			if c = strings.TrimSpace(c); c != "" && !strings.HasPrefix(c, "hvc1") && !strings.HasPrefix(c, "hev1") {
+			if c = strings.TrimSpace(c); c != "" && !strings.HasPrefix(c, "hvc1") && !strings.HasPrefix(c, "hev1") && !strings.HasPrefix(c, "avc1") {
 				codecs = append(codecs, c)
 			}
 		}

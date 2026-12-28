@@ -8,6 +8,7 @@ import { cure } from './health.ts';
 import type { VideoStep } from './diag.ts';
 import { HevcFilter } from './hevc.ts';
 import { Keyframes } from './keyframes.ts';
+import { MediaClock } from './media-clock.ts';
 
 const CODECS = ['avc1.640029', 'avc1.64002A', 'avc1.640033', 'hvc1.1.6.L153.B0', 'mp4a.40.2', 'mp4a.40.5', 'flac', 'opus'];
 /** Keep this much media behind the playhead. */
@@ -142,6 +143,9 @@ function rangesOf(b: TimeRanges): Array<[number, number]> {
   return out;
 }
 
+/** From drawing a box to seeing it, seconds (measured on screenshots). */
+const PAINT_S = 0.015;
+
 export class MsePlayer implements Player {
   private ws: MseSocket | null = null;
   private ms: MediaSource | null = null;
@@ -154,6 +158,10 @@ export class MsePlayer implements Player {
   private readonly floor = new LagFloor();
   private readonly keys = new Keyframes();
   private readonly hevc = new HevcFilter();
+  private readonly clock = new MediaClock();
+  onglued?: () => void;
+  /** Milliseconds a converted picture came after the camera's. */
+  private behind = 0;
   private joined = false;
   /** The gateway's WebSocket opened. */
   private linked = false;
@@ -226,6 +234,8 @@ export class MsePlayer implements Player {
             } catch {
               reject(new Error(UNSUPPORTED));
             }
+          } else if (msg.type === 'behind') {
+            this.behind = Number(msg.value) || 0;
           } else if (msg.type === 'ended') {
             this.ended = msg.value;
           } else if (msg.type === 'error') {
@@ -234,12 +244,19 @@ export class MsePlayer implements Player {
           }
           return;
         }
+        const came = Date.now();
         this.bytes += (ev.data as ArrayBuffer).byteLength;
         const data = this.hevc.pass(ev.data as ArrayBuffer);
         // Waiting for a keyframe is the camera's silence, not the player's fault.
         if (!this.hevc.waiting) this.dataAt = performance.now();
         if (!data) return;
         this.keys.read(data);
+        if (this.onglued && this.keys.units) {
+          const tell = this.onglued;
+          this.onglued = undefined;
+          if (this.keys.units.includes('+') && !this.isHevc()) return tell();
+        }
+        if (this.keys.newest >= 0) this.clock.add(this.keys.newest, came);
         this.queue.push(data);
         this.pump();
       };
@@ -297,7 +314,16 @@ export class MsePlayer implements Player {
     } else if (what === 'play') this.play();
   }
 
+  shownAt(): number | null {
+    // Not the time of the last picture shown (requestVideoFrameCallback): what
+    // the page draws comes on screen with the next one.
+    const at = this.clock.at(this.video.currentTime + PAINT_S);
+    return at === null ? null : at - this.behind;
+  }
+
   lag(): number {
+    // After a decoding error the buffer is gone, and asking for it throws.
+    if (this.ms?.readyState !== 'open') return 0;
     const b = this.sb?.buffered;
     return b?.length ? Math.max(0, b.end(b.length - 1) - this.video.currentTime) : 0;
   }
@@ -399,8 +425,8 @@ export class MsePlayer implements Player {
     } catch {
       buffer = 'closed';
     }
-    const idle = ((performance.now() - this.dataAt) / 1000).toFixed(1);
-    return `${this.mime || 'no format yet'}, data ${idle} s ago, keyframe gap ${this.keys.gap.toFixed(1)} s, at ${v.currentTime.toFixed(1)}, skipped ${this.hevc.skipped}, buffer ${buffer}, error ${v.error ? `${v.error.code} ${v.error.message}`.trim() : 0}${this.ended ? `, core: ${this.ended}` : ''}`;
+    const idle = this.dataAt ? `data ${((performance.now() - this.dataAt) / 1000).toFixed(1)} s ago` : 'no data yet';
+    return `${this.mime || 'no format yet'}, ${idle}, keyframe gap ${this.keys.gap.toFixed(1)} s, first picture ${this.keys.units || 'none'}, at ${v.currentTime.toFixed(1)}, skipped ${this.hevc.skipped}, buffer ${buffer}, error ${v.error ? `${v.error.code} ${v.error.message}`.trim() : 0}${this.ended ? `, core: ${this.ended}` : ''}`;
   }
 
   isHevc(): boolean {

@@ -33,10 +33,20 @@ describe('Keyframes', () => {
     k.read(init);
     for (const s of [0, 1, 25, 26, 50]) k.read(frag(1, s * 90_000, s % 25 === 0));
     expect(k.gap).toBe(25);
+    expect(k.newest).toBe(50);
     expect(k.before(24)).toBe(0);
     expect(k.before(30)).toBe(25);
     expect(k.before(10)).toBeNull();
     expect(k.before(60)).toBe(50);
+  });
+  it('tells what the first picture is made of', () => {
+    const k = new Keyframes();
+    k.read(init);
+    const units = (...list: Part[]) => box('mdat', ...list.map((u) => [...u32(u.length), ...u]));
+    const moof = (at: number) => [...new Uint8Array(frag(1, at, true))].slice(0, -12);
+    k.read(buf(moof(0), units([0x67, 1, 2], [0x68, 3], [0x65, 9, 0, 0, 0, 1, 0x65, 8])));
+    k.read(buf(moof(9), units([0x61, 1])));
+    expect(k.units).toBe('7 8 5+');
   });
   it('ignores sound, whose every sample is a sync sample', () => {
     const k = new Keyframes();

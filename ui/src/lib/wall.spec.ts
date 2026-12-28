@@ -5,7 +5,9 @@ import { insertInSlot, inOrder, moveInList,
   pageSize,
   removeRow,
   tileAt,
+  bigPicture,
   fitCells,
+  panelUnder,
   ALL_LAYOUTS,
   TEMPLATES,
   addAllToSlots,
@@ -197,6 +199,20 @@ describe('saved views', () => {
       { id: 'v1', name: 'Gate', layout: '1+5', slots: ['a'], extraRows: 0 },
     ]);
     expect(parseViews('x')).toEqual([]);
+  });
+});
+
+describe('one camera and its details panel', () => {
+  it('fills the width, also when the stage is low', () => {
+    expect(bigPicture(1600, 900, false)).toEqual({ w: 1600, h: 900 });
+    expect(bigPicture(1600, 500, false)).toEqual({ w: 1600, h: 900 });
+  });
+  it('fits the screen in full screen', () => {
+    expect(bigPicture(1600, 450, true)).toEqual({ w: 800, h: 450 });
+  });
+  it('gives the panel what is left, or pushes it down', () => {
+    expect(panelUnder(600, 1000)).toEqual({ top: 614, h: 386 });
+    expect(panelUnder(900, 1000)).toEqual({ top: 914, h: 380 });
   });
 });
 

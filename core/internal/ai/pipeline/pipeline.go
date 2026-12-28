@@ -201,7 +201,11 @@ func (e *Engine) RunPeople(ctx context.Context, f *zone.Filter, specs []rules.Sp
 		}
 		rl.push(e, now, img, alive, gone, cnt, emit)
 		if e.Debug != nil {
-			e.Debug(debugFrame(now, img, alive, objs, cnt.CameraMoved(now)))
+			f := debugFrame(now, img, alive, objs, cnt.CameraMoved(now))
+			for i := range f.Tracks {
+				f.Tracks[i].Plate = pl.now(f.Tracks[i].ID)
+			}
+			e.Debug(f)
 		}
 		if every > 0 && time.Since(statsAt) >= every {
 			m := proto.Message{Type: proto.TypeStats, Frames: nFrames, DetectMs: float64(detTotal.Microseconds()) / 1000 / float64(max(nFrames, 1))}
@@ -288,13 +292,19 @@ type DebugTrack struct {
 	Score float32    `json:"score"`
 	Box   [4]float32 `json:"box"`
 	Lost  bool       `json:"lost,omitempty"`
+	// Det is what the detector saw on this very frame (Box is smoothed and
+	// trails a vehicle that turns or brakes).
+	Det [4]float32 `json:"-"`
+	// Plate is what its plate reads so far, "" until that is fairly sure.
+	Plate string `json:"plate,omitempty"`
 }
 
 func debugFrame(now time.Time, img *vision.RGB, alive []*track.Track, objs []proto.Message, moved bool) DebugFrame {
 	f := DebugFrame{T: now, W: img.W, H: img.H, Tracks: []DebugTrack{}, CameraMoved: moved, Image: img}
 	for _, t := range alive {
 		f.Tracks = append(f.Tracks, DebugTrack{ID: t.ID, Class: t.Class().String(), Score: t.Score,
-			Box: [4]float32{t.Box.X1, t.Box.Y1, t.Box.X2, t.Box.Y2}, Lost: t.Lost})
+			Box: [4]float32{t.Box.X1, t.Box.Y1, t.Box.X2, t.Box.Y2}, Lost: t.Lost,
+			Det: [4]float32{t.Det.X1, t.Det.Y1, t.Det.X2, t.Det.Y2}})
 	}
 	f.Objects = objs
 	return f
@@ -324,8 +334,8 @@ func (e *Engine) message(u appear.Update) proto.Message {
 	return m
 }
 
-// Render encodes a picture as JPEG (quality 85, long side at most MaxSide).
+// Render encodes a picture as JPEG (quality 85, long side at most EventSide).
 // Nothing is drawn on it and nothing is hidden.
 func (e *Engine) Render(p *appear.Picture) ([]byte, error) {
-	return p.Frame.JPEG(85, MaxSide)
+	return p.Frame.JPEG(85, EventSide)
 }

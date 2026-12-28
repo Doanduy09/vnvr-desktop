@@ -9,7 +9,7 @@ The **Live** page has the device list on the left and the live wall beside it. W
 - **Auto-tour:** turn on the switch and pick every 10, 20, 30 or 60 seconds.
 - **Cameras per row:** **Pages** (the default), or 2, 3 or 4 cameras per row to see every camera on one scrolling page.
 - **Arranging:** drag a camera from the device list onto a tile, or drag one tile to another place; the other cameras make room. Hold Alt while dropping to replace the camera instead.
-- **Info:** the switch in the toolbar shows the number, name, stream, bitrate and LIVE over each picture. It is off by default.
+- **Info:** the switch in the toolbar shows the number, name, stream, bitrate, LIVE and the H264c and H265c labels over each picture. It is off by default.
 - **Pin to the top:** pinned cameras come first and stay on screen while scrolling; one row at most.
 - **Single view:** double-click a tile or press Enter; double-click again or press Esc to go back to the grid. **Full screen:** F.
 - **Zoom into detail (up to 10×):** in single view, scroll where you want to look or use the magnifier button, then drag to move the picture. In the grid, hold Ctrl (⌘ on a Mac) while you scroll and drag. Click the zoom value (such as 2.0×) for the whole picture. Playback and event videos work the same way. HD shows more detail.
@@ -18,6 +18,30 @@ The **Live** page has the device list on the left and the live wall beside it. W
 Drag the right edge of the device list to make it wider or narrower (double-click the edge for the usual width); Playback uses the same width. Only the list scrolls: the search box and buttons stay put.
 
 Collapse the device list with **Hide devices** for more room.
+
+### Closing and opening the details
+
+A camera's details sit under the picture. Press the **down arrow** in the middle of the panel's top line to close them. Only an **up arrow** stays at the foot of the page; press it to open them again. VNVR remembers your choice.
+
+- A camera shown alone always fills the width, from the top. When there is not enough room the details are further down: scroll down, or press the up arrow at the foot of the picture.
+- The grid always fills the width too. In a low window, scroll down for the remaining rows of cameras.
+- With the details closed, listen, talk, snapshot and record are on the picture; point at it to see them.
+
+### Monitoring: boxes, counts and plates
+
+Turn on **Monitoring** in the toolbar to draw what the AI sees over the picture. It works in the grid, on every camera with AI on at once, and with one camera shown alone.
+
+- **AI label**, bright blue: the camera is being analysed. Grey: AI is on but the camera cannot be analysed right now, for example because its signal is lost. No label: AI is off for this camera. The label shows even when **Monitoring** is off.
+- **Counter** under the camera's name: ↙ is how many went in and ↗ how many went out today. Only cameras with a counting line have it.
+- **Boxes** around people and vehicles have a colour for each kind. On a camera that reads plates, the plate is right under the box.
+
+Click the word **Monitoring** beside the switch to choose what to show:
+
+- **AI for this camera:** turns AI on or off for the camera you are watching; in the grid, for the selected one. VNVR asks before turning it off, because the camera then does not count, read plates or alert. Past results and settings are kept, and recording is not affected.
+- **Plates just read:** each new plate floats up at the bottom left of the picture with the kind of vehicle, and stays for about 20 seconds. One camera alone shows up to 5 plates, the grid up to 3. Very small tiles show none.
+- **People**, **Vehicles**, **Counting lines and totals**, **Zones:** show or hide each kind. A greyed entry says why below it.
+
+Boxes on many cameras at once take more processing power. Turn on AI, draw counting lines and turn on plate reading on the **Monitor** page: see [Events and AI](events-and-ai.md).
 
 ### HD and SD
 

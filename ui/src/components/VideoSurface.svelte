@@ -25,7 +25,7 @@
   import { CLOSED, NO_VIDEO, supportedCodecs, UNSUPPORTED } from '../lib/video/mse.ts';
   import { native, NativePlayer } from '../lib/video/native.svelte.ts';
   import { NATIVE_STEADY_MS, NativeChoice, pictureLost } from '../lib/video/native-choice.ts';
-  import { graphics, HISTORY, STUCK_MS, videoReport, type VideoStep } from '../lib/video/diag.ts';
+  import { refusedPort, graphics, HISTORY, route, sentNothing, SILENT_TRIES, STUCK_MS, videoReport, type VideoStep } from '../lib/video/diag.ts';
   import { updates } from '../lib/updates.svelte.ts';
   import type { PictureZoom } from '../lib/zoom.svelte.ts';
   import { saveThumbFrom, saveThumbFromVideo } from '../lib/thumbs.ts';
@@ -70,13 +70,18 @@
     notice?: boolean;
     /** Set once a video has had no picture for a while: the text to send to the VNVR team. */
     report?: (() => string) | null;
+    /** The port on which the camera turns video away (diag.refusedPort), else 0. */
+    refused?: number;
+    /** The device sent no video at all, several times in a row. */
+    silent?: boolean;
     /** This computer cannot play H.265: 'converted' it arrives as H.264, 'sub'
-     *  the SD stream plays instead, 'none' nothing can. */
-    fallback?: '' | 'converted' | 'sub' | 'none';
+     *  the SD stream plays instead, 'none' nothing can,
+     *  'busy' too many others are being converted. A live view goes on trying. */
+    fallback?: '' | 'converted' | 'repaired' | 'sub' | 'none' | 'busy';
     /** The page can be opened behind this surface: H.265 may play in the app's own player, under it. */
     under?: boolean;
   }
-  let { deviceId, channel, stream, status = $bindable('connecting'), codec = $bindable(''), quality = $bindable(''), kbps = $bindable(0), fit = 'fill', aspect, playbackStart, speed = 1, thumbKey, track = $bindable(null), shown = $bindable(false), zoom, failed = $bindable(false), notice = true, held = $bindable(false), sound = false, hasSound = $bindable(false), report = $bindable(null), fallback = $bindable(''), under = false }: Props = $props();
+  let { deviceId, channel, stream, status = $bindable('connecting'), codec = $bindable(''), quality = $bindable(''), kbps = $bindable(0), fit = 'fill', aspect, playbackStart, speed = 1, thumbKey, track = $bindable(null), shown = $bindable(false), zoom, failed = $bindable(false), notice = true, held = $bindable(false), sound = false, hasSound = $bindable(false), report = $bindable(null), fallback = $bindable(''), refused = $bindable(0), silent = $bindable(false), under = false }: Props = $props();
 
   /** The frame on screen as a full-size JPEG (base64, no data: prefix), or null before the first frame. */
   export function frameJpeg(): string | null {
@@ -99,6 +104,16 @@
   /** Seconds the picture on screen runs behind what was received. */
   export function lag(): number {
     return player?.lag?.() ?? 0;
+  }
+
+  /** When the picture on screen reached this computer; null: not known. */
+  export function shownAt(): number | null {
+    return (bare ? mine ?? leaving : player)?.shownAt?.() ?? null;
+  }
+
+  /** Runs the picture this far behind (ms), for the AI's boxes to be in time. */
+  export function hold(ms: number): void {
+    mine?.hold(ms);
   }
 
   // Bitrate: bytes received over the last second.
@@ -214,6 +229,7 @@
       userAgent: navigator.userAgent,
       gpu: graphics(),
       codecs: MS ? supportedCodecs((m) => MS.isTypeSupported(m)) : 'no MediaSource',
+      connection: route(app.lookup(key).device),
       stream: used,
       codec,
       converted: converting,
@@ -231,7 +247,7 @@
 
   // A video that says it is offline has given up for now: no need to wait.
   $effect(() => {
-    const due = !shown && !failed && fallback !== 'none' && status !== 'login' && status !== 'locked' && (stuck || status === 'offline');
+    const due = !shown && !failed && (fallback !== 'none' || !playbackStart) && status !== 'login' && status !== 'locked' && (stuck || status === 'offline');
     report = due || restarts >= UNSTABLE ? reportText : null;
   });
 
@@ -255,6 +271,8 @@
   /** The stream really opened. */
   let used: StreamKind = 'main';
   let converting = false;
+  /** The open stream is H.264 that the core repairs. */
+  let repairing = 0;
 
   /** Whether H.265 of this stream is to be played as it comes. */
   const playsHevc = (s: StreamKind) => how === 'direct' || (how === 'auto' && decoding.plays(key, s));
@@ -306,7 +324,7 @@
    * will not take the stream next time either.
    */
   function undecodable(p: Player, msg: string): boolean {
-    if (converting || !p.isHevc?.()) return false;
+    if (converting || !p.isHevc?.()) return damaged();
     const code = msg === UNSUPPORTED ? 4 : (video.error?.code ?? 0);
     if (code !== 3 && code !== 4 && (msg === CLOSED || p.step?.() !== 'decode')) return false;
     return decoding.failed(key, used, {
@@ -316,8 +334,27 @@
     });
   }
 
+  /** Whether the H.264 broke the decoder, and is to be opened repaired instead. */
+  function damaged(): boolean {
+    if (converting) return false;
+    const steady = !!playingSince && Date.now() - playingSince >= STEADY_MS;
+    if (repairing) {
+      // Broken again by the decoder: the stronger repair. Anything else is
+      // the camera or the network, and this one stays.
+      return !steady && !!video.error && decoding.unrepaired(key, used);
+    }
+    const code = video.error?.code ?? 0;
+    if (code !== 3 && code !== 4) return false;
+    return decoding.brokeOn(key, used, { code: 3, pictures: !!video.getVideoPlaybackQuality?.().totalVideoFrames, steady });
+  }
+
   /** Opens the H.265 that does not decode here converted instead. */
   function convertInstead(why: string): void {
+    if (decoding.repair(key, used)) {
+      note(`${why}; repaired by the core next`);
+      playingSince = 0;
+      return replan();
+    }
     if (how === 'direct') {
       tellChoiceFailed();
       return reopen('reconnecting', '', `${why}; H.265 as it is was chosen`);
@@ -337,7 +374,36 @@
     again = `${step}: ${why}, after ${Math.round(played / 1000)} s`;
   }
 
+  /** Times in a row that the device sent nothing (diag.sentNothing). */
+  let silences = 0;
+  // Only a picture ends it: the core says playing before there is one.
+  $effect(() => {
+    if (!shown) return;
+    silences = 0;
+    silent = false;
+  });
+  /** Times in a row that no way of playing the stream worked. */
+  let deadEnds = 0;
+  /** The last conversion was turned down only for want of room. */
+  let crowded = false;
+  /** What `fallback` says once this plan shows a picture. */
+  let planned: typeof fallback = '';
+
   function unplayable(): void {
+    // A live tile never gives up: what stood in the way (the player starting
+    // again, four other conversions, a camera away) may be gone in a moment.
+    if (!playbackStart) {
+      decoding.forget(key);
+      h265.clear();
+      unconverted.clear();
+      native.retry(streamKey(stream));
+      choice.reset();
+      if (++deadEnds >= 2) fallback = crowded ? 'busy' : 'none';
+      const why = crowded ? 'no room to convert the H.265' : 'H.265 neither decoded nor converted';
+      crowded = false;
+      attempt = Math.min(attempt, 4); // at most 30 s apart: it may work any moment
+      return reopen('reconnecting', '', why);
+    }
     // The webview does say it plays H.265: no last word, start over later.
     if (canPlayHevc()) {
       decoding.forget(key);
@@ -351,7 +417,7 @@
     bare = false;
     fallback = 'none';
     status = 'offline';
-    if (playbackStart) failed = true;
+    failed = true;
   }
 
   /** Our player failed: the webview takes the tile, unless the picture had been fine until now. */
@@ -421,8 +487,11 @@
     if (!own && !next) return unplayable();
     used = own ? stream : next!.stream;
     converting = !own && next!.transcode;
-    fallback = used !== stream ? 'sub' : converting ? 'converted' : '';
-    const transcode = converting ? { transcode: true } : {};
+    repairing = own || converting ? 0 : decoding.repair(key, used);
+    planned = used !== stream ? 'sub' : converting ? 'converted' : repairing ? 'repaired' : '';
+    // Said that nothing works: that stands until there is a picture.
+    if (deadEnds < 2) fallback = planned;
+    const transcode = converting ? { transcode: true } : repairing ? { repair: repairing } : {};
     tries++;
     try {
       const opening = playbackStart
@@ -457,7 +526,10 @@
         // The core's own words (stream/transcode.go), or the gateway's when
         // it has no H.265 to send. Sound alone means the same: the camera's
         // video is not what it said (ONVIF cannot say H.265).
-        if (converting && msg.includes('stream: convert:')) return failedH265();
+        if (converting && msg.includes('stream: convert:')) {
+          crowded = msg.includes('too many videos');
+          return failedH265();
+        }
         if (!converting && (msg.includes('H265') || msg === NO_VIDEO) && !playsHevc(used)) return failedH265();
         const why = p.detail ? `${msg} (${p.detail()})` : msg;
         // Without a decoder the gateway has nothing to send: the choice cannot work.
@@ -465,10 +537,18 @@
         if (undecodable(p, msg)) return convertInstead(why);
         reopen('reconnecting', '', why);
       }, !playbackStart);
+      if (!converting && !repairing && !playbackStart) {
+        p.onglued = () => {
+          if (gen !== generation || !decoding.glued(key, used)) return;
+          note('glued H.264; repaired by the core next');
+          replan();
+        };
+      }
       player = p;
-      const res = await within(p.start().then(() => 'ok' as const), converting ? CONVERT_TIMEOUT_MS : START_TIMEOUT_MS);
+      const res = await within(p.start().then(() => 'ok' as const), converting || repairing ? CONVERT_TIMEOUT_MS : START_TIMEOUT_MS);
       if (gen !== generation) return;
       if (res === 'timeout') {
+        if (repairing) decoding.unrepaired(key, used);
         reopen('offline', t('The device did not answer in time.'), `no video in time (${p.detail?.() ?? ''})`);
         return;
       }
@@ -521,6 +601,8 @@
   }
 
   function playing(): void {
+    refused = deadEnds = 0;
+    fallback = planned;
     status = 'playing';
     check = false;
     playingSince ||= Date.now();
@@ -560,6 +642,9 @@
     const played = playingSince ? Date.now() - playingSince : 0;
     if (played >= STEADY_MS) attempt = 0;
     restarts = played >= STEADY_MS ? 0 : restarts + 1;
+    refused = refusedPort(log);
+    silences = sentNothing(log) ? silences + 1 : 0;
+    silent = silences >= SILENT_TRIES;
     note(played ? `${log || next} (played ${Math.round(played / 1000)} s)` : log || next);
     playingSince = 0;
     const quick = quickReopen(!!playbackStart, next, played);
@@ -647,6 +732,8 @@
     unconverted.clear();
     told = false;
     choice.reset();
+    deadEnds = silences = 0;
+    silent = false;
     fallback = '';
     reason = '';
     check = false;

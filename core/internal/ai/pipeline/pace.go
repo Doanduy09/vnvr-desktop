@@ -18,9 +18,12 @@ import (
 const (
 	// paceSeconds is the longest burst held; paceBytes bounds its memory.
 	paceSeconds = 3
-	paceBytes   = 96 << 20
+	paceBytes   = 128 << 20
 	// paceCatchUp shortens the step while more than a second waits.
 	paceCatchUp = 0.8
+	// paceSettle shortens it while anything waits at all: a burst at the start
+	// would otherwise keep the analysis that far behind for good.
+	paceSettle = 0.9
 )
 
 type pacer struct {
@@ -121,8 +124,11 @@ func (p *pacer) run() {
 			return
 		}
 		step := p.step
-		if waiting > p.fps {
+		switch {
+		case waiting > p.fps:
 			step = time.Duration(float64(step) * paceCatchUp)
+		case waiting > 0:
+			step = time.Duration(float64(step) * paceSettle)
 		}
 		due = start.Add(step)
 		// The consumer, not the stream, is the slow one: keep up with now.

@@ -60,7 +60,20 @@ html, body { overflow: hidden; }
 .app-strip__item[aria-current="true"] svg { color: var(--brand); }
 .app-strip__item--off svg { color: var(--warn); }
 .app-wall__detail { flex: none; height: clamp(260px, 36vh, 380px); margin: 0 var(--space-2) var(--space-2); display: flex; min-height: 0; }
-.app-wall__detail > * { flex: 1; min-width: 0; }
+.app-wall__detail > :not(.app-panel-arrow) { flex: 1; min-width: 0; }
+.app-wall__detail { position: relative; margin-top: 6px; }
+/* The arrow on the panel's top line; closed, it is all that is left of it. */
+.app-panel-arrow { position: absolute; top: 0; left: 50%; z-index: 6; transform: translate(-50%, -50%); display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border: 1px solid var(--line-100); border-radius: 0; background: var(--bg-100); color: var(--ink-subtle); cursor: pointer; }
+.app-panel-arrow:hover { color: var(--ink); background: var(--bg-200); }
+.app-panel-arrow:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.app-wall__closed { flex: none; position: relative; height: 13px; margin: 5px var(--space-2) 0; }
+/* The open panel is further down: the arrow lies over the foot of the pictures. */
+.app-wall__far { flex: none; position: relative; height: 0; z-index: 6; }
+.app-wall__far .app-panel-arrow { top: -20px; }
+.app-wall__closed::before { content: ''; position: absolute; inset: 0 0 auto; border-top: 1px solid var(--line-100); }
+.app-toolbar__swap { display: grid; align-items: center; justify-items: start; }
+.app-toolbar__swap > * { grid-area: 1 / 1; }
+.app-toolbar__swap:not(.app-toolbar__swap--back) > .vn-btn, .app-toolbar__swap--back > .app-toolbar__group { visibility: hidden; }
 
 /* Right panel */
 .app-inspector { display: flex; flex-direction: column; min-height: 100%; }
@@ -110,6 +123,9 @@ html, body { overflow: hidden; }
    marks where, and what lies in front of it lets it through while it plays. */
 .app-under { position: absolute; inset: 0; pointer-events: none; }
 .app-hole { background: transparent !important; }
+/* The background while there are holes, cut out where the pictures are. */
+.app-sheet { position: fixed; inset: 0; z-index: -1; pointer-events: none; background: var(--bg-000); }
+.app-sheet--black { background: #000; }
 /* Digital zoom (lib/zoom.svelte.ts): a zoomed picture is moved by dragging. */
 .app-tile.app-zoom { cursor: grab; touch-action: none; }
 .app-tile.app-zoom--moving, .app-tile.app-zoom--moving * { cursor: grabbing; }
@@ -134,17 +150,28 @@ html, body { overflow: hidden; }
 .app-tile__btn { font: inherit; width: 24px; height: 20px; padding: 0; border: 0; border-radius: var(--radius-sm); background: var(--video-scrim); color: var(--on-video); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
 .app-tile__btn--text { width: auto; min-width: 28px; padding: 0 6px; font-size: 11px; font-weight: 700; letter-spacing: .02em; }
 .app-tile__btn:focus-visible { outline: 2px solid var(--video-ring); outline-offset: 1px; }
+/* In the grid the buttons are smaller, to stay on one line and leave the picture free. */
+.app-cell:not(.app-cell--max) .app-tile__actions { gap: 2px; }
+.app-cell:not(.app-cell--max) .app-tile__btn { width: 20px; height: 18px; }
+.app-cell:not(.app-cell--max) .app-tile__btn svg { width: 12px; height: 12px; }
+.app-cell:not(.app-cell--max) .app-tile__btn--text { width: auto; min-width: 22px; padding: 0 4px; font-size: 10px; }
+/* Number plates: the text font, whose 0 is plain. The data font's has a mark
+   inside and reads as an 8. */
+.vn-plate, input.vn-plate { font-family: var(--font-sans); font-variant-numeric: tabular-nums; letter-spacing: .03em; }
 .app-tile__num { font-family: var(--font-mono); }
 /* The camera name on a tile wraps (up to the tile's width) instead of being cut. */
 .app-tile .vn-tile__top { align-items: flex-start; }
-.app-tile .app-tile__name { flex: 0 1 auto; min-width: 0; height: auto; min-height: 20px; padding-top: 2px; padding-bottom: 2px; white-space: normal; overflow-wrap: anywhere; align-items: flex-start; }
+/* Every label of the top row is as high as LIVE. */
+.app-tile .vn-tile__top > :is(.vn-chip, .vn-badge) { box-sizing: border-box; height: 22px; }
+.app-tile .vn-tile__top > .app-tile__name { flex: 0 1 auto; min-width: 0; height: auto; min-height: 22px; padding-top: 3px; padding-bottom: 3px; white-space: normal; overflow-wrap: anywhere; align-items: flex-start; }
+.app-tile .app-tile__name > span { line-height: 16px; }
 .app-tile .app-tile__name .app-tile__num { flex: none; }
 .app-tile .vn-tile__top > :not(.app-tile__name, .app-spacer) { flex: none; }
 /* A narrow tile gives its name the room: LIVE becomes a red dot (its word stays for screen readers). */
 @container (max-width: 300px) {
-  .app-tile .app-tile__live { width: 10px; height: 10px; padding: 0; margin-top: 5px; border-radius: 50%; }
+  .app-tile .vn-tile__top > .app-tile__live { width: 10px; height: 10px; padding: 0; margin-top: 6px; border-radius: 50%; }
   .app-tile .app-tile__live-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .app-tile .app-tile__name { font-size: 11px; line-height: 14px; }
+  .app-tile .app-tile__name { font-size: 11px; }
 }
 .app-tile--empty { border: 1px dashed var(--line-100); background: transparent; box-sizing: border-box; }
 .app-tile--empty .vn-tile__state { color: var(--ink-subtle); }
@@ -152,7 +179,7 @@ html, body { overflow: hidden; }
 .app-tile__state--login small { font-size: 11px; opacity: .8; text-align: center; padding: 0 var(--space-2); }
 .app-tile.app-tile--empty .vn-tile__state span { background: none; padding: 0; font-weight: 500; }
 .app-tile.app-tile--empty .vn-tile__state svg { width: 22px; height: 22px; opacity: .7; }
-.app-tile__state--failed small { font-size: 11px; opacity: .8; text-align: center; padding: 0 var(--space-2); }
+.app-tile__state--failed small, .app-tile__state--off small { font-size: 11px; line-height: 1.35; opacity: .8; text-align: center; padding: 0 var(--space-2); }
 .app-tile__state--failed button { pointer-events: auto; z-index: 2; }
 .app-spin { animation: app-spin 1s linear infinite; }
 @keyframes app-spin { to { transform: rotate(360deg); } }
@@ -178,18 +205,24 @@ html, body { overflow: hidden; }
 .app-tree__play[aria-pressed="true"] { background: var(--brand-soft); color: var(--brand); }
 /* The Live toolbar stays on one line however narrow (the AI panel takes
    300px). LiveWall's fitToolbar raises data-tight while it does not fit:
-   1 the AI button's label, 2 the auto-tour label, 3 the camera count. The
-   view's name shortens (ellipsis) only past that. */
+   1 the AI button's label, 2 the camera count, 3 the auto-tour label,
+   4 a second line, with the auto-tour label back. */
 .app-toolbar--wall { flex-wrap: nowrap; }
 .app-toolbar--wall > * { flex-shrink: 0; }
+/* The switches' names look like the Monitoring button beside its switch (GuardMenu). */
+.app-toolbar--wall .vn-switch { gap: var(--space-2); font-size: 12px; font-weight: 600; line-height: 16px; color: var(--ink-muted); white-space: nowrap; }
+.app-toolbar--wall .vn-switch:hover { color: var(--ink); }
 .app-toolbar--wall > .app-toolbar__only, .app-toolbar--wall > .app-viewbar { flex-shrink: 1; min-width: 0; }
-.app-toolbar--wall .app-viewbar__btn { min-width: 0; }
+.app-toolbar--wall > .app-toolbar__only { max-width: none; }
+.app-toolbar--wall[data-tight="4"] { flex-wrap: wrap; row-gap: var(--space-1); }
+.app-toolbar--wall[data-tight="4"] > * { max-width: 100%; }
+.app-toolbar--wall .app-viewbar__btn { min-width: 0; max-width: none; }
 .app-toolbar--wall .app-viewbar__btn > :not(.app-viewbar__name) { flex: none; }
-.app-toolbar--wall:is([data-tight="1"], [data-tight="2"], [data-tight="3"]) .app-toolbar__ai-label,
-.app-toolbar--wall:is([data-tight="2"], [data-tight="3"]) .app-toolbar__tour-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.app-toolbar--wall:is([data-tight="1"], [data-tight="2"], [data-tight="3"]) .app-toolbar__ai { width: var(--control-md); justify-content: center; position: relative; }
-.app-toolbar--wall:is([data-tight="1"], [data-tight="2"], [data-tight="3"]) .app-toolbar__ai-dot { position: absolute; top: 4px; right: 4px; }
-.app-toolbar--wall[data-tight="3"] .app-toolbar__count { display: none; }
+.app-toolbar--wall:is([data-tight="1"], [data-tight="2"], [data-tight="3"], [data-tight="4"]) .app-toolbar__ai-label,
+.app-toolbar--wall[data-tight="3"] .app-toolbar__tour-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.app-toolbar--wall:is([data-tight="1"], [data-tight="2"], [data-tight="3"], [data-tight="4"]) .app-toolbar__ai { width: var(--control-md); justify-content: center; position: relative; }
+.app-toolbar--wall:is([data-tight="1"], [data-tight="2"], [data-tight="3"], [data-tight="4"]) .app-toolbar__ai-dot { position: absolute; top: 4px; right: 4px; }
+.app-toolbar--wall:is([data-tight="2"], [data-tight="3"], [data-tight="4"]) .app-toolbar__count { display: none; }
 .app-toolbar__count { display: inline-flex; align-items: center; height: var(--control-sm, 26px); padding: 0 10px; border: 1px solid var(--line-100); border-radius: var(--radius-full); font-size: 12px; color: var(--ink-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .app-toolbar__only { display: inline-flex; align-items: center; gap: var(--space-1); max-width: 260px; height: var(--control-sm, 26px); padding: 0 4px 0 10px; border-radius: var(--radius-full); background: var(--brand-soft); color: var(--brand); font-size: 12px; font-weight: 600; }
 .app-toolbar__only > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -438,6 +471,16 @@ html, body { overflow: hidden; }
 .app-grid--flow { position: static; transform: none; left: auto; padding-bottom: var(--space-2); }
 .app-cell--pinned { position: sticky; top: 0; z-index: 2; box-shadow: 0 6px 16px rgb(0 0 0 / .35); border-radius: var(--radius-md); }
 .app-tile__pin { padding: 0 5px; }
+/* AI is on for this camera; grey while it is not being analysed. A very narrow
+   tile keeps the sign alone, and no count. */
+.app-tile .vn-chip.app-tile__ai { --neon: #2ff3e6; gap: 3px; padding: 0 6px; background: rgb(0 118 132 / .72); color: #fff; font-weight: 600; letter-spacing: .04em; text-shadow: 0 0 4px var(--neon), 0 0 9px var(--neon); box-shadow: inset 0 0 0 1.5px #a6fff8, inset 0 0 7px rgb(47 243 230 / .8), 0 0 5px rgb(47 243 230 / .9), 0 0 12px rgb(47 243 230 / .6); }
+.app-tile .app-tile__ai svg { color: #e2fffd; filter: drop-shadow(0 0 2px var(--neon)); }
+.app-tile .vn-chip.app-tile__ai--idle { background: rgb(0 0 0 / .5); color: #cbd5e1; text-shadow: none; box-shadow: inset 0 0 0 1px rgb(203 213 225 / .5); }
+.app-tile .app-tile__ai--idle svg { color: inherit; filter: none; }
+@container (max-width: 200px) {
+  .app-tile .app-tile__ai-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .app-tile .lg-tags, .app-tile .pf, .app-tile__state--off small { display: none; }
+}
 /* Labels on video: lighter scrim so less of the picture is covered. */
 .app-tile .vn-chip, .app-tile .app-tile__btn { background: rgb(0 0 0 / .32); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
 .app-tile .app-tile__btn:hover { background: rgb(0 0 0 / .55); }
@@ -525,7 +568,12 @@ html, body { overflow: hidden; }
 /* Maximize without re-layout: the grid stays as it is; the chosen tile is
    placed over the stage and the others keep their size, just invisible. */
 .app-grid { position: static; }
-.app-stage--max { overflow: hidden; }
+.app-stage--max, .app-stage--panel { overflow: hidden auto; }
+.app-stage--max:not(.app-stage--scroll), .app-stage--panel:not(.app-stage--scroll) { scrollbar-width: none; }
+.app-stage--max::-webkit-scrollbar, .app-stage--panel:not(.app-stage--scroll)::-webkit-scrollbar { display: none; }
+.app-stage--max { scrollbar-gutter: auto; scrollbar-width: none; }
+/* Only the big picture and its panel make the stage scroll, not the grid behind. */
+.app-stage--max .app-grid { height: 0; overflow: hidden; padding: 0; }
 .app-cell--hidden { display: block; visibility: hidden; pointer-events: none; }
 .app-cell--max { position: absolute; z-index: 5; }
 /* Live search: the toolbar button (a red dot while it watches) and a tile with a match. */
@@ -798,7 +846,7 @@ img[data-zoom] { cursor: zoom-in; }
 
 /* Under a maximized camera: its details and latest events, in the room the
    16:9 picture leaves. Laid over the stage, so the video never resizes. */
-.app-band-slot { position: absolute; z-index: 4; overflow: hidden; }
+.app-band-slot { position: absolute; left: 0; right: 0; z-index: 4; }
 /* Over the maximized picture: ‹ › to the recorder's other cameras, shown on hover. */
 .app-maxnav { position: absolute; z-index: 5; pointer-events: none; }
 .app-tile__replay { border-radius: var(--radius-sm); background: var(--brand-fill); color: var(--on-brand, #fff); letter-spacing: .04em; font-variant-numeric: tabular-nums; }
@@ -1066,13 +1114,15 @@ html[data-chrome] .app-setup__inner { padding-top: 48px; }
 .vn-seg button { white-space: nowrap; }
 .app-seg--fixed { flex: none; flex-wrap: nowrap; }
 
-/* Tabs keep their words on one line; a narrow row scrolls sideways. */
-.app-page .vn-tabs { overflow-x: auto; flex-shrink: 0; }
+/* Tabs keep their words on one line; in a narrow window they go on to a second
+   row. No scrolling: overflow-x also turns on a vertical scrollbar, for the 1px
+   the underline hangs over the line. */
+.app-page .vn-tabs { flex-wrap: wrap; column-gap: var(--space-5); row-gap: 0; flex-shrink: 0; }
 .app-page .vn-tabs button { white-space: nowrap; flex-shrink: 0; }
 
 /* Second screen: the toolbar button, and the window itself (MonitorRoot). */
-.app-toolbar--wall:is([data-tight="1"], [data-tight="2"], [data-tight="3"]) .app-toolbar__screen-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.app-toolbar--wall:is([data-tight="1"], [data-tight="2"], [data-tight="3"]) .app-toolbar__screen { width: var(--control-md); justify-content: center; }
+.app-toolbar--wall:is([data-tight="1"], [data-tight="2"], [data-tight="3"], [data-tight="4"]) .app-toolbar__screen-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.app-toolbar--wall:is([data-tight="1"], [data-tight="2"], [data-tight="3"], [data-tight="4"]) .app-toolbar__screen { width: var(--control-md); justify-content: center; }
 .app-monitor { position: fixed; inset: 0; background: #000; overflow: hidden; display: flex; align-items: center; justify-content: center; }
 .app-monitor--idle, .app-monitor--idle * { cursor: none; }
 .app-monitor__stage { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }

@@ -209,7 +209,7 @@ func (a *App) playbackOpen(ctx context.Context, s *rpc.Session, raw json.RawMess
 	}
 	ref := &streamRef{}
 	a.streams[name] = ref
-	ticket, converted, err := a.issue(name, p.Transcode)
+	ticket, converted, err := a.issue(name, p.Transcode, p.Repair)
 	if err != nil {
 		a.scheduleIdleLocked(name, ref)
 		a.streamMu.Unlock()

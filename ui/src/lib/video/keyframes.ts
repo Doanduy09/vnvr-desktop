@@ -43,19 +43,45 @@ export function videoTrack(v: DataView, moov: Box): { id: number; mdia: Box; sca
 /** sample_is_non_sync_sample in a sample's flags. */
 const NON_SYNC = 0x10000;
 
+function unitsOf(v: DataView, mdat: Box): string {
+  const out: string[] = [];
+  for (let i = mdat.at + 8; i + 5 <= mdat.end && out.length < 12; ) {
+    const size = v.getUint32(i);
+    if (!size || i + 4 + size > mdat.end) return `${out.join(' ')} broken`.trim();
+    let glued = '';
+    for (let k = i + 5; k + 3 < i + 4 + size && !glued; k++) if (v.getUint32(k) === 1) glued = '+';
+    out.push(`${v.getUint8(i + 4) & 31}${glued}`);
+    i += 4 + size;
+  }
+  return out.join(' ');
+}
+
 export class Keyframes {
   private track = 0;
   private scale = 0;
   private times: number[] = [];
   /** Seconds between the last two keyframes (0: fewer than two seen). */
   gap = 0;
+  /** Stream time of the newest picture, seconds (-1: none yet). */
+  newest = -1;
+  /**
+   * What the first picture is made of, for the video report: the types of its
+   * NAL units (H.264: 7 and 8 are the parameters no decoder can do without,
+   * 5 a whole picture), and "+" after one that holds others glued to it.
+   */
+  units = '';
 
   /** Reads one message of the stream: the init segment or media fragments. */
   read(data: ArrayBuffer): void {
     const v = new DataView(data);
+    let ours = false;
     for (const b of boxes(v, 0, v.byteLength)) {
       if (b.type === 'moov') this.init(v, b);
-      else if (b.type === 'moof' && this.scale) for (const traf of inside(v, b, 'traf')) this.fragment(v, traf);
+      else if (b.type === 'moof' && this.scale) {
+        const seen = this.newest;
+        for (const traf of inside(v, b, 'traf')) this.fragment(v, traf);
+        ours = this.newest !== seen;
+      } else if (b.type === 'mdat' && ours && !this.units) this.units = unitsOf(v, b);
     }
   }
 
@@ -71,6 +97,9 @@ export class Keyframes {
     const tfdt = inside(v, traf, 'tfdt')[0];
     const trun = inside(v, traf, 'trun')[0];
     if (!tfhd || !tfdt || !trun || v.getUint32(tfhd.at + 12) !== this.track) return;
+    const dts = v.getUint8(tfdt.at + 8) === 1 ? Number(v.getBigUint64(tfdt.at + 12)) : v.getUint32(tfdt.at + 12);
+    const time = dts / this.scale;
+    this.newest = time;
     // Only the first sample counts: a live fragment is one picture.
     const run = v.getUint32(trun.at + 8) & 0xffffff;
     let at = trun.at + 16 + (run & 0x1 ? 4 : 0);
@@ -85,8 +114,6 @@ export class Keyframes {
       flags = v.getUint32(tfhd.at + 16 + (head & 0x1 ? 8 : 0) + (head & 0x2 ? 4 : 0) + (head & 0x8 ? 4 : 0) + (head & 0x10 ? 4 : 0));
     }
     if (flags & NON_SYNC) return;
-    const dts = v.getUint8(tfdt.at + 8) === 1 ? Number(v.getBigUint64(tfdt.at + 12)) : v.getUint32(tfdt.at + 12);
-    const time = dts / this.scale;
     if (this.times.length) this.gap = time - this.times[this.times.length - 1];
     this.times.push(time);
   }

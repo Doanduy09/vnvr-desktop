@@ -116,7 +116,7 @@ func (s *Sidecar) MSE(ctx context.Context, name, codecs string) (MSEStream, erro
 		switch msg.Type {
 		case "mse":
 			sctx, done := s.stall.reading(context.Background(), name)
-			return &MSE{ws: ws, mime: msg.Value, ctx: sctx, done: done}, nil
+			return mend(&MSE{ws: ws, mime: msg.Value, ctx: sctx, done: done}), nil
 		case "error":
 			ws.CloseNow()
 			return nil, fmt.Errorf("stream: media server: %s", firstLine([]byte(msg.Value)))
