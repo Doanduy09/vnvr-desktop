@@ -3712,5 +3712,9 @@
   "No camera on this page reads plates.": "Chưa camera nào trên trang này bật đọc biển số.",
   "Click a camera first to turn its AI on or off here.": "Bấm chọn một camera để bật tắt AI của camera đó tại đây.",
   "Until AI is on again, this camera detects nothing: no count, no plate, no visit and no alert. What passes meanwhile is missing from the logs.": "Đến khi bật lại AI, camera này không nhận diện gì: không đếm, không đọc biển số, không ghi lượt ra vào và không cảnh báo. Xe và người đi qua trong lúc đó sẽ không có trong nhật ký.",
-  "Past results, their pictures and the camera's settings are kept. Recording is not affected.": "Kết quả cũ, ảnh và cấu hình của camera được giữ nguyên. Ghi hình không bị ảnh hưởng."
+  "Past results, their pictures and the camera's settings are kept. Recording is not affected.": "Kết quả cũ, ảnh và cấu hình của camera được giữ nguyên. Ghi hình không bị ảnh hưởng.",
+  "Stop adding and close?": "Dừng thêm và đóng?",
+  "The device being added now is finished first. The ones still waiting are not added. Devices already added stay.": "Thiết bị đang thêm sẽ được làm xong. Những thiết bị đang chờ sẽ không được thêm. Thiết bị đã thêm vẫn được giữ.",
+  "Keep adding": "Thêm tiếp",
+  "Stop and close": "Dừng và đóng"
 }

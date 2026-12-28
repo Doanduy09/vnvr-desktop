@@ -32,6 +32,10 @@
   let started = $state(false);
   let running = $state(false);
   let stopping = $state(false);
+  /** Close was pressed while adding: ask first. */
+  let asking = $state(false);
+  /** Confirmed: the dialog closes once the device being added is done. */
+  let closing = false;
 
   $effect(() => {
     if (!open) return;
@@ -41,7 +45,7 @@
       password = '';
       groupId = app.addDeviceGroupId;
       startNumber = app.devices.length + 1;
-      started = running = stopping = false;
+      started = running = stopping = asking = closing = false;
     });
   });
 
@@ -75,8 +79,19 @@
       }
       await app.reloadDevices();
     } finally {
-      running = false;
+      running = asking = false;
+      if (closing) onclose(!left.length);
     }
+  }
+
+  function close() {
+    if (running) asking = true;
+    else onclose(!left.length);
+  }
+
+  function stopAndClose() {
+    closing = stopping = true;
+    asking = false;
   }
 
   function skip(f: Found) {
@@ -91,7 +106,7 @@
   }
 </script>
 
-<Dialog {open} title={t('{count, plural, one {Add # device} other {Add # devices}}', { count: list.length })} locked={running} onclose={() => onclose(!left.length)}>
+<Dialog {open} title={t('{count, plural, one {Add # device} other {Add # devices}}', { count: list.length })} persistent onclose={close}>
   <form id="batch-device-form" class="vn-col" onsubmit={submit} novalidate>
     {#if started}
       <div class="app-ai-dl" role="status">
@@ -180,6 +195,14 @@
     {:else}
       <button class="vn-btn vn-btn--primary vn-btn--lg" onclick={() => onclose(true)}>{t('Done')}</button>
     {/if}
+  {/snippet}
+</Dialog>
+
+<Dialog open={open && asking} size="sm" title={t('Stop adding and close?')} onclose={() => (asking = false)}>
+  <p>{t('The device being added now is finished first. The ones still waiting are not added. Devices already added stay.')}</p>
+  {#snippet footer()}
+    <button class="vn-btn" onclick={() => (asking = false)}>{t('Keep adding')}</button>
+    <button class="vn-btn vn-btn--primary" onclick={stopAndClose}>{t('Stop and close')}</button>
   {/snippet}
 </Dialog>
 
