@@ -91,6 +91,8 @@
   let liveFallback = $state<'' | 'converted' | 'repaired' | 'sub' | 'none' | 'busy'>('');
   /** The camera turns video away on this port. */
   let refused = $state(0);
+  /** It takes the connection, or should, and sends no video. */
+  let silent = $state(false);
   let pbFallback = $state<'' | 'converted' | 'repaired' | 'sub' | 'none' | 'busy'>('');
   let surface = $state<{ frame(): Promise<string | null>; lag(): number; shownAt(): number | null; hold(ms: number): void } | undefined>();
   let liveSound = $state(false);
@@ -302,7 +304,7 @@
     {/if}
     {#if live}
       {#key `${device.id}:${channel.index}`}
-        <VideoSurface deviceId={device.id} channel={channel.index} {stream} fit={original ? 'contain' : 'fill'} {aspect} thumbKey={channelKey ?? undefined} {zoom} bind:this={surface} bind:status bind:codec bind:quality bind:kbps bind:shown bind:held bind:track sound={listening} bind:hasSound={liveSound} bind:report bind:fallback={liveFallback} bind:refused under />
+        <VideoSurface deviceId={device.id} channel={channel.index} {stream} fit={original ? 'contain' : 'fill'} {aspect} thumbKey={channelKey ?? undefined} {zoom} bind:this={surface} bind:status bind:codec bind:quality bind:kbps bind:shown bind:held bind:track sound={listening} bind:hasSound={liveSound} bind:report bind:fallback={liveFallback} bind:refused bind:silent under />
       {/key}
     {/if}
 
@@ -323,6 +325,8 @@
       <div data-theme="dark" class="vn-tile__state app-tile__state--off"><VideoOff /><span>{t('This computer cannot play H.265.')}</span><small>{t('Set the video to H.264 in the camera settings.')}</small></div>
     {:else if refused && status !== 'playing'}
       <div data-theme="dark" class="vn-tile__state app-tile__state--off"><VideoOff /><span>{t('The camera refuses the video connection (port {port}).', { port: refused })}</span><small>{t('Turn on RTSP in the camera or recorder, on this port.')}</small></div>
+    {:else if silent && status !== 'playing' && !offline}
+      <div data-theme="dark" class="vn-tile__state app-tile__state--off"><VideoOff /><span>{t('The device sends no video.')}</span><small>{maximized ? t('It may be busy or out of connections. Close other apps that watch it, or restart it. VNVR keeps trying.') : t('It may be busy or out of connections.')}</small></div>
     {:else if offline}
       <div data-theme="dark" class="vn-tile__state app-tile__state--off"><VideoOff /><span>{t('Signal lost')}</span></div>
     {:else if status === 'login' || status === 'locked'}

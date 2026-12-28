@@ -25,7 +25,7 @@
   import { CLOSED, NO_VIDEO, supportedCodecs, UNSUPPORTED } from '../lib/video/mse.ts';
   import { native, NativePlayer } from '../lib/video/native.svelte.ts';
   import { NATIVE_STEADY_MS, NativeChoice, pictureLost } from '../lib/video/native-choice.ts';
-  import { refusedPort, graphics, HISTORY, STUCK_MS, videoReport, type VideoStep } from '../lib/video/diag.ts';
+  import { refusedPort, graphics, HISTORY, route, sentNothing, SILENT_TRIES, STUCK_MS, videoReport, type VideoStep } from '../lib/video/diag.ts';
   import { updates } from '../lib/updates.svelte.ts';
   import type { PictureZoom } from '../lib/zoom.svelte.ts';
   import { saveThumbFrom, saveThumbFromVideo } from '../lib/thumbs.ts';
@@ -72,6 +72,8 @@
     report?: (() => string) | null;
     /** The port on which the camera turns video away (diag.refusedPort), else 0. */
     refused?: number;
+    /** The device sent no video at all, several times in a row. */
+    silent?: boolean;
     /** This computer cannot play H.265: 'converted' it arrives as H.264, 'sub'
      *  the SD stream plays instead, 'none' nothing can,
      *  'busy' too many others are being converted. A live view goes on trying. */
@@ -79,7 +81,7 @@
     /** The page can be opened behind this surface: H.265 may play in the app's own player, under it. */
     under?: boolean;
   }
-  let { deviceId, channel, stream, status = $bindable('connecting'), codec = $bindable(''), quality = $bindable(''), kbps = $bindable(0), fit = 'fill', aspect, playbackStart, speed = 1, thumbKey, track = $bindable(null), shown = $bindable(false), zoom, failed = $bindable(false), notice = true, held = $bindable(false), sound = false, hasSound = $bindable(false), report = $bindable(null), fallback = $bindable(''), refused = $bindable(0), under = false }: Props = $props();
+  let { deviceId, channel, stream, status = $bindable('connecting'), codec = $bindable(''), quality = $bindable(''), kbps = $bindable(0), fit = 'fill', aspect, playbackStart, speed = 1, thumbKey, track = $bindable(null), shown = $bindable(false), zoom, failed = $bindable(false), notice = true, held = $bindable(false), sound = false, hasSound = $bindable(false), report = $bindable(null), fallback = $bindable(''), refused = $bindable(0), silent = $bindable(false), under = false }: Props = $props();
 
   /** The frame on screen as a full-size JPEG (base64, no data: prefix), or null before the first frame. */
   export function frameJpeg(): string | null {
@@ -227,6 +229,7 @@
       userAgent: navigator.userAgent,
       gpu: graphics(),
       codecs: MS ? supportedCodecs((m) => MS.isTypeSupported(m)) : 'no MediaSource',
+      connection: route(app.lookup(key).device),
       stream: used,
       codec,
       converted: converting,
@@ -371,6 +374,14 @@
     again = `${step}: ${why}, after ${Math.round(played / 1000)} s`;
   }
 
+  /** Times in a row that the device sent nothing (diag.sentNothing). */
+  let silences = 0;
+  // Only a picture ends it: the core says playing before there is one.
+  $effect(() => {
+    if (!shown) return;
+    silences = 0;
+    silent = false;
+  });
   /** Times in a row that no way of playing the stream worked. */
   let deadEnds = 0;
   /** The last conversion was turned down only for want of room. */
@@ -632,6 +643,8 @@
     if (played >= STEADY_MS) attempt = 0;
     restarts = played >= STEADY_MS ? 0 : restarts + 1;
     refused = refusedPort(log);
+    silences = sentNothing(log) ? silences + 1 : 0;
+    silent = silences >= SILENT_TRIES;
     note(played ? `${log || next} (played ${Math.round(played / 1000)} s)` : log || next);
     playingSince = 0;
     const quick = quickReopen(!!playbackStart, next, played);
@@ -719,7 +732,8 @@
     unconverted.clear();
     told = false;
     choice.reset();
-    deadEnds = 0;
+    deadEnds = silences = 0;
+    silent = false;
     fallback = '';
     reason = '';
     check = false;

@@ -179,7 +179,7 @@ html, body { overflow: hidden; }
 .app-tile__state--login small { font-size: 11px; opacity: .8; text-align: center; padding: 0 var(--space-2); }
 .app-tile.app-tile--empty .vn-tile__state span { background: none; padding: 0; font-weight: 500; }
 .app-tile.app-tile--empty .vn-tile__state svg { width: 22px; height: 22px; opacity: .7; }
-.app-tile__state--failed small { font-size: 11px; opacity: .8; text-align: center; padding: 0 var(--space-2); }
+.app-tile__state--failed small, .app-tile__state--off small { font-size: 11px; line-height: 1.35; opacity: .8; text-align: center; padding: 0 var(--space-2); }
 .app-tile__state--failed button { pointer-events: auto; z-index: 2; }
 .app-spin { animation: app-spin 1s linear infinite; }
 @keyframes app-spin { to { transform: rotate(360deg); } }
@@ -479,7 +479,7 @@ html, body { overflow: hidden; }
 .app-tile .app-tile__ai--idle svg { color: inherit; filter: none; }
 @container (max-width: 200px) {
   .app-tile .app-tile__ai-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-  .app-tile .lg-tags, .app-tile .pf { display: none; }
+  .app-tile .lg-tags, .app-tile .pf, .app-tile__state--off small { display: none; }
 }
 /* Labels on video: lighter scrim so less of the picture is covered. */
 .app-tile .vn-chip, .app-tile .app-tile__btn { background: rgb(0 0 0 / .32); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }

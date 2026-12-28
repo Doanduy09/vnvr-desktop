@@ -31,6 +31,8 @@ export function graphics(): string {
 export function scrub(text: string): string {
   return text
     .replace(/\b[a-z][a-z0-9+.-]*:\/\/[^\s"']+/gi, '<url>')
+    // Not the camera: a tunnel's end on this computer.
+    .replace(/(?<![\w./])127(?:\.\d{1,3}){3}(?::\d+)?/g, '<this computer>')
     .replace(/(?<![\w./])(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?/g, '<ip>');
 }
 
@@ -44,11 +46,39 @@ export function refusedPort(error: string): number {
   return m && !/^(127\.|\[::1\])/.test(m[1]!) ? Number(m[2]) : 0;
 }
 
+/** This many failures in a row without an answer: the tile says so. */
+export const SILENT_TRIES = 3;
+
+/**
+ * Whether the device took, or should have taken, the video connection and then
+ * sent nothing or hung up. It is busy, out of connections or badly reached:
+ * this computer's decoder has nothing to do with it.
+ */
+export function sentNothing(error: string): boolean {
+  return /streams: (?:(?:read|write) tcp |dial tcp .*(?:timeout|timed out|did not properly respond|unreachable|no route)|(?:unexpected )?EOF)/.test(error);
+}
+
+/** How this computer reaches the device, without saying where it is. */
+export function route(d: { host: string; link?: string; remote?: unknown } | undefined): string {
+  if (!d) return 'not known';
+  if (d.remote) return 'through a Hub';
+  if (d.link) return `vendor P2P (${d.link})`;
+  const ip = d.host.match(/^(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/);
+  if (!ip) return /^[\da-f:[\]]*:[\da-f:[\]]*$/i.test(d.host) ? 'direct, IPv6 address' : 'direct, host name';
+  const [a, b] = [Number(ip[1]), Number(ip[2])];
+  if (a === 127) return 'direct, this computer';
+  if (a === 100 && b >= 64 && b < 128) return 'direct, VPN or carrier address';
+  const local = a === 10 || (a === 172 && b >= 16 && b < 32) || (a === 192 && b === 168) || (a === 169 && b === 254);
+  return local ? 'direct, local network' : 'direct, internet address';
+}
+
 export interface Facts {
   version: string;
   userAgent: string;
   gpu: string;
   codecs: string;
+  /** route() */
+  connection: string;
   stream: string;
   codec: string;
   /** The core converts the H.265 to H.264. */
@@ -73,6 +103,7 @@ export function videoReport(f: Facts): string {
       `Graphics: ${f.gpu}`,
       `Playable: ${f.codecs || 'none'}`,
       `Stream: ${f.playback ? 'recording' : 'live'} ${f.stream} ${f.codec || 'codec not known'}${f.converted ? ', converted to H.264' : ''}${f.chosen && f.chosen !== 'auto' ? `, decoding chosen: ${f.chosen}` : ''}`,
+      `Connection: ${f.connection}`,
       `Stuck at: ${f.step} (${f.status}, try ${f.attempts}, ${f.seconds} s without a picture)`,
       `Player: ${f.player || 'none'}`,
       `Video: ${f.video}`,

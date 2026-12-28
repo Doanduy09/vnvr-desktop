@@ -807,6 +807,8 @@ export class MockCore implements Transport {
     this.noticeSeq = 3;
   }
 
+  /** Demo: by device id, the media server's words when it cannot get the video. */
+  readonly videoErrors = new Map<string, string>();
   private refusedLogin = new Set<string>();
 
   /** Makes the device refuse its stored login on a checked live.open (as when
@@ -1090,8 +1092,9 @@ export class MockCore implements Transport {
     if (p.check && this.refusedLogin.has(p.deviceId)) throw new RpcError(ErrorCode.DeviceAuth, 'Wrong user name or password.');
     const trackId = `t${++this.seq}`;
     this.tracks.set(trackId, { deviceId: p.deviceId, channel: p.channel, state: 'playing' });
-    const url = `mock:${this.opts.videoUrl}`;
-    this.emitLater({ method: 'stream.state', params: { trackId, state: 'playing' } });
+    const broken = this.videoErrors.get(p.deviceId);
+    const url = broken ? `mock:error:${encodeURIComponent(broken)}` : `mock:${this.opts.videoUrl}`;
+    if (!broken) this.emitLater({ method: 'stream.state', params: { trackId, state: 'playing' } });
     this.hub.tracksChanged();
     return {
       trackId,

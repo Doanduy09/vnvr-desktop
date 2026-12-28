@@ -39,6 +39,7 @@ Xem thông báo trên ô camera hoặc khi thêm thiết bị:
 |---|---|
 | **Mất tín hiệu** | Camera hoặc kênh đang ngoại tuyến trên đầu ghi. Kiểm tra camera trên đầu ghi. |
 | **Đang kết nối lại…** | VNVR đang tự thử lại; thường do mạng chập chờn. |
+| **Thiết bị không gửi hình.** | Thiết bị không trả lời hoặc tự ngắt kết nối video vài lần liên tiếp: đang quá tải, hết lượt kết nối, hoặc đường mạng tới thiết bị yếu. Tắt các app khác đang xem thiết bị, chuyển sang **SD**, rồi khởi động lại đầu ghi hoặc camera nếu vẫn vậy. VNVR vẫn tự thử lại. |
 | Sai tên đăng nhập hoặc mật khẩu | Nhập lại tài khoản của thiết bị (gỡ và thêm lại thiết bị). |
 | Thiết bị đã khóa tài khoản này | Đợi vài phút rồi thử lại; nhiều thiết bị tự khóa sau vài lần sai mật khẩu. |
 | Không kết nối được thiết bị | Kiểm tra địa chỉ, cổng, và máy tính có cùng mạng với thiết bị. |
