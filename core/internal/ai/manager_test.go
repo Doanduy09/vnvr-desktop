@@ -45,6 +45,7 @@ func fakeSidecar() {
 	}()
 	eng := &pipeline.Engine{NewDetector: func() pipeline.Detector { return aitest.Detector{} }, StatsEvery: -1}
 	srv := &server.Server{Token: os.Getenv(proto.TokenEnv), Engine: eng, Provider: "cpu", Model: "fake"}
+	fakeGPU(eng, srv)
 	_ = srv.Serve(ctx, ln)
 }
 

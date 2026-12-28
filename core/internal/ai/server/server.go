@@ -31,6 +31,9 @@ type Server struct {
 	HWAccel  string // ffmpeg -hwaccel value, "" for software
 	Provider string // reported in ready
 	Model    string
+	// Current, when set, gives both as they are now (the CPU may have taken
+	// over from the GPU).
+	Current func() (provider, model string)
 	// PlateModel names the plate models (ready line) when Engine.Plates is set.
 	PlateModel string
 	// FaceModel names the face models when Engine.Faces is set, and Embed
@@ -195,7 +198,22 @@ func (s *Server) handle(ctx context.Context, c net.Conn) {
 		return
 	}
 
-	ready := proto.Message{Type: proto.TypeReady, Provider: s.Provider, Model: s.Model}
+	current := func() (string, string) {
+		if s.Current != nil {
+			return s.Current()
+		}
+		return s.Provider, s.Model
+	}
+	// Every stats line says what runs the detector now.
+	send := emit
+	emit = func(m proto.Message) {
+		if m.Type == proto.TypeStats {
+			m.Provider, m.Model = current()
+		}
+		send(m)
+	}
+	ready := proto.Message{Type: proto.TypeReady}
+	ready.Provider, ready.Model = current()
 	if h.Plates && s.Engine.Plates != nil {
 		ready.PlateModel = s.PlateModel
 	}

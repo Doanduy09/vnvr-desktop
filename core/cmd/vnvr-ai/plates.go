@@ -31,7 +31,11 @@ const (
 var plateDetFile string
 
 // ortPlateModel adapts a session to plate.Model.
-type ortPlateModel struct{ s *ort.Session }
+type ortPlateModel struct {
+	s interface {
+		Run(in ...ort.Tensor) ([]ort.Tensor, error)
+	}
+}
 
 func (m ortPlateModel) Run(shape []int64, f32 []float32, u8 []byte) ([][]int64, [][]float32, error) {
 	out, err := m.s.Run(ort.Tensor{Shape: shape, Data: f32, U8: u8})
@@ -64,11 +68,12 @@ func loadPlates(rt *ort.Runtime, dir string, threads int, accel bool) (factory f
 	// CoreML, same reads); the OCR stays on the CPU (CoreML does not take
 	// its uint8 input).
 	threads = max(threads, 2)
-	det, err := rt.NewSession(detB, ort.Options{Threads: threads, Accelerate: accel})
+	size := plateInputSide(detFile)
+	det, err := rt.Open(detB, ort.ModelOptions{Options: ort.Options{Threads: threads, Accelerate: accel},
+		Warm: []int64{1, 3, int64(size), int64(size)}, OnFallback: gpuLost(detFile)})
 	if err != nil {
 		return nil, "", nil, fmt.Errorf("plate detector: %w", err)
 	}
-	size := plateInputSide(detFile)
 	ocr, err := rt.NewSession(ocrB, ort.Options{Threads: threads})
 	if err != nil {
 		det.Close()

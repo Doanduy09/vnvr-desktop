@@ -32,8 +32,8 @@ import (
 	"time"
 )
 
-// maxAsset bounds one download (the Windows runtime zip is ~70 MB).
-const maxAsset = 200 << 20
+// maxAsset bounds one download (the DirectML package is 202 MB).
+const maxAsset = 256 << 20
 
 type modelEntry struct {
 	File    string `json:"file"`
@@ -48,6 +48,21 @@ type runtimeTarget struct {
 	SHA256 string `json:"sha256"`
 	Lib    string `json:"lib"` // path inside the archive
 	As     string `json:"as"`  // file name to write
+	// Bundle is a second archive whose files go next to the library
+	// (DirectML on Windows).
+	Bundle *bundle `json:"bundle"`
+}
+
+type bundle struct {
+	URL     string       `json:"url"`
+	SHA256  string       `json:"sha256"`
+	License string       `json:"license"`
+	Files   []bundleFile `json:"files"`
+}
+
+type bundleFile struct {
+	Lib string `json:"lib"` // path inside the archive
+	As  string `json:"as"`  // file name to write
 }
 
 type manifest struct {
@@ -107,31 +122,51 @@ func run(root, tgt string, modelsOnly bool, client *http.Client) error {
 	if !ok {
 		return fmt.Errorf("no ONNX Runtime pinned for %s", tgt)
 	}
-	dst := filepath.Join(root, "core", "third_party", "bin", tgt, t.As)
-	stamp := dst + ".sha256"
-	if b, err := os.ReadFile(stamp); err == nil && strings.TrimSpace(string(b)) == t.SHA256 {
-		if _, err := os.Stat(dst); err == nil {
-			fmt.Printf("onnxruntime %s (%s): up to date\n", m.OnnxRuntime.Version, tgt)
+	dir := filepath.Join(root, "core", "third_party", "bin", tgt)
+	name := fmt.Sprintf("onnxruntime %s (%s)", m.OnnxRuntime.Version, tgt)
+	if err := fetchArchive(client, name, dir, t.URL, t.SHA256, m.OnnxRuntime.License, []bundleFile{{Lib: t.Lib, As: t.As}}); err != nil {
+		return err
+	}
+	if b := t.Bundle; b != nil {
+		return fetchArchive(client, b.Files[0].As+" ("+tgt+")", dir, b.URL, b.SHA256, b.License, b.Files)
+	}
+	return nil
+}
+
+// fetchArchive writes files of one pinned archive to dir, unless they are
+// there from that same archive. The archive's digest is pinned, not the
+// files': <first file>.sha256 remembers which archive they came from.
+func fetchArchive(client *http.Client, name, dir, url, sum, license string, files []bundleFile) error {
+	stamp := filepath.Join(dir, files[0].As+".sha256")
+	if b, err := os.ReadFile(stamp); err == nil && strings.TrimSpace(string(b)) == sum {
+		have := true
+		for _, f := range files {
+			if _, err := os.Stat(filepath.Join(dir, f.As)); err != nil {
+				have = false
+			}
+		}
+		if have {
+			fmt.Printf("%s: up to date\n", name)
 			return nil
 		}
 	}
-	archive, err := download(client, t.URL, t.SHA256)
+	archive, err := download(client, url, sum)
 	if err != nil {
-		return fmt.Errorf("onnxruntime: %w", err)
+		return fmt.Errorf("%s: %w", name, err)
 	}
-	lib, err := extract(archive, t.URL, t.Lib)
-	if err != nil {
-		return fmt.Errorf("onnxruntime: %w", err)
+	for _, f := range files {
+		b, err := extract(archive, url, f.Lib)
+		if err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+		if err := writeFile(filepath.Join(dir, f.As), b, 0o755); err != nil {
+			return err
+		}
 	}
-	if err := writeFile(dst, lib, 0o755); err != nil {
+	if err := writeFile(stamp, []byte(sum+"\n"), 0o644); err != nil {
 		return err
 	}
-	// The archive's digest is pinned, not the library's: remember which
-	// archive the library came from.
-	if err := writeFile(stamp, []byte(t.SHA256+"\n"), 0o644); err != nil {
-		return err
-	}
-	fmt.Printf("onnxruntime %s (%s): %s, %s\n", m.OnnxRuntime.Version, tgt, dst, m.OnnxRuntime.License)
+	fmt.Printf("%s: %s, %s\n", name, filepath.Join(dir, files[0].As), license)
 	return nil
 }
 
@@ -152,6 +187,16 @@ func readManifest(p string) (*manifest, error) {
 	for k, t := range m.OnnxRuntime.Targets {
 		if len(t.SHA256) != 64 || t.As == "" || filepath.Base(t.As) != t.As || !strings.HasPrefix(t.URL, "https://") {
 			return nil, fmt.Errorf("manifest: runtime target %s is incomplete", k)
+		}
+		if b := t.Bundle; b != nil {
+			if len(b.SHA256) != 64 || b.License == "" || len(b.Files) == 0 || !strings.HasPrefix(b.URL, "https://") {
+				return nil, fmt.Errorf("manifest: bundle of runtime target %s is incomplete", k)
+			}
+			for _, f := range b.Files {
+				if f.Lib == "" || f.As == "" || filepath.Base(f.As) != f.As {
+					return nil, fmt.Errorf("manifest: bundle of runtime target %s has a bad file", k)
+				}
+			}
 		}
 	}
 	return &m, nil
@@ -213,10 +258,10 @@ func download(client *http.Client, url, want string) ([]byte, error) {
 	return b, nil
 }
 
-// extract returns one file from a .tgz or .zip archive.
+// extract returns one file from a .tgz, .zip or .nupkg archive.
 func extract(archive []byte, url, name string) ([]byte, error) {
 	switch {
-	case strings.HasSuffix(url, ".zip"):
+	case strings.HasSuffix(url, ".zip"), strings.HasSuffix(url, ".nupkg"): // a NuGet package is a zip
 		zr, err := zip.NewReader(bytes.NewReader(archive), int64(len(archive)))
 		if err != nil {
 			return nil, err

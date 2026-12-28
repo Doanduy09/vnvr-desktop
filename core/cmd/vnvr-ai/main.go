@@ -33,6 +33,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"syscall"
 	"time"
 
@@ -70,7 +71,7 @@ func main() {
 		near     = flag.Float64("near", 0, "tracker distance match, in box sides (-file; 0: default, <0: off)")
 		legacy   = flag.Bool("legacy-count", false, "count without the rules of 2026-12-21 (riders, short crossings) (-file; to compare)")
 		maxSide  = flag.Int("maxside", pipeline.MaxSide, "long side of decoded frames (-file; tests only)")
-		accel    = flag.Bool("accel", true, "use the platform's accelerator (CoreML) when available")
+		accel    = flag.Bool("accel", true, "use the platform's accelerator (CoreML, DirectML) when available")
 		hw       = flag.Bool("hwdecode", true, "decode video with the GPU when available")
 		threads  = flag.Int("threads", 1, "CPU threads per inference")
 		file     = flag.String("file", "", "analyse this video file instead of serving")
@@ -103,6 +104,7 @@ func main() {
 		lvl = slog.LevelDebug
 	}
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: lvl}))
+	slog.SetDefault(log)
 
 	var (
 		eng     *pipeline.Engine
@@ -220,7 +222,7 @@ func main() {
 		os.Exit(2)
 	}
 	fmt.Printf("listening %s\n", ln.Addr())
-	srv := &server.Server{Token: token, Engine: eng, FFmpeg: ff, HWAccel: hwaccel, Provider: info.provider, Model: info.model, PlateModel: info.plateModel, Logger: log}
+	srv := &server.Server{Token: token, Engine: eng, FFmpeg: ff, HWAccel: hwaccel, Provider: info.provider, Model: info.model, Current: info.current, PlateModel: info.plateModel, Logger: log}
 	if info.faces != nil {
 		srv.FaceModel, srv.Embed = face.ModelName, info.faces.embed
 	}
@@ -262,10 +264,18 @@ func wrapDetector(eng *pipeline.Engine, tiles string) error {
 type setupInfo struct {
 	version, model, provider, plateModel string
 	faces                                *faces // nil: no face models
+	// current gives provider and model as they are now: they change when
+	// the CPU takes over from the GPU (nil: they never do).
+	current func() (provider, model string)
+}
+
+// gpuLost logs that the CPU took over model name from the GPU.
+func gpuLost(name string) func(error) {
+	return func(err error) { slog.Warn("GPU not used, the CPU takes over", "model", name, "err", err) }
 }
 
 // ortModel adapts an ONNX Runtime session to vision.Model.
-type ortModel struct{ s *ort.Session }
+type ortModel struct{ s *ort.Model }
 
 func (m ortModel) Run(shape []int64, data []float32) ([][]float32, error) {
 	_, out, err := m.RunShaped(shape, data)
@@ -295,7 +305,11 @@ func loadRuntime(lib string) (*ort.Runtime, error) {
 	if lib == "" {
 		return nil, errors.New("ONNX Runtime library not found (run scripts/fetch-ai or pass -ort)")
 	}
-	return ort.Load(lib)
+	rt, err := ort.Load(lib)
+	if err == nil && rt.DirectMLError() != nil {
+		slog.Warn("GPU not used", "err", rt.DirectMLError())
+	}
+	return rt, err
 }
 
 func setup(modelsDir, lib, which string, accel bool, threads int) (*pipeline.Engine, setupInfo, func(), error) {
@@ -310,7 +324,7 @@ func setup(modelsDir, lib, which string, accel bool, threads int) (*pipeline.Eng
 		return nil, info, nil, err
 	}
 	info.version = rt.Version()
-	useAccel := accel && rt.HasCoreML()
+	useAccel := accel && rt.HasAccelerator()
 	name, size := modelNano, 416
 	switch which {
 	case "s", "m", "x":
@@ -335,12 +349,28 @@ func setup(modelsDir, lib, which string, accel bool, threads int) (*pipeline.Eng
 		rt.Close()
 		return nil, info, nil, fmt.Errorf("model %s: %w (run scripts/fetch-ai or pass -models)", name, err)
 	}
-	det, err := rt.NewSession(detBytes, ort.Options{Threads: threads, Accelerate: useAccel})
+	// Without the GPU, "auto" means the model made for the CPU, also when
+	// the GPU fails later (same input and outputs; tiny takes ~4x as long).
+	cpuName, cpuBytes := name, []byte(nil)
+	if which == "auto" && name == modelTiny && rt.HasDirectML() {
+		if b, err := os.ReadFile(filepath.Join(modelsDir, modelNano)); err == nil {
+			cpuName, cpuBytes = modelNano, b
+		}
+	}
+	det, err := rt.Open(detBytes, ort.ModelOptions{Options: ort.Options{Threads: threads, Accelerate: useAccel},
+		CPUModel: cpuBytes, Warm: []int64{1, 3, int64(size), int64(size)}, OnFallback: gpuLost(name)})
 	if err != nil {
 		rt.Close()
 		return nil, info, nil, err
 	}
-	info.model, info.provider = name[:len(name)-len(".onnx")], det.Provider
+	info.current = func() (string, string) {
+		p, n := det.Provider(), name
+		if p == "cpu" {
+			n = cpuName
+		}
+		return p, strings.TrimSuffix(n, ".onnx")
+	}
+	info.provider, info.model = info.current()
 	eng := &pipeline.Engine{NewDetector: func() pipeline.Detector { return vision.NewYOLOX(ortModel{det}, size) }}
 	plates, plateName, closePlates, err := loadPlates(rt, modelsDir, threads, useAccel)
 	if err != nil {

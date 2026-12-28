@@ -34,6 +34,10 @@ func TestRunYOLOX(t *testing.T) {
 	}
 	for _, acc := range []bool{false, true} {
 		s, err := r.NewSession(model, Options{Threads: 1, Accelerate: acc})
+		if err != nil && acc && r.HasDirectML() {
+			t.Log("no GPU for DirectML:", err) // Open falls back (TestOpenRealModel)
+			continue
+		}
 		if err != nil {
 			t.Fatal(err)
 		}

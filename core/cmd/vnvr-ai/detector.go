@@ -32,7 +32,8 @@ func setupDetector(path, lib string, accel bool, threads int) (*pipeline.Engine,
 		if err != nil {
 			return nil, info, nil, err
 		}
-		info = setupInfo{version: rt.Version(), model: m.Name, provider: sess.Provider}
+		info = setupInfo{version: rt.Version(), model: m.Name, provider: sess.Provider(),
+			current: func() (string, string) { return sess.Provider(), m.Name }}
 		eng := &pipeline.Engine{NewDetector: func() pipeline.Detector { return detector.NewPack(m, ortModel{sess}) }}
 		return eng, info, func() { sess.Close(); rt.Close() }, nil
 	case detector.TypeHTTP:
@@ -51,7 +52,7 @@ func setupDetector(path, lib string, accel bool, threads int) (*pipeline.Engine,
 }
 
 // openPack checks a pack and loads its model into a session.
-func openPack(dir, lib string, accel bool, threads int) (*ort.Runtime, *detector.Manifest, *ort.Session, error) {
+func openPack(dir, lib string, accel bool, threads int) (*ort.Runtime, *detector.Manifest, *ort.Model, error) {
 	m, err := detector.ReadManifest(dir)
 	if err != nil {
 		return nil, nil, nil, err
@@ -64,7 +65,7 @@ func openPack(dir, lib string, accel bool, threads int) (*ort.Runtime, *detector
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	sess, err := rt.NewSession(b, ort.Options{Threads: threads, Accelerate: accel && rt.HasCoreML()})
+	sess, err := rt.Open(b, ort.ModelOptions{Options: ort.Options{Threads: threads, Accelerate: accel && rt.HasAccelerator()}, OnFallback: gpuLost(m.Name)})
 	if err != nil {
 		rt.Close()
 		return nil, nil, nil, err

@@ -42,6 +42,36 @@ Cài bộ cài (cùng mạng LAN với đầu ghi nếu muốn thử thiết b�
 - [ ] Dùng bình thường thì Windows Firewall không hỏi mở cổng (core chỉ nghe 127.0.0.1; nhận bàn giao qua mạng mới mở tạm một cổng LAN).
 - [ ] Khởi động lại Windows: dịch vụ tự chạy trước khi đăng nhập.
 
+## 3. Đo AI trên GPU (DirectML)
+
+Phần DirectML được viết và build chéo trên Mac, **chưa từng chạy trên Windows**. Làm mục này trên máy có GPU thật trước khi phát hành. Ghi lại CPU, GPU, bản driver và bản Windows.
+
+Mở PowerShell ở thư mục cài VNVR, chuẩn bị một video có người và xe dài khoảng 1 phút (`$v`):
+
+```powershell
+$v = "C:\test\clip.mp4"
+.\vnvr-ai.exe -file $v > gpu.jsonl                       # GPU, Tiny
+.\vnvr-ai.exe -file $v -model nano > gpu-nano.jsonl      # GPU, Nano
+.\vnvr-ai.exe -file $v -accel=false > cpu.jsonl          # CPU, Nano (như các bản trước)
+.\vnvr-ai.exe -file $v -accel=false -model tiny > cpu-tiny.jsonl
+```
+
+Mỗi lần chạy in ra stderr:
+
+- dòng `vnvr-ai ready … provider=directml`. Nếu là `provider=cpu` thì dòng `GPU not used` ngay trước đó nói lý do;
+- dòng cuối `per-frame=… ms`, gồm cả giải mã. Chạy mỗi lệnh 3 lần, lấy số giữa.
+
+So **cùng model**: `gpu-nano` với `cpu`, và `gpu` với `cpu-tiny`. Số người và xe tìm được phải gần như nhau.
+
+- [ ] **Kết quả đúng:** trong repo, `go test -run TestOpenRealModel -v ./internal/ai/ort` (từ `core/`, đặt `VNVR_ORT_LIB` và `VNVR_AI_MODELS`) in `provider directml` và độ lệch so với CPU.
+- [ ] **Nhiều camera:** bật AI cho 1, 4, 8 rồi 16 camera. Ở trang AI ghi khung/giây và thời gian phát hiện của từng camera; trong Task Manager ghi CPU của `vnvr-ai` và GPU. Số camera tối đa là mức mà mọi camera còn đủ 5 khung/giây. Từ đó sửa `recommendedMax` (đang là 8, chưa kiểm chứng).
+- [ ] **Chạy trong dịch vụ:** trang AI phải hiện DirectML khi `vnvr-core` chạy như dịch vụ Windows, kể cả sau khi khởi động lại máy mà chưa đăng nhập.
+- [ ] **Mất GPU khi đang chạy:** bấm `Win+Ctrl+Shift+B` (khởi động lại driver màn hình), hoặc `dxcap -forcetdr` (cần tính năng Graphics Tools của Windows). Sự kiện vẫn phải tới liên tục, trang AI có thể chuyển sang CPU.
+- [ ] **Không có GPU dùng được:** đổi tên `ai\DirectML.dll` rồi khởi động lại dịch vụ, và thử trên máy ảo. AI phải chạy bằng CPU.
+- [ ] **Máy ngủ rồi thức dậy**, và **cập nhật driver** khi AI đang chạy: AI vẫn chạy tiếp.
+- [ ] **Chạy 24 giờ** với số camera thường dùng: bộ nhớ của `vnvr-ai` không tăng dần.
+- [ ] **Laptop hai GPU:** xem Task Manager để biết GPU nào được dùng (VNVR lấy GPU đầu tiên).
+
 ## Bộ cài build trên Mac
 
 Bộ cài từ `scripts/build-windows-on-mac.sh` chưa từng chạy trên Windows. Trước khi công bố phải cài thử,

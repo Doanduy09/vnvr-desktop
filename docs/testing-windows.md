@@ -42,6 +42,45 @@ Run the installer (on the same LAN as a recorder if you want to test real device
 - [ ] In normal use Windows Firewall does not ask to open a port (the core listens on 127.0.0.1 only; receiving a handover over the network temporarily opens a LAN port).
 - [ ] Restart Windows: the service starts before sign-in.
 
+## 3. Measuring the AI on the GPU (DirectML)
+
+The DirectML part was written and cross-built on a Mac. CI only shows that the DLLs load and that the CPU takes over:
+**it has not run on a Windows computer with a GPU yet.** Do this on one before a release. Note the CPU, GPU, driver
+and Windows versions.
+
+Open PowerShell in VNVR's install folder, with a video of about a minute that shows people and vehicles (`$v`):
+
+```powershell
+$v = "C:\test\clip.mp4"
+.\vnvr-ai.exe -file $v > gpu.jsonl                       # GPU, Tiny
+.\vnvr-ai.exe -file $v -model nano > gpu-nano.jsonl      # GPU, Nano
+.\vnvr-ai.exe -file $v -accel=false > cpu.jsonl          # CPU, Nano (as in earlier versions)
+.\vnvr-ai.exe -file $v -accel=false -model tiny > cpu-tiny.jsonl
+```
+
+Each run prints to stderr:
+
+- a line `vnvr-ai ready … provider=directml`. If it says `provider=cpu`, the line `GPU not used` before it tells why;
+- at the end `per-frame=… ms`, decoding included. Run each command three times and take the middle number.
+
+Compare **the same model**: `gpu-nano` with `cpu`, and `gpu` with `cpu-tiny`. They must find nearly the same people
+and vehicles.
+
+- [ ] **Same answers:** in the repository, `go test -run TestOpenRealModel -v ./internal/ai/ort` (from `core/`, with
+  `VNVR_ORT_LIB` and `VNVR_AI_MODELS` set) prints `provider directml` and the difference from the CPU.
+- [ ] **Many cameras:** turn the AI on for 1, 4, 8, then 16 cameras. Note each camera's frames per second and detection
+  time on the AI page, and the CPU of `vnvr-ai` and the GPU in Task Manager. The limit is where every camera still gets
+  5 frames per second; correct `recommendedMax` with it (8 today, never verified).
+- [ ] **In the service:** the AI page shows DirectML while `vnvr-core` runs as the Windows service, also after a restart
+  before anybody signs in.
+- [ ] **Losing the GPU while running:** press `Win+Ctrl+Shift+B` (restarts the display driver), or run `dxcap -forcetdr`
+  (needs Windows' Graphics Tools). Events must keep coming; the AI page may change to CPU.
+- [ ] **No usable GPU:** rename `ai\DirectML.dll` and restart the service, and try a virtual machine. The AI must run on
+  the CPU.
+- [ ] **Sleep and wake**, and a **driver update**, while the AI runs: it goes on.
+- [ ] **24 hours** with the usual cameras: the memory of `vnvr-ai` does not keep growing.
+- [ ] **Laptop with two GPUs:** see in Task Manager which one is used (VNVR takes the first).
+
 ## Installers built on a Mac
 
 An installer from `scripts/build-windows-on-mac.sh` has never run on Windows. Before publishing it, install it,

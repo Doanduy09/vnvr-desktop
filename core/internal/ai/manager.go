@@ -24,6 +24,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -135,12 +136,13 @@ type Manager struct {
 	cancel   context.CancelFunc
 	wg       sync.WaitGroup
 	started  bool
+	gpu      gpuGuard // used by supervise only
 }
 
 // Status describes the sidecar for the UI.
 type Status struct {
 	Running  bool   `json:"running"`
-	Provider string `json:"provider,omitempty"` // "coreml", "cpu"
+	Provider string `json:"provider,omitempty"` // "coreml", "directml", "cpu"
 	Model    string `json:"model,omitempty"`
 	Error    string `json:"error,omitempty"`
 }
@@ -189,6 +191,51 @@ func New(o Options) *Manager {
 		restart: make(chan struct{}, 1),
 		chans:   map[chanKey]*ChannelState{},
 	}
+}
+
+// crashError is a sidecar that ended, or never came up, on its own.
+type crashError struct {
+	err      error
+	provider string // what it last reported, "" when it did not get that far
+	started  bool   // it was listening
+}
+
+func (e crashError) Error() string { return e.err.Error() }
+func (e crashError) Unwrap() error { return e.err }
+
+// gpuGuard keeps a broken graphics driver, which can take the whole sidecar
+// down, from stopping AI: after gpuCrashes in gpuCrashSpan the sidecar is
+// started without the GPU for gpuRest.
+type gpuGuard struct {
+	until time.Time // no GPU before this
+	times []time.Time
+}
+
+const (
+	gpuCrashes   = 2
+	gpuCrashSpan = 30 * time.Minute
+	gpuRest      = 24 * time.Hour
+)
+
+// unproven says whether a sidecar that ended before reporting its provider
+// may have been using DirectML.
+var unproven = runtime.GOOS == "windows"
+
+func (g *gpuGuard) off(now time.Time) bool { return now.Before(g.until) }
+
+// crashed counts a crash that may be the GPU's and reports whether it turned
+// the GPU off.
+func (g *gpuGuard) crashed(e crashError, now time.Time) bool {
+	if g.off(now) || !(e.provider == "directml" || (e.provider == "" && unproven)) {
+		return false
+	}
+	g.times = append(slices.DeleteFunc(g.times, func(t time.Time) bool { return now.Sub(t) > gpuCrashSpan }), now)
+	// One that hangs or dies on start is not worth a second long wait.
+	if e.started && len(g.times) < gpuCrashes {
+		return false
+	}
+	g.until, g.times = now.Add(gpuRest), nil
+	return true
 }
 
 // errRestart ends a sidecar run on purpose (new detector): no backoff.
@@ -629,6 +676,9 @@ func (m *Manager) supervise(ctx context.Context) {
 			}
 			args = append(append([]string{}, args...), extra...)
 		}
+		if m.gpu.off(time.Now()) {
+			args = append(append([]string{}, args...), "-accel=false")
+		}
 		t0 := time.Now()
 		err := m.runSidecar(ctx, args)
 		if ctx.Err() != nil {
@@ -636,9 +686,14 @@ func (m *Manager) supervise(ctx context.Context) {
 		}
 		if errors.Is(err, errRestart) {
 			backoff = m.o.Backoff
+			m.gpu = gpuGuard{}
 			continue
 		}
 		m.log.Warn("ai: sidecar exited", "err", errText(err))
+		var ce crashError
+		if errors.As(err, &ce) && m.gpu.crashed(ce, time.Now()) {
+			m.log.Warn("ai: the sidecar keeps failing with the GPU, using the CPU", "for", gpuRest)
+		}
 		if time.Since(t0) > time.Minute {
 			backoff = m.o.Backoff
 		}
@@ -731,12 +786,12 @@ func (m *Manager) runSidecar(ctx context.Context, args []string) error {
 		m.log.Info("ai: sidecar running", "pid", cmd.Process.Pid)
 	case err := <-exited:
 		m.setStatus(Status{Error: lastErr.get()}, "")
-		return fmt.Errorf("%v: %s", err, lastErr.get())
+		return crashError{err: fmt.Errorf("%v: %s", err, lastErr.get())}
 	case <-time.After(30 * time.Second):
 		m.setStatus(Status{Error: "vnvr-ai did not start"}, "")
 		_ = cmd.Process.Kill()
 		<-exited
-		return errors.New("no listening line within 30 s")
+		return crashError{err: errors.New("no listening line within 30 s")}
 	case <-ctx.Done():
 		return stop()
 	}
@@ -745,8 +800,9 @@ func (m *Manager) runSidecar(ctx context.Context, args []string) error {
 	for {
 		select {
 		case err := <-exited:
+			provider := m.Status().Provider
 			m.setStatus(Status{Error: lastErr.get()}, "")
-			return fmt.Errorf("%v: %s", err, lastErr.get())
+			return crashError{err: fmt.Errorf("%v: %s", err, lastErr.get()), provider: provider, started: true}
 		case <-ctx.Done():
 			m.setStatus(Status{}, "")
 			return stop()
@@ -958,6 +1014,13 @@ func (c *channelEvents) handle(msg proto.Message) {
 		}
 	case proto.TypeStats:
 		m.log.Debug("ai: stats", "channel", c.k.String(), "frames", msg.Frames, "dropped", msg.Dropped, "detectMs", msg.DetectMs)
+		if msg.Provider != "" { // the CPU may have taken over from the GPU
+			m.mu.Lock()
+			if m.addr != "" {
+				m.status.Provider, m.status.Model = msg.Provider, msg.Model
+			}
+			m.mu.Unlock()
+		}
 		now := time.Now()
 		m.chanUpdate(c.k, func(s *ChannelState) {
 			if d := now.Sub(s.statsAt).Seconds(); d > 0.5 {

@@ -66,6 +66,22 @@ Mỗi khung: `POST <url>`, `multipart/form-data` gồm `image` (JPEG, cạnh dà
 | `-detector <tệp.json>` | `{"type":"pack","dir":"…"}` hoặc `{"type":"http", …}` |
 | `-check-pack <thư mục>`, `-check-http <tệp.json>` | kiểm tra, in một dòng JSON `{"ok":…}`, mã thoát 0 khi đạt |
 
+## GPU, và CPU khi GPU hỏng
+
+`-accel` (mặc định bật) dùng CoreML trên macOS và DirectML trên Windows; `-accel=false` ép chạy CPU. `provider` là thứ đang chạy: `coreml`, `directml`, `cpu` hoặc `http`. Đọc chữ trên biển số (OCR) và khuôn mặt luôn chạy CPU.
+
+DirectML chỉ cho một lần suy luận tại một thời điểm trên mỗi phiên, nên các camera dùng chung bộ phát hiện lần lượt chờ nhau. Quá tải thì bỏ bớt khung, không camera nào bị ngắt. VNVR dùng GPU đầu tiên Windows liệt kê, trên laptop hai GPU thường là GPU tích hợp.
+
+Nhận diện không được dừng vì GPU:
+
+| Hỏng ở đâu | Xử lý |
+|---|---|
+| Thiếu `DirectML.dll`, không có GPU, không mở được model, khung thử lỗi hoặc quá 10 s | Chạy CPU ngay từ đầu |
+| Đang chạy thì GPU báo lỗi, treo 5 s, hoặc trả về NaN/Inf | CPU làm thay trong cùng tiến trình, bắt đầu từ chính khung đó, tới khi sidecar khởi động lại |
+| Driver làm sập sidecar | Core khởi động lại sidecar. Sập hai lần trong 30 phút, hoặc không khởi động nổi, thì thêm `-accel=false` trong 24 giờ |
+
+`-model auto` là YOLOX Tiny trên GPU và Nano trên CPU, nên khi chuyển sang CPU thì cũng đổi model. Thông điệp `stats` mang `provider` và `model`, nên trạng thái đổi theo mà kênh không phải nối lại.
+
 ## RPC (chỉ trên máy này)
 
 | Phương thức | Tham số → kết quả |

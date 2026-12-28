@@ -49,6 +49,23 @@ jobs:
           cache-dependency-path: core/go.sum
       - run: go vet ./...
       - run: go test ./...
+      # The real ONNX Runtime and DirectML.dll. GitHub's machines have no
+      # GPU: there this shows that the DLLs load and that the CPU takes over,
+      # with DirectML.dll and without it.
+      - name: DirectML and its fallback
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          go -C ../scripts/fetch-ai run . -target windows_amd64
+          if ($LASTEXITCODE) { exit 1 }
+          $bin = "$PWD/third_party/bin/windows_amd64"
+          $env:VNVR_ORT_LIB = "$bin/onnxruntime.dll"
+          $env:VNVR_AI_MODELS = "$PWD/third_party/models"
+          go test -count=1 -v ./internal/ai/ort
+          if ($LASTEXITCODE) { exit 1 }
+          Remove-Item "$bin/DirectML.dll"
+          go test -count=1 -v -run 'TestOpenRealModel|TestRunYOLOX' ./internal/ai/ort
+          if ($LASTEXITCODE) { exit 1 }
 
   core-linux:
     if: inputs.runners == 'github'

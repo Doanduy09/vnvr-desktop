@@ -30,6 +30,8 @@ const (
 	idxCreateSessionFromArray         = 8
 	idxRun                            = 9
 	idxCreateSessionOptions           = 10
+	idxSetSessionExecutionMode        = 13
+	idxDisableMemPattern              = 17
 	idxSetSessionGraphOptimization    = 23
 	idxSetIntraOpNumThreads           = 24
 	idxSetInterOpNumThreads           = 25
@@ -63,6 +65,8 @@ const (
 	allocatorDevice    = 0  // OrtDeviceAllocator
 	memTypeDefault     = 0  // OrtMemTypeDefault
 	graphOptimizeAll   = 99 // ORT_ENABLE_ALL
+	executeSequential  = 0  // ORT_SEQUENTIAL
+	dmlDefaultGPU      = 0  // the first adapter Windows lists
 	coremlFlagNone     = 0
 	coremlFlagCPUAndNE = 0x004 // COREML_FLAG_ONLY_ENABLE_DEVICE_WITH_ANE
 )
@@ -75,9 +79,11 @@ type Runtime struct {
 	mem     uintptr // CPU memory info
 	alloc   uintptr // default allocator (not owned)
 	coreml  uintptr // OrtSessionOptionsAppendExecutionProvider_CoreML, or 0
+	dml     uintptr // OrtSessionOptionsAppendExecutionProvider_DML, or 0
 	version string
 	mu      sync.Mutex
 	closed  bool
+	dmlErr  error // why a DirectML build cannot use DirectML
 }
 
 // Load opens the shared library at path and creates the environment.
@@ -108,6 +114,13 @@ func Load(path string) (*Runtime, error) {
 	if fn, err := symbol(lib, "OrtSessionOptionsAppendExecutionProvider_CoreML"); err == nil {
 		r.coreml = fn
 	}
+	// ONNX Runtime loads DirectML.dll and Direct3D only when they are first
+	// used, and a missing one then ends the process: look before.
+	if fn, err := symbol(lib, "OrtSessionOptionsAppendExecutionProvider_DML"); err == nil {
+		if r.dmlErr = loadDirectML(path); r.dmlErr == nil {
+			r.dml = fn
+		}
+	}
 
 	logid := cString("vnvr-ai")
 	if err := r.call(idxCreateEnv, logError, uintptr(unsafe.Pointer(&logid[0])), uintptr(unsafe.Pointer(&r.env))); err != nil {
@@ -131,6 +144,17 @@ func (r *Runtime) Version() string { return r.version }
 
 // HasCoreML reports whether the CoreML execution provider is built in.
 func (r *Runtime) HasCoreML() bool { return r.coreml != 0 }
+
+// HasDirectML reports whether the DirectML execution provider is built in
+// and its DLLs load. A GPU may still be missing: Open finds out.
+func (r *Runtime) HasDirectML() bool { return r.dml != 0 }
+
+// DirectMLError is why a DirectML build cannot use it on this machine; nil
+// when it can, or when it is another build.
+func (r *Runtime) DirectMLError() error { return r.dmlErr }
+
+// HasAccelerator reports whether Options.Accelerate has something to use.
+func (r *Runtime) HasAccelerator() bool { return r.HasCoreML() || r.HasDirectML() }
 
 // Close releases the environment. Sessions must be closed first.
 func (r *Runtime) Close() {
@@ -156,6 +180,11 @@ func (r *Runtime) Close() {
 //go:uintptrescapes
 func (r *Runtime) call(idx int, args ...uintptr) error {
 	st, _, _ := purego.SyscallN(r.api[idx], args...)
+	return r.status(st)
+}
+
+// status turns an OrtStatus* into an error and releases it.
+func (r *Runtime) status(st uintptr) error {
 	if st == 0 {
 		return nil
 	}
@@ -174,11 +203,14 @@ type Options struct {
 	// Threads is the intra-op thread count; 0 lets ONNX Runtime choose.
 	Threads int
 	// Accelerate adds the platform's execution provider when there is one
-	// (CoreML on macOS). Unsupported nodes fall back to the CPU.
+	// (CoreML on macOS, DirectML on Windows). Unsupported nodes run on the
+	// CPU. A DirectML session that cannot start is an error, and only one
+	// Run at a time is allowed on it: use Open, which takes care of both.
 	Accelerate bool
 }
 
-// Session is one loaded model. Run may be called from several goroutines.
+// Session is one loaded model. Run may be called from several goroutines,
+// except with DirectML (see Open).
 type Session struct {
 	r       *Runtime
 	h       uintptr
@@ -186,7 +218,7 @@ type Session struct {
 	outputs []string
 	inC     [][]byte
 	outC    [][]byte
-	// Provider is "coreml" or "cpu".
+	// Provider is "coreml", "directml" or "cpu".
 	Provider string
 }
 
@@ -213,6 +245,20 @@ func (r *Runtime) NewSession(model []byte, o Options) (*Session, error) {
 		} else {
 			purego.SyscallN(r.api[idxReleaseStatus], st)
 		}
+	}
+	if o.Accelerate && r.dml != 0 {
+		// Both are required by the DirectML provider.
+		if err := r.call(idxDisableMemPattern, so); err != nil {
+			return nil, err
+		}
+		if err := r.call(idxSetSessionExecutionMode, so, executeSequential); err != nil {
+			return nil, err
+		}
+		st, _, _ := purego.SyscallN(r.dml, so, dmlDefaultGPU)
+		if err := r.status(st); err != nil {
+			return nil, err
+		}
+		provider = "directml"
 	}
 	s := &Session{r: r, Provider: provider}
 	if err := r.call(idxCreateSessionFromArray, r.env, uintptr(unsafe.Pointer(&model[0])), uintptr(len(model)), so, uintptr(unsafe.Pointer(&s.h))); err != nil {

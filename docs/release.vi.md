@@ -107,6 +107,9 @@ Chọn `bundle.externalBin` thay vì `resources` vì:
   (`bundle.macOS.frameworks`), nơi Tauri ký nó cùng app: dylib trong `Resources` không được ký và
   hardened runtime chặn nạp. `vnvr-ai` và `vnvr-core` tìm ở các chỗ này (`assets.Dirs`,
   `assets.LibDirs`), nên không cần cờ đường dẫn và core không tải lại.
+- Windows: ONNX Runtime là bản DirectML (gói NuGet). `DirectML.dll` và các file giấy phép của nó (`bundle` trong
+  `models/manifest.json`) nằm cùng trong `ai\`. Gói DirectML nặng 202 MB nên lần build đầu lâu hơn; bộ cài chỉ thêm
+  DLL, 18 MB trước khi nén. Khi app tự tải tệp AI thì **không** tải `DirectML.dll`: AI chạy bằng CPU.
 - `ui/src-tauri/entitlements.plist` (`bundle.macOS.entitlements`) bật
   `com.apple.security.cs.disable-library-validation`: bản build thử ký ad-hoc không có Team ID, nên
   thiếu nó thì `vnvr-ai` không nạp được ONNX Runtime. Bản ký Developer ID có thể bỏ entitlement này
