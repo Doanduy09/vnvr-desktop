@@ -226,7 +226,7 @@ func TestManifestSkipsUnshippable(t *testing.T) {
 			t.Fatalf("%s: the GPL-trained plate detector is back in the manifest", e.File)
 		}
 		det = det || e.File == "vnvr_plate_yolox_nano_416.onnx"
-		ocr = ocr || e.File == "vnvr_plate_ocr_v1.onnx"
+		ocr = ocr || e.File == "vnvr_plate_ocr_v3.onnx"
 	}
 	if !det || !ocr {
 		t.Fatalf("plate models not downloaded: detector %v, OCR %v", det, ocr)

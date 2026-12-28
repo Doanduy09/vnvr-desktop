@@ -29,14 +29,14 @@
       "use": "licence-plate box inside a vehicle crop (416x416, YOLOX layout, 1 class)"
     },
     {
-      "file": "vnvr_plate_ocr_v1.onnx",
-      "url": "https://github.com/vnvr-app/vnvr-desktop/releases/download/models-plate-v1/vnvr_plate_ocr_v1.onnx",
-      "sha256": "0142cc8171921ea4a7465ae4e02da81c919a7f310fd3795d51d3cd7aebfe9dba",
+      "file": "vnvr_plate_ocr_v3.onnx",
+      "url": "https://github.com/vnvr-app/vnvr-release/releases/download/models-plate-v3/vnvr_plate_ocr_v3.onnx",
+      "sha256": "e0d48796db9109afe0655027d8b9c5495b67c0cf9e328aa334b8377dddf1cef5",
       "size": 9561584,
       "license": "Apache-2.0",
-      "source": "vnvr-app/vnvr-models (own CNN + transformer, Apache-2.0; trained on synthetic Vietnamese plates (fonts SIL OFL 1.1, backgrounds CC BY) and the LP_ocr plate set, whose licence is not stated, see DATA.md)",
+      "source": "vnvr-app/vnvr-models (own CNN + transformer, Apache-2.0; trained on synthetic Vietnamese plates (fonts SIL OFL 1.1, backgrounds CC BY) and the LP_ocr and CarTGMT plate sets, which state no licence, see DATA.md)",
       "use": "licence-plate OCR, 10 slots, A-Z 0-9 (128x64 RGB uint8, CPU)",
-      "note": "The LP_ocr training data states no licence."
+      "note": "The LP_ocr and CarTGMT training data state no licence."
     },
     {
       "file": "face_detection_yunet_2023mar.onnx",

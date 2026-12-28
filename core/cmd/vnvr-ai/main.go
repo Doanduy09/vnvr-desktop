@@ -69,6 +69,7 @@ func main() {
 		tiles    = flag.String("tiles", "", "also detect on a grid of overlapping tiles, e.g. 2x2 (-file; tests only)")
 		focus    = flag.Bool("focus", true, "also detect in the region around a channel's counting lines (pipeline.Engine.Focus)")
 		near     = flag.Float64("near", 0, "tracker distance match, in box sides (-file; 0: default, <0: off)")
+		noAnchor = flag.Bool("no-plate-anchor", false, "do not find vehicles by their plates (-file; to compare)")
 		legacy   = flag.Bool("legacy-count", false, "count without the rules of 2026-12-21 (riders, short crossings) (-file; to compare)")
 		maxSide  = flag.Int("maxside", pipeline.MaxSide, "long side of decoded frames (-file; tests only)")
 		accel    = flag.Bool("accel", true, "use the platform's accelerator (CoreML, DirectML) when available")
@@ -170,6 +171,7 @@ func main() {
 			eng.Count.RiderSpeed, eng.Count.Pair, eng.Count.CrossDuration = -1, -1, -1
 		}
 		eng.Near = float32(*near)
+		eng.NoAnchor = *noAnchor
 		if err := wrapDetector(eng, *tiles); err != nil {
 			log.Error("tiles", "err", err)
 			os.Exit(2)

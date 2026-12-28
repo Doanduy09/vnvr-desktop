@@ -22,7 +22,7 @@ import (
 // input and output as cct-s-v2: whole plate, 128x64, 10 slots.
 const (
 	modelPlateDet = "vnvr_plate_yolox_nano_416.onnx"
-	modelPlateOCR = "vnvr_plate_ocr_v1.onnx"
+	modelPlateOCR = "vnvr_plate_ocr_v3.onnx"
 )
 
 // plateDetFile, when set (vnvr-ai -plate-det), names another YOLOX plate
@@ -84,7 +84,7 @@ func loadPlates(rt *ort.Runtime, dir string, threads int, accel bool) (factory f
 			MinScore: 0.4, SplitRows: plateSplitRows, Contrast: plateContrast}
 		return plate.NewCollector(r, plate.Rules{})
 	}
-	return factory, fmt.Sprintf("yolox-nano-plate-%d+vnvr-plate-ocr-v1", size), func() { det.Close(); ocr.Close() }, nil
+	return factory, fmt.Sprintf("yolox-nano-plate-%d+vnvr-plate-ocr-v3", size), func() { det.Close(); ocr.Close() }, nil
 }
 
 // plateInputSide reads the input side from a plate detector's file name

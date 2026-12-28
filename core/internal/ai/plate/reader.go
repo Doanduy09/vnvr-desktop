@@ -91,6 +91,31 @@ func (r *Reader) Find(img *vision.RGB, vehicle vision.Box, skip []vision.Box) (*
 	return p, nil
 }
 
+// Locate returns the plates in region (frame coordinates) that score at
+// least MinScore, best first.
+func (r *Reader) Locate(img *vision.RGB, region vision.Box) ([]vision.Box, error) {
+	if r.Det == nil {
+		return nil, errors.New("plate: no model")
+	}
+	car := Crop(img, region)
+	if car == nil {
+		return nil, nil
+	}
+	ox, oy := max(float32(math.Floor(float64(region.X1))), 0), max(float32(math.Floor(float64(region.Y1))), 0)
+	dets, err := r.detections(car)
+	if err != nil {
+		return nil, err
+	}
+	var out []vision.Box
+	for _, d := range dets {
+		// Under 12 px wide nothing can be read.
+		if d.Score >= max(r.MinScore, 0.01) && d.Box.W() >= 12 {
+			out = append(out, vision.Box{X1: ox + d.Box.X1, Y1: oy + d.Box.Y1, X2: ox + d.Box.X2, Y2: oy + d.Box.Y2})
+		}
+	}
+	return out, nil
+}
+
 // ReadPlate runs the OCR on a plate crop (splitting a two-row plate when
 // SplitRows is set).
 func (r *Reader) ReadPlate(pc *vision.RGB, twoRow bool) (Read, error) {
@@ -178,6 +203,20 @@ func (v visionModel) Run(shape []int64, data []float32) ([][]float32, error) {
 // detect returns the best plate box in car that is not skipped (car
 // coordinates).
 func (r *Reader) detect(car *vision.RGB, skip func(vision.Box) bool) (vision.Box, float32, error) {
+	dets, err := r.detections(car)
+	if err != nil {
+		return vision.Box{}, 0, err
+	}
+	var best vision.Detection
+	for _, d := range dets {
+		if d.Score > best.Score && !skip(d.Box) {
+			best = d
+		}
+	}
+	return best.Box, best.Score, nil
+}
+
+func (r *Reader) detections(car *vision.RGB) ([]vision.Detection, error) {
 	if r.yolox == nil {
 		size := r.DetSize
 		if size <= 0 {
@@ -188,15 +227,9 @@ func (r *Reader) detect(car *vision.RGB, skip func(vision.Box) bool) (vision.Box
 	}
 	dets, err := r.yolox.Detect(car)
 	if err != nil {
-		return vision.Box{}, 0, fmt.Errorf("plate detector: %w", err)
+		return nil, fmt.Errorf("plate detector: %w", err)
 	}
-	var best vision.Detection
-	for _, d := range dets {
-		if d.Score > best.Score && !skip(d.Box) {
-			best = d
-		}
-	}
-	return best.Box, best.Score, nil
+	return dets, nil
 }
 
 // Crop copies box (clipped to img) into a new image; nil when empty.

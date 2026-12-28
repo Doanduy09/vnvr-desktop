@@ -22,6 +22,7 @@ func TestFix(t *testing.T) {
 		"308235I0":  "30B23510",  // 8 in the series is B, I in the number 1
 		"29B1623I5": "29B162315", // two-row motorbike plate
 		"51LD12345": "51LD12345", // two-letter series kept
+		"50RM00489": "50RM00489", // a trailer
 		"5S2Z2222":  "55Z22222",
 		"ABC":       "ABC", // too short: unchanged
 	} {
