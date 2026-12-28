@@ -292,7 +292,10 @@
   .lg-tags--below { top: 36px; }
   .lg-count { display: inline-flex; align-items: center; height: 26px; border-radius: 999px; background: rgb(0 0 0 / .5); color: #fff; font: 600 15px/1 var(--font-sans); font-variant-numeric: tabular-nums; pointer-events: auto; overflow: hidden; }
   .lg-count__n { display: inline-flex; align-items: center; gap: 3px; height: 100%; padding: 0 10px 0 7px; animation: lg-count 1.2s ease-out; }
-  .lg-count__n + .lg-count__n { box-shadow: inset 1px 0 0 rgb(255 255 255 / .18); }
+  /* A short line between the two, so they stay one label. */
+  .lg-count__n + .lg-count__n { position: relative; }
+  .lg-count__n + .lg-count__n::before { content: ""; position: absolute; left: 0; top: 50%; width: 1px; height: 10px; margin-top: -5px; background: rgb(255 255 255 / .35); }
+  .lg--grid .lg-count__n + .lg-count__n::before { height: 8px; margin-top: -4px; }
   .lg-count__n :global(svg) { width: 15px; height: 15px; stroke-width: 2.75; color: var(--c); }
   .lg-count__n--in { --c: #4ade80; }
   .lg-count__n--out { --c: #fbbf24; }
