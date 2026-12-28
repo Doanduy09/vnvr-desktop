@@ -136,7 +136,7 @@
           <div class="rp-text">
             <span class="rp-row">
               {#if h.plateJpeg}<img data-zoom class="rp-plate" src={img(h.plateJpeg)} alt={t('Plate')} />{/if}
-              {#if h.plate}<b class="vn-mono rp-num">{h.display || h.plate}</b>{:else}<b class="rp-none">{t('Unreadable')}</b>{/if}
+              {#if h.plate}<b class="vn-plate rp-num">{h.display || h.plate}</b>{:else}<b class="rp-none">{t('Unreadable')}</b>{/if}
             </span>
             <span class="rp-row rp-meta">
               {#if h.plate}<span class="rp-sure rp-sure--{h.confidence}">{confidenceLabel(h.confidence)}</span>{/if}
