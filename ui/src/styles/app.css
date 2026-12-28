@@ -150,6 +150,11 @@ html, body { overflow: hidden; }
 .app-tile__btn { font: inherit; width: 24px; height: 20px; padding: 0; border: 0; border-radius: var(--radius-sm); background: var(--video-scrim); color: var(--on-video); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
 .app-tile__btn--text { width: auto; min-width: 28px; padding: 0 6px; font-size: 11px; font-weight: 700; letter-spacing: .02em; }
 .app-tile__btn:focus-visible { outline: 2px solid var(--video-ring); outline-offset: 1px; }
+/* In the grid the buttons are smaller, to stay on one line and leave the picture free. */
+.app-cell:not(.app-cell--max) .app-tile__actions { gap: 2px; }
+.app-cell:not(.app-cell--max) .app-tile__btn { width: 20px; height: 18px; }
+.app-cell:not(.app-cell--max) .app-tile__btn svg { width: 12px; height: 12px; }
+.app-cell:not(.app-cell--max) .app-tile__btn--text { width: auto; min-width: 22px; padding: 0 4px; font-size: 10px; }
 .app-tile__num { font-family: var(--font-mono); }
 /* The camera name on a tile wraps (up to the tile's width) instead of being cut. */
 .app-tile .vn-tile__top { align-items: flex-start; }
