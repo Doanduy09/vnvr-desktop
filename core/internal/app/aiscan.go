@@ -179,6 +179,11 @@ func (f footage) Pieces(ctx context.Context, ch scan.Channel, from, to time.Time
 		cctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 		defer cancel()
 		recs, err := drv.Recordings(cctx, t, ch.Channel, from, to)
+		if _, byAddress := drv.(onChannel); err != nil && byAddress && ctx.Err() == nil {
+			// Added by its stream address: there may be no recorder behind it.
+			a.log.Info("ai scan: no recordings from the device", "device", ch.DeviceID, "err", noCredentials(err))
+			recs, err = nil, nil
+		}
 		if err != nil {
 			return nil, mapErr(err)
 		}

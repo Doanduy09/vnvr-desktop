@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -26,7 +27,16 @@ func deviceClock(ctx context.Context, c *http.Client, t drivers.Target) (*time.L
 	if err != nil {
 		return nil, err
 	}
-	wall, err := time.Parse(wallLayout, kv["result"])
+	loc, err := clockZone(kv["result"])
+	if err != nil { // a web page instead of an answer: no CGI here
+		return nil, fmt.Errorf("%w: %w", drivers.ErrUnsupported, err)
+	}
+	return loc, nil
+}
+
+// clockZone is the zone of a device whose wall clock now reads s.
+func clockZone(s string) (*time.Location, error) {
+	wall, err := time.Parse(wallLayout, s)
 	if err != nil {
 		return nil, fmt.Errorf("dahua: bad device time: %w", err)
 	}
@@ -36,17 +46,46 @@ func deviceClock(ctx context.Context, c *http.Client, t drivers.Target) (*time.L
 
 const wallLayout = "2006-01-02 15:04:05"
 
-// Recordings uses mediaFileFind.cgi: factory.create, findFile, findNextFile
-// until fewer than a page come back, then close and destroy.
+// Recordings asks CGI, and the device's own port when CGI is off or cannot
+// search.
 func (Driver) Recordings(ctx context.Context, t drivers.Target, channel int, from, to time.Time) ([]model.Recording, error) {
 	if channel < 1 || channel > maxChannel {
 		return nil, drivers.ErrNoChannel
 	}
+	if knownNoCGI(t) != nil {
+		if out, _, err := ownPortRecordings(ctx, t, channel, from, to); err == nil || ctx.Err() != nil {
+			return out, err
+		}
+	}
 	c := httpauth.Client(t)
-	loc, err := deviceClock(ctx, c, t)
-	if err != nil {
+	loc, off := deviceClock(ctx, c, t)
+	err := off
+	if err == nil {
+		var out []model.Recording
+		if out, err = cgiRecordings(ctx, c, t, loc, channel, from, to); err == nil {
+			return out, nil
+		}
+		// CGI works: only a search it does not have is asked elsewhere.
+		if !errors.Is(err, drivers.ErrUnsupported) {
+			return nil, err
+		}
+	} else if !cgiOff(err) {
 		return nil, err
 	}
+	own, loc, oerr := ownPortRecordings(ctx, t, channel, from, to)
+	if oerr != nil {
+		slog.Info("dahua: recordings not listed", "cgi", err, "own port", oerr)
+		return nil, err
+	}
+	if off != nil {
+		learnNoCGI(t, loc)
+	}
+	return own, nil
+}
+
+// cgiRecordings uses mediaFileFind.cgi: factory.create, findFile, findNextFile
+// until fewer than a page come back, then close and destroy.
+func cgiRecordings(ctx context.Context, c *http.Client, t drivers.Target, loc *time.Location, channel int, from, to time.Time) ([]model.Recording, error) {
 	const base = "/cgi-bin/mediaFileFind.cgi?"
 	kv, err := getKV(ctx, c, t, base+"action=factory.create")
 	if err != nil {
@@ -114,26 +153,17 @@ func parseFiles(kv map[string]string, loc *time.Location) []model.Recording {
 		case field == "EndTime":
 			it.end = v
 		case strings.HasPrefix(field, "Flags["):
-			switch strings.ToLower(v) {
-			case "event", "motion", "alarm", "videomotion", "smartmotion":
-				it.event = true
-			}
+			it.event = it.event || eventFlag(v)
 		}
 	}
 	var out []model.Recording
 	for _, it := range items {
-		s, err1 := time.ParseInLocation(wallLayout, it.start, loc)
-		e, err2 := time.ParseInLocation(wallLayout, it.end, loc)
-		if err1 != nil || err2 != nil || !e.After(s) {
-			continue
+		if r, ok := recording(it.start, it.end, it.event, loc); ok {
+			out = append(out, r)
 		}
-		out = append(out, model.Recording{Start: s.UTC(), End: e.UTC(), Event: it.event})
 	}
 	return out
 }
-
-// mergeRecordings sorts, clips to [from, to) and joins pieces that touch
-// (recorders cut files every hour or so) when they are of the same kind.
 
 // PlaybackSource returns rtsp://user:pass@host:554/cam/playback?channel=N&subtype=S&starttime=Y_M_D_h_m_s&endtime=...
 func (Driver) PlaybackSource(ctx context.Context, t drivers.Target, channel int, start time.Time, kind model.StreamKind) (string, error) {
@@ -144,7 +174,7 @@ func (Driver) PlaybackSource(ctx context.Context, t drivers.Target, channel int,
 	if kind == model.StreamSub {
 		sub = "1"
 	}
-	loc, err := deviceClock(ctx, httpauth.Client(t), t)
+	loc, err := playbackClock(ctx, t)
 	if err != nil {
 		return "", err
 	}

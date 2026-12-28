@@ -443,7 +443,11 @@ func (a *App) withCaps(d *model.Device) {
 	if !ok {
 		return
 	}
-	if _, ok := drv.(drivers.Playback); ok {
+	_, replays := drv.(drivers.Playback)
+	if !replays {
+		_, _, replays = a.streamDriver(d, drivers.Target{Host: d.Host, RTSPURL: d.RTSPURL})
+	}
+	if replays {
 		d.Capabilities = append(d.Capabilities, model.CapPlayback)
 		// Every playback driver hands out an RTSP URL, which the speed
 		// proxy can play faster.

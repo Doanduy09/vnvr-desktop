@@ -75,7 +75,7 @@ func (Driver) Channels(ctx context.Context, t drivers.Target) ([]model.Channel, 
 }
 
 func channels(ctx context.Context, c *http.Client, t drivers.Target) ([]model.Channel, error) {
-	count, err := channelCount(ctx, c, t)
+	count, recorder, err := channelCount(ctx, c, t)
 	if err != nil {
 		return nil, err
 	}
@@ -99,6 +99,25 @@ func channels(ctx context.Context, c *http.Client, t drivers.Target) ([]model.Ch
 	if count == 0 {
 		count = 1 // a camera that answers none of the above
 	}
+	// Codecs and resolutions from the encode config.
+	enc, err := getKV(ctx, c, t, "/cgi-bin/configManager.cgi?action=getConfig&name=Encode")
+	if err != nil && !errors.Is(err, drivers.ErrUnsupported) {
+		return nil, err
+	}
+	// A hybrid recorder counts its network and its analog inputs apart, so
+	// the count can leave some out: every channel with video set up counts.
+	counted := count
+	video := withVideo(enc)
+	if recorder {
+		for i := range video {
+			count = max(count, i+1)
+		}
+		if len(video) == 0 {
+			for i := range names {
+				count = max(count, i+1)
+			}
+		}
+	}
 	count = min(count, maxChannel)
 
 	out := make([]model.Channel, count)
@@ -116,6 +135,7 @@ func channels(ctx context.Context, c *http.Client, t drivers.Target) ([]model.Ch
 		return nil, err
 	}
 	stateCh := map[int]int{} // states[i] -> 0-based channel
+	stated := map[int]bool{} // channels whose state is known
 	for k, v := range states {
 		if i, field, ok := indexed(k, "states["); ok && field == "channel" {
 			if n, err := strconv.Atoi(v); err == nil {
@@ -127,19 +147,18 @@ func channels(ctx context.Context, c *http.Client, t drivers.Target) ([]model.Ch
 		if i, field, ok := indexed(k, "states["); ok && field == "connectionState" {
 			n, ok := stateCh[i]
 			if !ok {
+				if count > counted {
+					continue // of a network input, but not which channel that is
+				}
 				n = i
 			}
 			if n >= 0 && n < len(out) {
 				out[n].Online = strings.EqualFold(v, "Connected")
+				stated[n] = true
 			}
 		}
 	}
 
-	// Codecs and resolutions from the encode config.
-	enc, err := getKV(ctx, c, t, "/cgi-bin/configManager.cgi?action=getConfig&name=Encode")
-	if err != nil && !errors.Is(err, drivers.ErrUnsupported) {
-		return nil, err
-	}
 	for k, v := range enc {
 		// table.Encode[0].MainFormat[0].Video.Compression=H.265
 		i, field, ok := indexed(k, "table.Encode[")
@@ -178,7 +197,8 @@ func channels(ctx context.Context, c *http.Client, t drivers.Target) ([]model.Ch
 		}
 		caps, err := getKV(ctx, c, t, "/cgi-bin/ptz.cgi?action=getCurrentProtocolCaps&channel="+strconv.Itoa(i+1))
 		if err != nil {
-			if errors.Is(err, drivers.ErrUnsupported) {
+			// The channels a hybrid did not count are not worth failing for.
+			if errors.Is(err, drivers.ErrUnsupported) || i >= counted && errors.Is(err, drivers.ErrUnreachable) {
 				continue
 			}
 			return nil, err
@@ -186,46 +206,48 @@ func channels(ctx context.Context, c *http.Client, t drivers.Target) ([]model.Ch
 		out[i].HasPTZ = hasPTZ(caps)
 	}
 
-	// Recorders whose firmware has no getCameraState still list every slot
-	// in the encode config, but an empty slot has no video codec. When the
-	// state is unknown and other channels do report a codec, treat a
-	// channel without any codec as having no camera attached.
-	if len(states) == 0 {
-		known := false
-		for _, ch := range out {
-			if ch.Main.Codec != "" || ch.Sub.Codec != "" {
-				known = true
-				break
-			}
-		}
-		if known {
-			for i := range out {
-				if out[i].Main.Codec == "" && out[i].Sub.Codec == "" {
-					out[i].Online = false
-				}
-			}
+	// Recorders whose firmware has no getCameraState (or, on a hybrid, gives
+	// it for network channels only) still list every slot in the encode
+	// config, but an empty slot has no video codec. When other channels do
+	// report one, a channel with neither state nor codec has no camera.
+	for i := range out {
+		if len(video) > 0 && !stated[i] && !video[i] {
+			out[i].Online = false
 		}
 	}
 	return out, nil
 }
 
+// withVideo is the set of channels (from 0) with a video codec set up.
+func withVideo(enc map[string]string) map[int]bool {
+	out := map[int]bool{}
+	for k, v := range enc {
+		i, field, ok := indexed(k, "table.Encode[")
+		if ok && i < maxChannel && v != "" && (field == "MainFormat[0].Video.Compression" || field == "ExtraFormat[0].Video.Compression") {
+			out[i] = true
+		}
+	}
+	return out
+}
+
 // channelCount asks for the number of remote (IP) inputs, then local inputs.
-// It returns 0 when neither is known.
-func channelCount(ctx context.Context, c *http.Client, t drivers.Target) (int, error) {
+// It returns 0 when neither is known. A device with network inputs, or with
+// several inputs, is a recorder.
+func channelCount(ctx context.Context, c *http.Client, t drivers.Target) (n int, recorder bool, err error) {
 	kv, err := getKV(ctx, c, t, "/cgi-bin/magicBox.cgi?action=getProductDefinition&name=MaxRemoteInputChannels")
 	if err != nil && !errors.Is(err, drivers.ErrUnsupported) {
-		return 0, err
+		return 0, false, err
 	}
-	n, _ := strconv.Atoi(kv["table.MaxRemoteInputChannels"])
+	n, _ = strconv.Atoi(kv["table.MaxRemoteInputChannels"])
 	if n > 0 {
-		return n, nil
+		return n, true, nil
 	}
 	kv, err = getKV(ctx, c, t, "/cgi-bin/devVideoInput.cgi?action=getCollect")
 	if err != nil && !errors.Is(err, drivers.ErrUnsupported) {
-		return 0, err
+		return 0, false, err
 	}
 	n, _ = strconv.Atoi(kv["result"])
-	return n, nil
+	return n, n > 1, nil
 }
 
 // LiveSource returns rtsp://user:pass@host:554/cam/realmonitor?channel=N&subtype=0|1.
