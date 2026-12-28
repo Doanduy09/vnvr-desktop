@@ -376,7 +376,12 @@
     const tooTight = () => {
       if (node.scrollWidth > node.clientWidth + 1) return true;
       const names = node.querySelectorAll<HTMLElement>('.app-viewbar__name, .app-toolbar__only > span');
-      return [...names].some((n) => n.scrollWidth > n.clientWidth + 1);
+      // Part of a pixel short is enough for an ellipsis: compare the exact widths.
+      const text = document.createRange();
+      return [...names].some((n) => {
+        text.selectNodeContents(n);
+        return text.getBoundingClientRect().width > n.getBoundingClientRect().width + 0.05;
+      });
     };
     const fit = () => {
       let level = 0;
