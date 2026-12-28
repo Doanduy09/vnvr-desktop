@@ -45,8 +45,8 @@ Cần máy này đang là **Hub** (mục Hub ở cột trái › Bật Hub) và 
 Kết quả:
 
 - Máy khách thành **chủ** của Hub.
-- Thiết bị của bạn (ghép khi thiết lập máy cho khách) và mọi máy chủ cũ: nếu khách cho phép, thành **người vận hành** có hạn (xem, xem lại, PTZ; không quản trị) và tự mất quyền khi hết hạn; nếu không, bị gỡ ngay.
-- Thiết bị người xem/người vận hành bình thường (ví dụ máy bảo vệ) giữ nguyên.
+- Thiết bị của bạn (ghép khi thiết lập máy cho khách) và mọi máy chủ cũ: nếu khách cho phép, thành **Quản lý** có hạn (xem, xem lại, PTZ; không quản trị) và tự mất quyền khi hết hạn; nếu không, bị gỡ ngay.
+- Thiết bị Người xem/Quản lý bình thường (ví dụ máy bảo vệ) giữ nguyên.
 - Khách gỡ quyền bảo trì của bạn bất cứ lúc nào: trên máy họ, **Hub › Kết nối Hub khác › Ai được dùng…** › **Thu hồi**.
 
 Sau đó tắt thiết lập máy cho khách: mật khẩu dùng chung bị xóa khỏi bộ nhớ.

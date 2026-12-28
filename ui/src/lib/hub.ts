@@ -14,7 +14,7 @@ export function roleLabel(r: HubRole): string {
 
 export function roleHelp(r: HubRole): string {
   return r === 'owner'
-    ? t('Like an operator, and can remove other paired devices from afar.')
+    ? t('Like an operator, and can remove paired devices and manage the Hub’s cameras from afar.')
     : r === 'operator'
       ? t('Live view, playback, events, PTZ and talking through cameras.')
       : t('Live view and events only.');
