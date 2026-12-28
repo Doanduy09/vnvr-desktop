@@ -198,6 +198,9 @@ html, body { overflow: hidden; }
    view's name shortens (ellipsis) only past that. */
 .app-toolbar--wall { flex-wrap: nowrap; }
 .app-toolbar--wall > * { flex-shrink: 0; }
+/* The switches' names look like the Monitoring button beside its switch (LiveGuard). */
+.app-toolbar--wall .vn-switch { gap: var(--space-2); font-size: 12px; font-weight: 600; line-height: 16px; color: var(--ink-muted); white-space: nowrap; }
+.app-toolbar--wall .vn-switch:hover { color: var(--ink); }
 .app-toolbar--wall > .app-toolbar__only, .app-toolbar--wall > .app-viewbar { flex-shrink: 1; min-width: 0; }
 .app-toolbar--wall .app-viewbar__btn { min-width: 0; }
 .app-toolbar--wall .app-viewbar__btn > :not(.app-viewbar__name) { flex: none; }
