@@ -14,6 +14,12 @@
     const c = parseKey(k);
     return !!aiOn(aiCams.status, c.deviceId, c.channel);
   }).length);
+  const readers = $derived(keys.some((k) => {
+    const c = parseKey(k);
+    return !!aiOn(aiCams.status, c.deviceId, c.channel)?.readPlates;
+  }));
+  /** The selected camera, while it is on this page. */
+  const camera = $derived(app.selected && keys.includes(app.selected) ? parseKey(app.selected) : undefined);
   const setUp = () =>
     app.follow(() => {
       app.aiTab = 'cameras';
@@ -27,13 +33,15 @@
       { id: 'vehicle', label: t('Vehicles'), no, go },
       { id: 'other', label: t('Other objects'), no, go },
       { id: 'count', label: t('Counting lines and totals'), no, go },
+      { id: 'plates', label: t('Plates just read'), no: no || (readers ? '' : t('No camera on this page reads plates.')), go: go ?? (readers ? undefined : setUp) },
       { id: 'zones', label: t('Zones'), no, go },
     ];
   });
 </script>
 
-<GuardMenu {choices}>
+<GuardMenu {choices} {camera}>
   {#snippet more()}
+    {#if !camera}<p class="gw-note">{t('Click a camera first to turn its AI on or off here.')}</p>{/if}
     {#if count}<p class="gw-note">{t('{count, plural, one {# camera on this page has AI on.} other {# cameras on this page have AI on.}}', { count })}</p>{/if}
     <button type="button" class="vn-btn vn-btn--sm gw-setup" onclick={setUp}><Settings2 />{t('Monitoring settings')}</button>
   {/snippet}

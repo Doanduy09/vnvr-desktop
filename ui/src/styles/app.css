@@ -479,7 +479,7 @@ html, body { overflow: hidden; }
 .app-tile .app-tile__ai--idle svg { color: inherit; filter: none; }
 @container (max-width: 200px) {
   .app-tile .app-tile__ai-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-  .app-tile .lg-tags { display: none; }
+  .app-tile .lg-tags, .app-tile .pf { display: none; }
 }
 /* Labels on video: lighter scrim so less of the picture is covered. */
 .app-tile .vn-chip, .app-tile .app-tile__btn { background: rgb(0 0 0 / .32); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }

@@ -117,10 +117,12 @@ export class MockAI {
         }
         if (!p.on || this.watching.has(k)) return {};
         let step = 0;
+        const seen = [['motorbike', '59X312345'], ['car', '51K67890'], ['truck', '50H12456'], ['bus', '51B23478'], ['car', '30G55512'], ['motorbike', '29H167812'], ['truck', '61C34590'], ['car', '43A08126']] as const;
         this.watching.set(k, setInterval(() => {
-          const x = (++step % 60) / 100;
+          const x = (++step % 25) / 42;
           this.deps.emit({ method: 'ai.tracks', params: { deviceId: p.deviceId, channel: p.channel, boxes: [
-            { id: 31, class: 'motorbike', box: [0.1 + x, 0.55, 0.22 + x, 0.85] },
+            // A vehicle after another; its plate is read on the way.
+            { id: 100 + Math.floor(step / 25), class: seen[Math.floor(step / 25) % seen.length]![0], box: [0.1 + x, 0.55, 0.22 + x, 0.85], ...(step % 25 > 5 && this.config(p.deviceId, p.channel).plates ? { plate: seen[Math.floor(step / 25) % seen.length]![1] } : {}) },
             { id: 46, class: 'person', box: [0.75 - x / 2, 0.4, 0.82 - x / 2, 0.8] },
           ] } });
         }, 200));

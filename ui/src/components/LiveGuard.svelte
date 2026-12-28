@@ -15,6 +15,8 @@
   import { moduleLabel } from '../lib/modules.ts';
   import { classLabel } from '../lib/event-labels.ts';
   import type { AIChannelState, AIModule, AISettings, AITrackBox } from '../core/index.ts';
+  import { PlateFeed, type PlateLine } from '../lib/plate-feed.ts';
+  import PlateFloat from './PlateFloat.svelte';
   import GuardMenu, { type GuardChoice } from './GuardMenu.svelte';
   import { untrack } from 'svelte';
   import { aiCams } from '../lib/ai-cams.svelte.ts';
@@ -46,6 +48,7 @@
   let boxes = $state.raw<AITrackBox[]>([]);
   let settings = $state.raw<AISettings | null>(null);
   const status = $derived(aiCams.status);
+  let plates = $state.raw<PlateLine[]>([]);
   let count = $state.raw<{ in: number; out: number } | null>(null);
 
   const rect = $derived.by(() => {
@@ -85,7 +88,7 @@
     const cfg = settings?.config;
     const on = (...m: AIModule[]) => m.some((x) => !status?.off?.includes(x));
     const off = (m: AIModule) => t('{name} is switched off in Monitoring.', { name: moduleLabel(m) });
-    const camera = !settings || !status ? { no: t('Loading…') } : !settings.enabled ? { no: t('AI is not on for this camera.'), go: toAI('cameras') } : null;
+    const camera = !settings || !status ? { no: t('Loading…') } : !chan?.enabled ? { no: t('AI is not on for this camera.'), go: toAI('cameras') } : null;
     const kinds = cfg?.kinds ?? [];
     const sees = (l: 'person' | 'vehicle') => !kinds.length || kinds.some((k) => layerOf(k) === l);
     const notSeen = { no: t('This camera does not detect this kind.'), go: toAI('cameras') };
@@ -95,6 +98,7 @@
       make('vehicle', t('Vehicles'), () => (!sees('vehicle') ? notSeen : !on('vehicle', 'visits', 'count', 'rules') ? { no: off('vehicle'), go: toAI('vehicles') } : null)),
       ...(kinds.some((k) => layerOf(k) === 'other') ? [make('other', t('Other objects'), () => null)] : []),
       make('count', t('Counting lines and totals'), () => (!on('count') ? { no: off('count'), go: toAI('vehicles') } : !lines.length ? { no: t('No counting line drawn.'), go: toAI('cameras') } : null)),
+      make('plates', t('Plates just read'), () => (!chan?.readPlates ? { no: t('This camera does not read plates.'), go: toAI('cameras') } : null)),
       make('zones', t('Zones'), () => (!areas.length ? { no: t('No zone drawn.'), go: toAI('cameras') } : null)),
       make('events', t('Latest detections'), () => null),
     ];
@@ -104,7 +108,7 @@
 
   /** Why nothing is drawn, '' while the camera is analysed. */
   const why = $derived.by(() => {
-    if (!settings?.enabled || !status) return '';
+    if (!chan?.enabled || !status) return '';
     if (status.paused) return t('Monitoring is paused.');
     if (!chan?.running) return chan?.error || t('This camera is not being analysed right now.');
     return '';
@@ -126,6 +130,7 @@
     const d = deviceId;
     const c = channel;
     boxes = [];
+    plates = [];
     count = null;
     if (!guard.on || !core) return;
     let gone = false;
@@ -133,6 +138,7 @@
     let delay = -1; // ms, follows the player smoothly
     let frame = 0;
     let shown = '';
+    const feed = new PlateFeed(untrack(() => grid) ? 3 : 5);
     /** The boxes say which picture they are of. */
     let exact = false;
     const draw = () => {
@@ -149,6 +155,7 @@
         shown = key;
         boxes = next;
       }
+      plates = feed.see(next, Date.now());
     };
     frame = requestAnimationFrame(draw);
     void app.countsVersion;
@@ -224,6 +231,7 @@
       </div>
     </div>
   {/if}
+  {#if guard.on && shows.has('plates')}<PlateFloat lines={plates} {grid} raised={app.tileInfo} />{/if}
   {#if guard.on && ((why && !grid) || (shows.has('count') && count))}
     <div class="lg-tags" class:lg-tags--below={app.tileInfo} data-theme="dark">
       {#if shows.has('count') && count}
@@ -241,7 +249,7 @@
   {#if !grid}
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div class="lg-bar" bind:this={bar} onclick={own} ondblclick={own} onkeydown={own}>
-      <GuardMenu {choices} warn={outside ? t('A counting line is partly outside the zone: crossings there are not counted.') : ''}>
+      <GuardMenu {choices} camera={{ deviceId, channel }} warn={outside ? t('A counting line is partly outside the zone: crossings there are not counted.') : ''}>
         {#snippet more(close)}
           <label class="lg-trim">
             <span>{t('Box timing')}: <b>{trim > 0 ? '+' : ''}{trim.toFixed(1)} s</b></span>

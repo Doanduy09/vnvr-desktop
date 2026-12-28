@@ -8,6 +8,8 @@ export const guard = $state({
   count: true,
   zones: false,
   events: false,
+  /** Plates just read float up over the picture. */
+  plates: true,
 });
 // Not the first name: those corrections made up for boxes drawn by the time they
 // came, and would now move them off.
