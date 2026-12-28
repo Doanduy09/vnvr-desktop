@@ -334,8 +334,8 @@ func (e *Engine) message(u appear.Update) proto.Message {
 	return m
 }
 
-// Render encodes a picture as JPEG (quality 85, long side at most MaxSide).
+// Render encodes a picture as JPEG (quality 85, long side at most EventSide).
 // Nothing is drawn on it and nothing is hidden.
 func (e *Engine) Render(p *appear.Picture) ([]byte, error) {
-	return p.Frame.JPEG(85, MaxSide)
+	return p.Frame.JPEG(85, EventSide)
 }

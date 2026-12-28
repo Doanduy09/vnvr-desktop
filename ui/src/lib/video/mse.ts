@@ -159,6 +159,7 @@ export class MsePlayer implements Player {
   private readonly keys = new Keyframes();
   private readonly hevc = new HevcFilter();
   private readonly clock = new MediaClock();
+  onglued?: () => void;
   /** Milliseconds a converted picture came after the camera's. */
   private behind = 0;
   private joined = false;
@@ -250,6 +251,11 @@ export class MsePlayer implements Player {
         if (!this.hevc.waiting) this.dataAt = performance.now();
         if (!data) return;
         this.keys.read(data);
+        if (this.onglued && this.keys.units) {
+          const tell = this.onglued;
+          this.onglued = undefined;
+          if (this.keys.units.includes('+') && !this.isHevc()) return tell();
+        }
         if (this.keys.newest >= 0) this.clock.add(this.keys.newest, came);
         this.queue.push(data);
         this.pump();

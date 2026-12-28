@@ -12,8 +12,11 @@ import (
 
 // PlateMaxSide is the long side of decoded frames on a channel that reads
 // plates: a motorbike plate needs ~90 px, which a
-// 640 px frame never has. Event pictures are still scaled to MaxSide.
+// 640 px frame never has. Event pictures are scaled to EventSide.
 const PlateMaxSide = 1920
+
+// vehicleSide bounds the picture of a vehicle whose plate was read.
+const vehicleSide = 640
 
 // plateRun reads the plates of one channel. A nil *plateRun does nothing,
 // so channels without plates pay one nil check per frame.
@@ -84,9 +87,10 @@ func (p *plateRun) fill(m proto.Message, o count.Object) proto.Message {
 			m.PlateJPEG = b
 		}
 	}
-	if r.Vehicle != nil && len(m.JPEG) == 0 {
-		if b, err := r.Vehicle.JPEG(80, 320); err == nil {
-			m.JPEG = b
+	// The vehicle as it was when the plate was read best.
+	if r.Vehicle != nil {
+		if b, err := r.Vehicle.JPEG(85, vehicleSide); err == nil {
+			m.VehicleJPEG = b
 		}
 	}
 	return m

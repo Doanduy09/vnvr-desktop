@@ -47,7 +47,7 @@ func (a *App) recordPlate(ctx context.Context, objectID int64, deviceID string, 
 }
 
 func (a *App) keepUnread(ctx context.Context, deviceID string, channel int, msg proto.Message) bool {
-	if !plate.VehicleClass(msg.Class) || len(msg.JPEG) == 0 || ai.IsOff(ctx, a.d.Store, ai.ModuleVisits) && ai.IsOff(ctx, a.d.Store, ai.ModuleVehicle) {
+	if !plate.VehicleClass(msg.Class) || len(msg.Vehicle()) == 0 || ai.IsOff(ctx, a.d.Store, ai.ModuleVisits) && ai.IsOff(ctx, a.d.Store, ai.ModuleVehicle) {
 		return false
 	}
 	cs, err := ai.GetSettings(ctx, a.d.Store, deviceID, channel)
@@ -57,7 +57,7 @@ func (a *App) keepUnread(ctx context.Context, deviceID string, channel int, msg 
 func plateRecord(objectID int64, deviceID string, channel int, msg proto.Message) plate.Record {
 	r := plate.Record{ObjectID: objectID, DeviceID: deviceID, Channel: channel, Class: msg.Class, First: msg.Start, Last: msg.End,
 		Text: msg.Plate, Score: msg.PlateScore, Confidence: msg.PlateConfidence, Looks: msg.PlateLooks, Color: msg.PlateColor,
-		PlateJPEG: msg.PlateJPEG, VehicleJPEG: msg.JPEG}
+		PlateJPEG: msg.PlateJPEG, VehicleJPEG: msg.Vehicle()}
 	for _, alt := range msg.PlateAlts {
 		r.Alts = append(r.Alts, plate.Alt{Text: alt.Text, Score: alt.Score})
 	}

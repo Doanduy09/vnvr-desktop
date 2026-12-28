@@ -143,7 +143,7 @@ func (a *App) recordGatePass(ctx context.Context, deviceID string, channel int, 
 		changed = true
 		if ev := gate.EventOf(o); ev != "" {
 			a.sendGateHook(ctx, o.Gate, o.Visit, ev)
-			a.visitAlert(ctx, o.Gate, o.Visit, ev, o.Unknown, deviceID, channel, msg.JPEG)
+			a.visitAlert(ctx, o.Gate, o.Visit, ev, o.Unknown, deviceID, channel, msg.Vehicle())
 		}
 		if o.Unknown && o.Gate.AlertUnknown {
 			a.unknownVehicle(ctx, deviceID, channel, o, msg)
@@ -167,14 +167,14 @@ func (a *App) unknownVehicle(ctx context.Context, deviceID string, channel int, 
 		a.log.Warn("ai: unknown vehicle event not stored", "err", err)
 		return
 	}
-	if len(msg.JPEG) > 0 && a.saveEventPicture(ctx, stored.ID, msg.JPEG) {
+	if len(msg.Vehicle()) > 0 && a.saveEventPicture(ctx, stored.ID, msg.Vehicle()) {
 		stored.Snapshot = true
 	}
 	if vs := a.violations.Load(); vs != nil {
 		v := violations.Violation{DeviceID: deviceID, Channel: channel, EventID: stored.ID, RuleID: "gate:" + o.Gate.ID,
 			RuleType: RuleUnknownVehicle, RuleName: o.Gate.Name, Class: msg.Class, Start: o.Visit.InAt, At: o.Visit.InAt,
 			Detail: map[string]any{"plate": o.Visit.Plate, "gate": o.Gate.ID, "visit": o.Visit.ID}}
-		if _, err := vs.Record(ctx, v, msg.JPEG); err != nil {
+		if _, err := vs.Record(ctx, v, msg.Vehicle()); err != nil {
 			a.log.Warn("ai: unknown vehicle not stored", "err", err)
 		}
 	}

@@ -88,6 +88,14 @@ class DecodingChoices {
     return true;
   }
 
+  /** H.264 no chip can read was seen: repaired from now on. True: it was not yet. */
+  glued(key: ChannelKey, stream: StreamKind): boolean {
+    const k = id(key, stream);
+    if (this.repairs.get(k)) return false;
+    this.repairs.set(k, 1);
+    return true;
+  }
+
   /** How the core is to repair the H.264 stream (core/types.ts); 0: not at all. */
   repair(key: ChannelKey, stream: StreamKind): number {
     return this.repairs.get(id(key, stream)) ?? 0;

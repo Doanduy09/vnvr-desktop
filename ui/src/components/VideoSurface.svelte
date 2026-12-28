@@ -526,6 +526,13 @@
         if (undecodable(p, msg)) return convertInstead(why);
         reopen('reconnecting', '', why);
       }, !playbackStart);
+      if (!converting && !repairing && !playbackStart) {
+        p.onglued = () => {
+          if (gen !== generation || !decoding.glued(key, used)) return;
+          note('glued H.264; repaired by the core next');
+          replan();
+        };
+      }
       player = p;
       const res = await within(p.start().then(() => 'ok' as const), converting || repairing ? CONVERT_TIMEOUT_MS : START_TIMEOUT_MS);
       if (gen !== generation) return;

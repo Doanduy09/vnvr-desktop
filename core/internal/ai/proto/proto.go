@@ -20,7 +20,7 @@ import (
 // Version is the protocol version in Hello.V.
 const Version = 1
 
-// MaxLine bounds one JSON line (a Message carries a JPEG of at most 640 px).
+// MaxLine bounds one JSON line (a Message carries JPEGs of at most 1280 px).
 const MaxLine = 4 << 20
 
 // TokenEnv is the environment variable that hands vnvr-ai the secret every
@@ -219,15 +219,18 @@ type Message struct {
 	// Plate fields (a vehicle of a channel that reads plates): Plate is the voted plate, normalised ("30E23510"), empty when
 	// it could not be read; PlateConfidence "high", "medium", "low" or
 	// "unreadable"; PlateAlts other reads; PlateJPEG the best plate crop;
-	// PlateLooks how often the plate was looked for. JPEG is then the
-	// vehicle in that frame, unless another thumb is set. No plate fields:
+	// PlateLooks how often the plate was looked for. VehicleJPEG the
+	// vehicle in that frame. No plate fields:
 	// the track was never looked at (too small, plates off).
 	Plate           string     `json:"plate,omitempty"`
 	PlateConfidence string     `json:"plateConfidence,omitempty"`
 	PlateScore      float64    `json:"plateScore,omitempty"`
 	PlateAlts       []PlateAlt `json:"plateAlts,omitempty"`
 	PlateJPEG       []byte     `json:"plateJpeg,omitempty"`
-	PlateLooks      int        `json:"plateLooks,omitempty"`
+	// VehicleJPEG is the vehicle when its plate was read best, larger than
+	// JPEG, which is for lists of objects.
+	VehicleJPEG []byte `json:"vehicleJpeg,omitempty"`
+	PlateLooks  int    `json:"plateLooks,omitempty"`
 	// PlateColor is the plate's background colour (white, yellow, blue,
 	// red, green, black; "unknown" in infrared).
 	PlateColor string `json:"plateColor,omitempty"`
@@ -287,4 +290,12 @@ type FrameTrack struct {
 	Score float32    `json:"score"`
 	Box   [4]float32 `json:"box"` // x1, y1, x2, y2 in 0..1
 	Lost  bool       `json:"lost,omitempty"`
+}
+
+// Vehicle is the best picture of the vehicle of an object message.
+func (m Message) Vehicle() []byte {
+	if len(m.VehicleJPEG) > 0 {
+		return m.VehicleJPEG
+	}
+	return m.JPEG
 }

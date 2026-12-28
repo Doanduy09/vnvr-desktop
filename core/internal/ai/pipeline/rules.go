@@ -78,7 +78,7 @@ func (e *Engine) violationMessage(v rules.Violation, img *vision.RGB) proto.Mess
 	m := proto.Message{Type: proto.TypeViolation, Rule: v.Rule, RuleType: v.RuleType, RuleName: v.RuleName, Key: v.Key,
 		Class: v.Class, Start: v.Start, At: v.At, Zone: v.Zone, Detail: v.Detail, Box: v.Box}
 	if img != nil {
-		if b, err := img.JPEG(85, MaxSide); err == nil {
+		if b, err := img.JPEG(85, EventSide); err == nil {
 			m.JPEG = b
 		}
 	}

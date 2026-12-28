@@ -41,4 +41,12 @@ describe('choices', () => {
     decoding.forget('d:3');
     expect(decoding.plays('d:3', 'main')).toBe(true);
   });
+
+  it('repairs glued H.264 from the first picture on, and still has the stronger repair', () => {
+    expect(decoding.glued('d:9', 'sub')).toBe(true);
+    expect(decoding.repair('d:9', 'sub')).toBe(1);
+    expect(decoding.glued('d:9', 'sub')).toBe(false);
+    expect(decoding.unrepaired('d:9', 'sub')).toBe(true);
+    expect(decoding.repair('d:9', 'sub')).toBe(2);
+  });
 });

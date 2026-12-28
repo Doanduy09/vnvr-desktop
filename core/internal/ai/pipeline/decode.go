@@ -20,8 +20,12 @@ import (
 	"github.com/vnvr-app/vnvr-desktop/core/internal/mediaclock"
 )
 
-// MaxSide is the long side of analysed frames and event pictures.
+// MaxSide is the long side of analysed frames.
 const MaxSide = 640
+
+// EventSide bounds event pictures: a channel that is analysed in larger frames
+// (PlateMaxSide) has more to show.
+const EventSide = 1280
 
 // DecodeSide is the long side frames are decoded at for analysis. It is
 // MaxSide in the app; vnvr-ai -maxside changes it to measure larger frames. Set it before decoding starts.

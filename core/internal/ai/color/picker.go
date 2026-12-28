@@ -22,14 +22,16 @@ const Keep = 3
 type pick struct {
 	q    float64
 	crop *vision.RGB
-	box  vision.Box // the object inside crop
-	ir   bool       // the frame was greyscale
+	box  vision.Box  // the object inside crop
+	ir   bool        // the frame was greyscale
+	pic  *vision.RGB // the object for people to look at; the best pick only
 }
 
-// Kept crops are scaled down to this long side (and thumbs to ThumbSide).
+// Crops the colours are read from are scaled down to cropSide, and the picture
+// of the object to ThumbSide.
 const (
 	cropSide  = 192
-	ThumbSide = 160
+	ThumbSide = 320
 )
 
 // NewPicker returns an empty picker.
@@ -54,7 +56,7 @@ func (p *Picker) Update(img *vision.RGB, alive []*track.Track) {
 		if !irDone {
 			ir, irDone = Greyscale(img), true
 		}
-		crop, box := cut(img, t.Det)
+		crop, box := cut(img, t.Det, cropSide)
 		if crop == nil {
 			continue
 		}
@@ -62,7 +64,14 @@ func (p *Picker) Update(img *vision.RGB, alive []*track.Track) {
 		for i < len(old) && old[i].q >= q {
 			i++
 		}
-		old = append(old[:i], append([]*pick{{q: q, crop: crop, box: box, ir: ir}}, old[i:]...)...)
+		pk := &pick{q: q, crop: crop, box: box, ir: ir}
+		if i == 0 {
+			pk.pic, _ = cut(img, t.Det, ThumbSide)
+			if len(old) > 0 {
+				old[0].pic = nil
+			}
+		}
+		old = append(old[:i], append([]*pick{pk}, old[i:]...)...)
 		p.best[t.ID] = old[:min(len(old), Keep)]
 	}
 }
@@ -107,9 +116,9 @@ func pairOK(a, b *track.Track) bool {
 	return (ga == track.GroupPerson && gb == track.GroupTwoWheeler) || (gb == track.GroupPerson && ga == track.GroupTwoWheeler)
 }
 
-// cut copies the box with a 10% margin, scaled to at most cropSide, and
+// cut copies the box with a 10% margin, scaled to at most side, and
 // returns the box's place in the copy.
-func cut(img *vision.RGB, b vision.Box) (*vision.RGB, vision.Box) {
+func cut(img *vision.RGB, b vision.Box, side int) (*vision.RGB, vision.Box) {
 	mx, my := 0.1*b.W(), 0.1*b.H()
 	x0 := max(0, int(b.X1-mx))
 	y0 := max(0, int(b.Y1-my))
@@ -124,8 +133,8 @@ func cut(img *vision.RGB, b vision.Box) (*vision.RGB, vision.Box) {
 		copy(c.Pix[y*w*3:(y+1)*w*3], img.Pix[((y0+y)*img.W+x0)*3:((y0+y)*img.W+x1)*3])
 	}
 	box := vision.Box{X1: b.X1 - float32(x0), Y1: b.Y1 - float32(y0), X2: b.X2 - float32(x0), Y2: b.Y2 - float32(y0)}
-	if s := max(w, h); s > cropSide {
-		r := float32(cropSide) / float32(s)
+	if s := max(w, h); s > side {
+		r := float32(side) / float32(s)
 		c = c.Resize(max(1, int(float32(w)*r+0.5)), max(1, int(float32(h)*r+0.5)))
 		box = vision.Box{X1: box.X1 * r, Y1: box.Y1 * r, X2: box.X2 * r, Y2: box.Y2 * r}
 	}
@@ -154,7 +163,7 @@ func (p *Picker) Finish(id uint64, class vision.Class) (Result, bool) {
 		rs = append(rs, Describe(pk.crop, pk.box, class, pk.ir))
 	}
 	r := vote(rs)
-	if b, err := pks[0].crop.JPEG(75, ThumbSide); err == nil {
+	if b, err := pks[0].pic.JPEG(80, 0); err == nil {
 		r.Thumb = b
 	}
 	return r, true

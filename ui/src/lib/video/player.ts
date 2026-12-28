@@ -26,6 +26,8 @@ export interface Player {
    * AI's boxes name the picture they were found on; null: not known.
    */
   shownAt?(): number | null;
+  /** Called once when the first picture's units are glued together: no graphics chip reads that. */
+  onglued?: () => void;
   /** Runs this far behind (ms), so that the AI's boxes are there in time. */
   hold?(ms: number): void;
   /** Whether the negotiated stream has an audio track. */
