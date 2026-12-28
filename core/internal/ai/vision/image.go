@@ -14,12 +14,16 @@ import (
 	"io"
 	"math"
 	"strconv"
+	"time"
 )
 
 // RGB is an 8-bit RGB image, rows top to bottom, 3 bytes per pixel.
 type RGB struct {
 	W, H int
 	Pix  []byte
+	// Shot is when the camera's picture reached this computer (package
+	// mediaclock); zero: not known.
+	Shot time.Time
 }
 
 // NewRGB returns a black image.

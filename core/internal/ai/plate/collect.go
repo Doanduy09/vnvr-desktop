@@ -73,6 +73,9 @@ type trackPlates struct {
 	vArea   float32
 	done    bool
 	class   vision.Class
+	// now is the vote on the first voted looks.
+	now   string
+	voted int
 }
 
 // look is one plate found on a track.
@@ -110,7 +113,7 @@ func (tp *trackPlates) forget(place vision.Box) {
 			kept = append(kept, l)
 		}
 	}
-	tp.looks = kept
+	tp.looks, tp.voted = kept, -1
 	tp.bestQ = 0
 	for _, l := range kept {
 		tp.bestQ = max(tp.bestQ, l.q)
@@ -269,6 +272,22 @@ func (c *Collector) Take(id uint64) (TrackResult, bool) {
 	}
 	r.Color, r.ColorShare = colours.result()
 	return r, true
+}
+
+// Now is the plate a track's reads give so far, "" until they give one that
+// is at least of medium confidence. The track goes on.
+func (c *Collector) Now(id uint64) string {
+	tp := c.tracks[id]
+	if tp == nil {
+		return ""
+	}
+	if tp.voted != len(tp.looks) {
+		tp.now, tp.voted = "", len(tp.looks)
+		if r := Vote(tp.reads()); r.Confidence == High || r.Confidence == Medium {
+			tp.now = r.Text
+		}
+	}
+	return tp.now
 }
 
 // Drop forgets tracks that ended without an object (parked, riders).

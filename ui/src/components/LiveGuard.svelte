@@ -7,6 +7,7 @@
   import PencilLine from '@lucide/svelte/icons/pencil-line';
   import { boxTrim, guard, guardBar, setBoxTrim, type GuardLayer } from '../lib/guard.svelte.ts';
   import { boxesAt, push, type Sample } from '../lib/box-delay.ts';
+  import { displayPlate } from '../lib/plates.ts';
   import { linesOutside } from '../lib/zones.ts';
   import LogIn from '@lucide/svelte/icons/log-in';
   import LogOut from '@lucide/svelte/icons/log-out';
@@ -25,8 +26,14 @@
     transform?: string;
     /** Seconds the picture runs behind what the player received. */
     lag?: () => number;
+    /** When the picture on screen reached this computer (video/player.ts). */
+    shownAt?: () => number | null;
+    /** Has the picture run this far behind, ms. */
+    hold?: (ms: number) => void;
   }
-  let { deviceId, channel, fit, transform, lag }: Props = $props();
+  /** What the AI needs for a picture and the next one it looks at. */
+  const HOLD_MS = 400;
+  let { deviceId, channel, fit, transform, lag, shownAt, hold }: Props = $props();
   const trimKey = $derived(`${deviceId}/${channel}`);
   const trim = $derived(boxTrim[trimKey] ?? 0);
 
@@ -147,16 +154,22 @@
     let delay = -1; // ms, follows the player smoothly
     let frame = 0;
     let shown = '';
+    /** The boxes say which picture they are of. */
+    let exact = false;
     const draw = () => {
-      const want = Math.max(0, ((lag?.() ?? 0) + (boxTrim[`${d}/${c}`] ?? 0)) * 1000);
+      // First, so that nothing below can end it.
+      frame = requestAnimationFrame(draw);
+      const own = (boxTrim[`${d}/${c}`] ?? 0) * 1000;
+      hold?.(HOLD_MS);
+      const at = exact ? (shownAt?.() ?? null) : null;
+      const want = Math.max(0, (lag?.() ?? 0) * 1000);
       delay = delay < 0 ? want : delay + (want - delay) * 0.05;
-      const next = boxesAt(samples, performance.now() - delay);
+      const next = boxesAt(samples, (at ?? Date.now() - delay) - own);
       const key = JSON.stringify(next);
       if (key !== shown) {
         shown = key;
         boxes = next;
       }
-      frame = requestAnimationFrame(draw);
     };
     frame = requestAnimationFrame(draw);
     void app.countsVersion;
@@ -176,7 +189,11 @@
     };
     const offTracks = core.onAITracks((x) => {
       if (x.deviceId !== d || x.channel !== c) return;
-      push(samples, { at: performance.now(), boxes: x.boxes });
+      if (exact !== !!x.at) {
+        exact = !!x.at;
+        samples.length = 0;
+      }
+      push(samples, { at: x.at || Date.now(), boxes: x.boxes });
     });
     ask();
     const every = setInterval(ask, 5000);
@@ -184,6 +201,7 @@
       gone = true;
       clearInterval(every);
       cancelAnimationFrame(frame);
+      hold?.(0);
       offTracks();
       void core.aiWatch(d, c, false).catch(() => {});
     };
@@ -216,8 +234,9 @@
         </svg>
         {#each boxes as b (b.id)}
           {#if shows.has(layerOf(b.class))}
-            <div class="lg-box" class:lg-box--person={b.class === 'person'} style:left="{b.box[0] * 100}%" style:top="{b.box[1] * 100}%" style:width="{(b.box[2] - b.box[0]) * 100}%" style:height="{(b.box[3] - b.box[1]) * 100}%">
-              <span>{classLabel(b.class)} #{b.id}</span>
+            <div class="lg-box lg-box--{b.class}" class:lg-box--top={b.box[1] < 0.05} class:lg-box--bottom={b.box[3] > 0.94} style:left="{b.box[0] * 100}%" style:top="{b.box[1] * 100}%" style:width="{(b.box[2] - b.box[0]) * 100}%" style:height="{(b.box[3] - b.box[1]) * 100}%">
+              <span>{classLabel(b.class)}</span>
+              {#if b.plate}<span class="lg-plate">{displayPlate(b.plate, b.class === 'motorcycle' || b.class === 'motorbike')}</span>{/if}
             </div>
           {/if}
         {/each}
@@ -281,10 +300,18 @@
   .lg-line, .lg-zone { fill: none; stroke-width: 2px; vector-effect: non-scaling-stroke; }
   .lg-line { stroke: #f59e0b; }
   .lg-zone { stroke: #a78bfa; stroke-dasharray: 8 6; }
-  .lg-box { position: absolute; border: 2px solid #34d399; border-radius: 4px; box-sizing: border-box; }
-  .lg-box--person { border-color: #60a5fa; }
-  .lg-box span { position: absolute; left: -2px; bottom: 100%; padding: 0 4px; background: #34d399; color: #052e1c; font: 600 11px/16px var(--font-mono, monospace); white-space: nowrap; border-radius: 3px 3px 0 0; }
-  .lg-box--person span { background: #60a5fa; color: #0b1f3a; }
+  /* One colour per kind, bright enough for dark ink on every scene. */
+  .lg-box { --c: #34d399; position: absolute; border: 2px solid var(--c); border-radius: 4px; box-sizing: border-box; }
+  .lg-box--person { --c: #7db8ff; }
+  .lg-box--motorcycle, .lg-box--motorbike { --c: #facc15; }
+  .lg-box--bicycle { --c: #22d3ee; }
+  .lg-box--truck { --c: #fb923c; }
+  .lg-box--bus { --c: #d8a4ff; }
+  .lg-box span { position: absolute; left: -2px; bottom: 100%; padding: 0 5px; background: var(--c); color: #0b1220; font: 600 12px/17px var(--font-mono, monospace); white-space: nowrap; border-radius: 3px 3px 0 0; }
+  .lg-box .lg-plate { bottom: auto; top: 100%; font-size: 14px; line-height: 20px; border-radius: 0 0 3px 3px; }
+  /* At the edge of the picture the labels go inside. */
+  .lg-box--top span:not(.lg-plate) { bottom: auto; top: 0; }
+  .lg-box--bottom .lg-plate { top: auto; bottom: 0; }
   .lg-pop { position: fixed; margin: 0; width: 260px; max-height: calc(100vh - 16px); overflow-y: auto; padding: var(--space-3); border: 1px solid var(--line-100); border-radius: var(--radius-md); background: var(--bg-100); color: var(--ink); font-size: 13px; box-shadow: 0 8px 24px rgb(0 0 0 / 0.35); }
   .lg-pop ul { list-style: none; margin: var(--space-2) 0 0; padding: var(--space-2) 0 0; border-top: 1px solid var(--line-100); display: flex; flex-direction: column; gap: var(--space-2); }
   .lg-row { display: flex; align-items: center; gap: var(--space-2); cursor: pointer; }

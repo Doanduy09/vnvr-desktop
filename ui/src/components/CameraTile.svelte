@@ -86,7 +86,7 @@
   /** The camera turns video away on this port. */
   let refused = $state(0);
   let pbFallback = $state<'' | 'converted' | 'repaired' | 'sub' | 'none' | 'busy'>('');
-  let surface = $state<{ frame(): Promise<string | null>; lag(): number } | undefined>();
+  let surface = $state<{ frame(): Promise<string | null>; lag(): number; shownAt(): number | null; hold(ms: number): void } | undefined>();
   let liveSound = $state(false);
   let pbSound = $state(false);
   let clip = $state<ClipHandle | null>(null);
@@ -327,7 +327,7 @@
     {/if}
 
     {#if maximized && !bare && !replay && !offline && channelKey && !device.remote}
-      <LiveGuard deviceId={device.id} channel={channel.index} fit={original ? aspect : undefined} transform={zoom.css} lag={() => surface?.lag() ?? 0} />
+      <LiveGuard deviceId={device.id} channel={channel.index} fit={original ? aspect : undefined} transform={zoom.css} lag={() => surface?.lag() ?? 0} shownAt={() => surface?.shownAt() ?? null} hold={(ms) => surface?.hold(ms)} />
     {/if}
 
     <div class="vn-tile__top">

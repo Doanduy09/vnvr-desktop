@@ -27,8 +27,11 @@ func (a *App) aiWatch(ctx context.Context, _ *rpc.Session, raw json.RawMessage) 
 // LiveTracks sends what is in view on a watched camera (ai.Options.Tracks).
 func (a *App) LiveTracks(deviceID string, channel int, msg proto.Message) {
 	n := rpc.AITracks{DeviceID: deviceID, Channel: channel, Boxes: []rpc.AITrackBox{}}
+	if !msg.At.IsZero() {
+		n.At = msg.At.UnixMilli()
+	}
 	for _, b := range msg.Boxes {
-		n.Boxes = append(n.Boxes, rpc.AITrackBox{ID: b.ID, Class: b.Class, Box: b.Box})
+		n.Boxes = append(n.Boxes, rpc.AITrackBox{ID: b.ID, Class: b.Class, Box: b.Box, Plate: b.Plate})
 	}
 	a.notify(rpc.NotifyAITracks, n)
 }

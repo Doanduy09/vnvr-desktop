@@ -18,6 +18,7 @@ const SLOTS = 64;
 
 interface Stats {
   frames: number;
+  behind?: number;
   bytes: number;
   width: number;
   height: number;
@@ -182,6 +183,9 @@ export interface Frame {
   view(): { zoom: View; aspect: number };
 }
 
+/** A picture stays until the next: on average it is this much older than when it was drawn. */
+const STAYS_MS = 20;
+
 export class NativePlayer implements Player {
   private readonly slot = native.take();
   private readonly url: string;
@@ -198,6 +202,9 @@ export class NativePlayer implements Player {
   private closeHole: (() => void) | null = null;
   private stopped = false;
   private done = false;
+  /** Milliseconds from a picture's arrival to the screen, evened out; -1: not known. */
+  private behind = -1;
+  private held = 0;
   private started: { resolve(): void; reject(e: Error): void } | null = null;
 
   constructor(ticket: LiveTicket, frame: Frame, onfail: FailHandler) {
@@ -306,6 +313,7 @@ export class NativePlayer implements Player {
     const s = await invoke<Stats | null>('native_stats', { slot: this.slot }).catch(() => null);
     if (this.stopped || this.done) return;
     if (s) this.stats = s;
+    if (s?.behind) this.behind = this.behind < 0 || Math.abs(s.behind - this.behind) > 200 ? s.behind : this.behind + (s.behind - this.behind) * 0.2;
     const now = performance.now();
     if (s && s.frames > this.seen) {
       this.seen = s.frames;
@@ -338,6 +346,16 @@ export class NativePlayer implements Player {
     c.height = h;
     c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(raw, 8), w, h), 0, 0);
     return c;
+  }
+
+  shownAt(): number | null {
+    return this.behind < 0 ? null : Date.now() - this.behind - STAYS_MS;
+  }
+
+  hold(ms: number): void {
+    if (this.stopped || this.slot < 0 || ms === this.held) return;
+    this.held = ms;
+    void invoke('native_hold', { slot: this.slot, ms }).catch(() => undefined);
   }
 
   bytesReceived(): number {

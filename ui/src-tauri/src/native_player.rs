@@ -20,6 +20,8 @@ pub struct Stats {
     width: i32,
     height: i32,
     audio: bool,
+    /// Milliseconds from a picture's arrival to its drawing; 0: not known.
+    behind: i32,
     /// Over: the page asks the core for a new ticket or plays it another way.
     ended: bool,
     error: String,
@@ -99,6 +101,15 @@ pub fn native_stats(window: WebviewWindow, slot: usize) -> Option<Stats> {
     platform::stats(&window, slot)
 }
 
+/// Draws the pictures this long after they came, so that what the AI finds on
+/// them is there in time.
+#[tauri::command]
+pub fn native_hold(window: WebviewWindow, slot: usize, ms: u16) {
+    if slot < SLOTS {
+        platform::hold(&window, slot, ms);
+    }
+}
+
 /// The picture on screen: width and height (u32, little endian), then RGBA.
 /// Empty when there is none.
 #[tauri::command]
@@ -140,7 +151,8 @@ mod platform {
         #[allow(clippy::too_many_arguments)]
         fn vnvr_player_layout(slot: c_int, web: *mut c_void, x: f64, y: f64, w: f64, h: f64, radius: f64, zs: f64, zx: f64, zy: f64, aspect: f64, cx: f64, cy: f64, tw: f64, th: f64, page: f64, visible: c_int);
         #[allow(clippy::too_many_arguments)]
-        fn vnvr_player_stats(slot: c_int, frames: *mut c_longlong, bytes: *mut c_longlong, width: *mut c_int, height: *mut c_int, audio: *mut c_int, ended: *mut c_int, error: *mut c_char, n: c_int) -> c_int;
+        fn vnvr_player_stats(slot: c_int, frames: *mut c_longlong, bytes: *mut c_longlong, width: *mut c_int, height: *mut c_int, audio: *mut c_int, behind: *mut c_int, ended: *mut c_int, error: *mut c_char, n: c_int) -> c_int;
+        fn vnvr_player_hold(slot: c_int, ms: c_int);
         fn vnvr_player_grab(slot: c_int, max_width: c_int, width: *mut c_int, height: *mut c_int) -> *mut c_uchar;
         fn vnvr_player_close(slot: c_int);
         fn free(p: *mut c_void);
@@ -194,10 +206,18 @@ mod platform {
 
     pub fn stats(w: &WebviewWindow, slot: usize) -> Option<Stats> {
         let _l = LOCK.lock();
-        let (mut frames, mut bytes, mut width, mut height, mut audio, mut ended) = (0, 0, 0, 0, 0, 0);
+        let (mut frames, mut bytes, mut width, mut height, mut audio, mut behind, mut ended) = (0, 0, 0, 0, 0, 0, 0);
         let mut error = [0 as c_char; 160];
-        let ok = unsafe { vnvr_player_stats(at(w.label(), slot), &mut frames, &mut bytes, &mut width, &mut height, &mut audio, &mut ended, error.as_mut_ptr(), 160) };
-        (ok == 1).then(|| Stats { frames, bytes, width, height, audio: audio == 1, ended: ended == 1, error: unsafe { CStr::from_ptr(error.as_ptr()) }.to_string_lossy().into_owned() })
+        let ok = unsafe { vnvr_player_stats(at(w.label(), slot), &mut frames, &mut bytes, &mut width, &mut height, &mut audio, &mut behind, &mut ended, error.as_mut_ptr(), 160) };
+        (ok == 1).then(|| Stats { frames, bytes, width, height, audio: audio == 1, behind, ended: ended == 1, error: unsafe { CStr::from_ptr(error.as_ptr()) }.to_string_lossy().into_owned() })
+    }
+
+    pub fn hold(w: &WebviewWindow, slot: usize, ms: u16) {
+        let at = at(w.label(), slot);
+        let _ = w.with_webview(move |_| {
+            let _l = LOCK.lock();
+            unsafe { vnvr_player_hold(at, ms.into()) };
+        });
     }
 
     pub fn grab(w: &WebviewWindow, slot: usize, max_width: u32) -> Option<(u32, u32, Vec<u8>)> {
@@ -359,16 +379,16 @@ mod platform {
             heard.fetch_add(1, Ordering::Relaxed);
             let line = String::from_utf8_lossy(&raw);
             let line = line.trim_end_matches(['\r', '\n']);
-            let mut p = line.splitn(10, ' ');
+            let mut p = line.splitn(11, ' ');
             let verb = p.next().unwrap_or("");
             let mut n = || p.next().and_then(|v| v.parse::<i64>().ok()).unwrap_or(0);
             let mut picture = None;
             let mut stats = None;
             match verb {
                 "stats" => {
-                    let (slot, opening, frames, bytes, width, height, audio, ended) = (n(), n(), n(), n(), n(), n(), n(), n());
+                    let (slot, opening, frames, bytes, width, height, audio, behind, ended) = (n(), n(), n(), n(), n(), n(), n(), n(), n());
                     let error = p.next().unwrap_or("").to_string();
-                    stats = Some((slot as usize, opening, Stats { frames, bytes, width: width as i32, height: height as i32, audio: audio == 1, ended: ended == 1, error }));
+                    stats = Some((slot as usize, opening, Stats { frames, bytes, width: width as i32, height: height as i32, audio: audio == 1, behind: behind as i32, ended: ended == 1, error }));
                 }
                 "picture" => {
                     let (slot, width, height, size) = (n(), n(), n(), n());
@@ -450,6 +470,10 @@ mod platform {
         send(w, format!("layout {slot} {} {} {} {} {} {} {} {} {} {} {} {} {} {}", px(l.x), px(l.y), px(l.x + l.w) - px(l.x), px(l.y + l.h) - px(l.y), px(l.radius), l.zs, l.zx, l.zy, l.aspect, px(l.cx), px(l.cy), px(l.tw), px(l.th), i32::from(l.visible)));
     }
 
+    pub fn hold(w: &WebviewWindow, slot: usize, ms: u16) {
+        send(w, format!("hold {slot} {ms}"));
+    }
+
     pub fn stats(w: &WebviewWindow, slot: usize) -> Option<Stats> {
         windows().get(w.label())?.stats.get(&slot).map(|(_, s)| s.clone())
     }
@@ -488,6 +512,7 @@ mod platform {
         Err("built without the native player".into())
     }
     pub fn layout(_: &WebviewWindow, _: usize, _: Layout) {}
+    pub fn hold(_: &WebviewWindow, _: usize, _: u16) {}
     pub fn stats(_: &WebviewWindow, _: usize) -> Option<Stats> {
         None
     }

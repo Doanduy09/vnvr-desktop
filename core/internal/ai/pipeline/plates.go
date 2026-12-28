@@ -92,6 +92,14 @@ func (p *plateRun) fill(m proto.Message, o count.Object) proto.Message {
 	return m
 }
 
+// now is the plate of a track still in view (plate.Collector.Now).
+func (p *plateRun) now(id uint64) string {
+	if p == nil {
+		return ""
+	}
+	return p.c.Now(id)
+}
+
 func (p *plateRun) drop(gone []*track.Track) {
 	if p != nil {
 		p.c.Drop(gone)

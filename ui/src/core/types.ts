@@ -2384,11 +2384,15 @@ export interface AITrackBox {
   id: number;
   class: string;
   box: [number, number, number, number];
+  /** What its plate reads so far, on a camera that reads plates. */
+  plate?: string;
 }
 export interface AITracks {
   deviceId: string;
   channel: number;
   boxes: AITrackBox[];
+  /** When the analysed picture reached this computer, ms since 1970. */
+  at?: number;
 }
 
 // ---- Receiving an installer's handover (handover.receive.*) ----

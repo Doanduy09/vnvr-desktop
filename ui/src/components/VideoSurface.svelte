@@ -104,6 +104,16 @@
     return player?.lag?.() ?? 0;
   }
 
+  /** When the picture on screen reached this computer; null: not known. */
+  export function shownAt(): number | null {
+    return (bare ? mine ?? leaving : player)?.shownAt?.() ?? null;
+  }
+
+  /** Runs the picture this far behind (ms), for the AI's boxes to be in time. */
+  export function hold(ms: number): void {
+    mine?.hold(ms);
+  }
+
   // Bitrate: bytes received over the last second.
   let lastBytes = 0;
   $effect(() => {

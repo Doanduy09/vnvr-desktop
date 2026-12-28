@@ -38,3 +38,16 @@ describe('MsePlayer buffer', () => {
     expect(sb.remove.mock.calls.length).toBeLessThan(6);
   });
 });
+
+it('has no lag, and no error, once the decoder has given up', () => {
+  const { inside } = stuck();
+  const player = inside as unknown as MsePlayer;
+  expect(player.lag()).toBeCloseTo(0.5);
+  inside.ms = { readyState: 'closed' };
+  inside.sb = {
+    get buffered() {
+      throw new DOMException('removed', 'InvalidStateError');
+    },
+  };
+  expect(player.lag()).toBe(0);
+});

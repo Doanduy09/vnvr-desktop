@@ -58,11 +58,14 @@ func TestCollectorVotesAndStops(t *testing.T) {
 	if len(f.looks) != 4 {
 		t.Fatalf("looks %d", len(f.looks))
 	}
+	if got := c.Now(tr.ID); got != "30E23510" {
+		t.Errorf("while in view: %q", got)
+	}
 	r, ok := c.Take(tr.ID)
 	if !ok || r.Text != "30E23510" || r.Confidence != High || r.Tried != 4 || r.Plate == nil || r.Vehicle == nil {
 		t.Fatalf("%+v ok=%v", r, ok)
 	}
-	if _, ok := c.Take(tr.ID); ok {
+	if _, ok := c.Take(tr.ID); ok || c.Now(tr.ID) != "" {
 		t.Error("taken twice")
 	}
 }

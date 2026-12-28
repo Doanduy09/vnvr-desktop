@@ -164,6 +164,8 @@ type TrackBox struct {
 	ID    uint64     `json:"id"`
 	Class string     `json:"class"`
 	Box   [4]float32 `json:"box"` // normalised x1, y1, x2, y2
+	// Plate is what its plate reads so far (Hello.Plates), "" until known.
+	Plate string `json:"plate,omitempty"`
 }
 
 // Message is one line from vnvr-ai.
@@ -234,7 +236,8 @@ type Message struct {
 	// first sighting, its best one and its last one, unaltered.
 	JPEGs [][]byte `json:"jpegs,omitempty"`
 
-	// tracks (Hello.Tracks only)
+	// tracks (Hello.Tracks only); At is when the analysed picture reached
+	// this computer (package mediaclock), missing when not known
 	Boxes []TrackBox `json:"boxes,omitempty"`
 
 	// frame (Hello.Lab only)

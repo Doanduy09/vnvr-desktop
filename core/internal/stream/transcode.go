@@ -17,6 +17,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/vnvr-app/vnvr-desktop/core/internal/mediaclock"
 )
 
 const (
@@ -163,6 +165,9 @@ type converted struct {
 	first  []byte
 	cancel context.CancelFunc
 	done   chan struct{}
+	// in and out are the clocks of the camera's video and of this one,
+	// which count the same stream time (-copyts).
+	in, out mediaclock.Clock
 	// err says why the video ended; set before msgs is closed.
 	err error
 }
@@ -204,6 +209,7 @@ func (t *Transcoder) start(ctx context.Context, src MSEStream, hw []string, rele
 		defer close(fed)
 		defer in.Close()
 		for b := init; ; {
+			c.in.See(b, time.Now())
 			if audio != nil {
 				var sound []byte
 				b, sound = audio.split(b)
@@ -243,6 +249,7 @@ func (t *Transcoder) start(ctx context.Context, src MSEStream, hw []string, rele
 			head, err = audio.join(head)
 		}
 		if err == nil {
+			c.out.See(head, time.Now())
 			c.first = head
 			close(started)
 		}
@@ -251,6 +258,7 @@ func (t *Transcoder) start(ctx context.Context, src MSEStream, hw []string, rele
 		for err == nil {
 			var msg []byte
 			if msg, err = readUntil(out, "mdat"); err == nil {
+				c.out.See(msg, time.Now())
 				select {
 				case c.msgs <- msg:
 				case <-run.Done():
@@ -297,6 +305,16 @@ func (t *Transcoder) start(ctx context.Context, src MSEStream, hw []string, rele
 }
 
 func (c *converted) Mime() string { return c.mime }
+
+// Behind is how much later than the camera's a converted picture comes.
+func (c *converted) Behind() time.Duration {
+	in, ok := c.in.Zero()
+	out, ok2 := c.out.Zero()
+	if !ok || !ok2 {
+		return 0
+	}
+	return max(0, out.Sub(in))
+}
 
 func (c *converted) Next(ctx context.Context) ([]byte, error) {
 	if b := c.first; b != nil {
