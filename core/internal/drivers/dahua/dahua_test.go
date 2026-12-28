@@ -3,6 +3,7 @@ package dahua_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +12,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/vnvr-app/vnvr-desktop/core/internal/drivers"
@@ -213,5 +215,70 @@ func TestNVRWithoutCameraState(t *testing.T) {
 	}
 	if chans[4].Online {
 		t.Fatalf("empty slot 5 must be offline: %+v", chans[4])
+	}
+}
+
+// A hybrid recorder tells its 8 network inputs only; its analog inputs show in
+// the encode config. Neither may be left out.
+func TestHybridRecorder(t *testing.T) {
+	files := nvrFiles(t)
+	var enc, names, states strings.Builder
+	for i := range 16 {
+		fmt.Fprintf(&names, "table.ChannelTitle[%d].Name=Cam %d\r\n", i, i+1)
+		if i < 15 { // 8 analog, 7 network, one free slot
+			fmt.Fprintf(&enc, "table.Encode[%d].MainFormat[0].Video.Compression=H.265\r\n", i)
+		}
+		if i >= 8 && i < 15 {
+			fmt.Fprintf(&states, "states[%d].channel=%d\r\nstates[%d].connectionState=Connected\r\n", i-8, i, i-8)
+		}
+	}
+	files[titles] = authtest.Reply{Body: []byte(names.String())}
+	files[encode] = authtest.Reply{Body: []byte(enc.String())}
+	files[camState] = authtest.Reply{Body: []byte(states.String())}
+	tg := serve(t, &authtest.Handler{User: user, Pass: pass, Next: files})
+	chans, err := dahua.Driver{}.Channels(context.Background(), tg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(chans) != 15 {
+		t.Fatalf("%d channels, want 15", len(chans))
+	}
+	for i, c := range chans {
+		if !c.Online || c.Index != i+1 {
+			t.Errorf("channel %+v", c)
+		}
+	}
+}
+
+// A recorder for analog cameras with room for one network camera; its states
+// do not say which channel they are of.
+func TestHybridWithOneNetworkInput(t *testing.T) {
+	files := nvrFiles(t)
+	var enc strings.Builder
+	for i := range 5 {
+		fmt.Fprintf(&enc, "table.Encode[%d].MainFormat[0].Video.Compression=H.264\r\n", i)
+	}
+	files[maxRemote] = authtest.Reply{Body: []byte("table.MaxRemoteInputChannels=1\r\n")}
+	files[encode] = authtest.Reply{Body: []byte(enc.String())}
+	files[camState] = authtest.Reply{Body: []byte("states[0].connectionState=Unconnect\r\n")}
+	tg := serve(t, &authtest.Handler{User: user, Pass: pass, Next: files})
+	chans, err := dahua.Driver{}.Channels(context.Background(), tg)
+	if err != nil || len(chans) != 5 {
+		t.Fatalf("%d channels, %v", len(chans), err)
+	}
+	for _, c := range chans {
+		if !c.Online {
+			t.Errorf("channel %+v", c)
+		}
+	}
+}
+
+// A camera stays one channel, whatever else its config lists.
+func TestCameraStaysOneChannel(t *testing.T) {
+	files := ipcFiles(t)
+	files[encode] = authtest.Reply{Body: []byte("table.Encode[0].MainFormat[0].Video.Compression=H.265\r\ntable.Encode[1].MainFormat[0].Video.Compression=H.265\r\n")}
+	tg := serve(t, &authtest.Handler{User: user, Pass: pass, Next: files})
+	if chans, err := (dahua.Driver{}).Channels(context.Background(), tg); err != nil || len(chans) != 1 {
+		t.Fatalf("%d channels, %v", len(chans), err)
 	}
 }

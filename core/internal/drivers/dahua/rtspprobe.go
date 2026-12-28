@@ -60,4 +60,20 @@ func describeURL(ctx context.Context, t drivers.Target, u string) (string, error
 // sdpCodec returns the codec of the first video rtpmap in an SDP.
 func sdpCodec(sdp string) string { return rtsp.SDPCodec(sdp) }
 
+// streamURL reads the host, the RTSP port and the channel of a Dahua stream address.
+func streamURL(raw string) (host string, port, channel int, ok bool) {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "rtsp" || (u.Path != "/cam/realmonitor" && u.Path != "/cam/playback") {
+		return "", 0, 0, false
+	}
+	port, channel = rtsp.DefaultPort, 1
+	if p := u.Port(); p != "" {
+		port, _ = strconv.Atoi(p)
+	}
+	if c := u.Query().Get("channel"); c != "" {
+		channel, err = strconv.Atoi(c)
+	}
+	return u.Hostname(), port, channel, err == nil && channel >= 1 && channel <= maxChannel
+}
+
 func errorsIs(err, target error) bool { return err != nil && errors.Is(err, target) }

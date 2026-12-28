@@ -5,10 +5,13 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/vnvr-app/vnvr-desktop/core/internal/drivers"
+	"github.com/vnvr-app/vnvr-desktop/core/internal/drivers/dahua"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/model"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/rpc"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/rtspscale"
@@ -26,11 +29,82 @@ func (a *App) playbackDriver(ctx context.Context, id string, channel int) (*mode
 	if err != nil {
 		return nil, nil, nil, t, err
 	}
+	if p, ok := drv.(drivers.Playback); ok {
+		return d, ch, p, t, nil
+	}
+	if p, rt, ok := a.streamPlayback(ctx, d, t); ok {
+		return d, ch, p, rt, nil
+	}
+	return nil, nil, nil, t, errUnsupported
+}
+
+// streamDriver finds how to play back a camera added by a Dahua stream address
+// (an analog input of a recorder has no other): its recordings are asked from
+// the device the address points at, for the channel it names.
+func (a *App) streamDriver(d *model.Device, t drivers.Target) (drivers.Playback, drivers.Target, bool) {
+	if d.Info.Vendor != model.VendorRTSP {
+		return nil, t, false
+	}
+	rt, channel, ok := dahua.FromStreamURL(t)
+	if !ok {
+		return nil, t, false
+	}
+	drv, _ := a.d.Drivers.Get(model.VendorDahua)
 	p, ok := drv.(drivers.Playback)
 	if !ok {
-		return nil, nil, nil, t, errUnsupported
+		return nil, t, false
 	}
-	return d, ch, p, t, nil
+	return onChannel{p, channel}, rt, true
+}
+
+// streamPlayback is streamDriver with the HTTP port, which the address does
+// not tell: the recorder itself is often added too, and knows it.
+func (a *App) streamPlayback(ctx context.Context, d *model.Device, t drivers.Target) (drivers.Playback, drivers.Target, bool) {
+	p, rt, ok := a.streamDriver(d, t)
+	if !ok {
+		return nil, t, false
+	}
+	if list, err := a.d.Store.ListDevices(ctx); err == nil {
+		for _, e := range list {
+			if e.Info.Vendor == model.VendorDahua && e.Link == model.LinkDirect && strings.EqualFold(e.Host, rt.Host) && e.Port > 0 {
+				rt.Port = e.Port
+				break
+			}
+		}
+	}
+	return p, rt, true
+}
+
+// onChannel is one channel of a recorder, as the only channel of a device.
+type onChannel struct {
+	drivers.Playback
+	channel int
+}
+
+// streamLogin is a login known from RTSP only: the device may refuse it for
+// its recordings.
+type streamLogin struct {
+	host  string
+	port  int
+	creds model.Credentials
+}
+
+var streamLogins drivers.LoginGate[streamLogin]
+
+func (c onChannel) Recordings(ctx context.Context, t drivers.Target, _ int, from, to time.Time) (out []model.Recording, err error) {
+	refused := func(err error) bool { return errors.Is(err, drivers.ErrAuth) || errors.Is(err, drivers.ErrLocked) }
+	err = streamLogins.Do(ctx, streamLogin{t.Host, t.Port, t.Creds}, refused, func() (err error) {
+		out, err = c.Playback.Recordings(ctx, t, c.channel, from, to)
+		return err
+	})
+	return out, err
+}
+
+func (c onChannel) PlaybackSource(ctx context.Context, t drivers.Target, _ int, start time.Time, kind model.StreamKind) (string, error) {
+	if err := streamLogins.Refused(streamLogin{t.Host, t.Port, t.Creds}); err != nil {
+		return "", err
+	}
+	return c.Playback.PlaybackSource(ctx, t, c.channel, start, kind)
 }
 
 func (a *App) recordingsSearch(ctx context.Context, _ *rpc.Session, raw json.RawMessage) (any, error) {

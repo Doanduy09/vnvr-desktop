@@ -288,22 +288,28 @@
     Promise.allSettled(
       ks.map((k) => {
         const tg = parseKey(k);
-        if (src === 'nvr' && unsupported(k)) {
-          // Not on a recorder, but this computer may have recorded it.
-          return app
-            .core!.listLocalRecordings(tg.deviceId, tg.channel, fromIso, toIso)
-            .then((fs) => {
-              if (!cancelled && fs.length) hasLocal = true;
-            }, () => undefined)
-            .then(() => [k, [] as Recording[]] as const);
-        }
+        // Not on a recorder, but this computer may have recorded it.
+        const lookHere = () =>
+          app.core!.listLocalRecordings(tg.deviceId, tg.channel, fromIso, toIso).then((fs) => {
+            if (!cancelled && fs.length) hasLocal = true;
+          }, () => undefined);
+        if (src === 'nvr' && unsupported(k)) return lookHere().then(() => [k, [] as Recording[]] as const);
         if (src === 'local') {
           return app.core!.listLocalRecordings(tg.deviceId, tg.channel, fromIso, toIso).then((fs) => {
             files[k] = fs;
             return [k, fs.map((f) => ({ start: f.start, end: f.end, event: f.trigger === 'event' }))] as const;
           });
         }
-        return app.core!.searchRecordings({ deviceId: tg.deviceId, channel: tg.channel, from: fromIso, to: toIso }).then((r) => [k, r] as const);
+        return app.core!.searchRecordings({ deviceId: tg.deviceId, channel: tg.channel, from: fromIso, to: toIso }).then(
+          async (r) => {
+            if (!r.length && ks.length === 1) await lookHere();
+            return [k, r] as const;
+          },
+          async (err) => {
+            if (ks.length === 1) await lookHere();
+            throw err;
+          },
+        );
       }),
     )
       .then((results) => {
@@ -546,6 +552,10 @@
   <VideoOff /><span>{t('{name}: playback is not supported yet', { name: app.lookup(k).channel?.name ?? '' })}</span>
 {/snippet}
 
+{#snippet playLocal()}
+  <button class="vn-btn vn-btn--sm app-pb__uselocal" onclick={() => useLocal()}><Play size={14} />{t('Play the recordings on this computer')}</button>
+{/snippet}
+
 <div class="app-pb" class:app-pb--ai={aiOpen} style:--side-col="{side.width}px">
   <aside class="app-pb__list" aria-label={t('Cameras')}>
     <div class="app-pb__col">
@@ -649,12 +659,11 @@
           {#if searching}<LoaderCircle class="app-spin" /><span>{t('Searching recordings…')}</span>
           {:else if keys.length === 1 && unsupported(keys[0])}
             {@render unsupportedNote(keys[0])}
-            {#if hasLocal}
-              <button class="vn-btn vn-btn--sm app-pb__uselocal" onclick={() => useLocal()}><Play size={14} />{t('Play the recordings on this computer')}</button>
+            {#if hasLocal}{@render playLocal()}
             {:else if localAvailable}<small>{t('VNVR cannot read recordings from this device. To watch this camera again later, turn on recording on this computer.')}</small>{/if}
-          {:else if searchError}<History /><span>{searchError}</span>
+          {:else if searchError}<History /><span>{searchError}</span>{#if hasLocal && keys.length === 1}{@render playLocal()}{/if}
           {:else if !keys.length}<History /><span>{t('Pick a camera on the left.')}</span>
-          {:else if !allRecordings.length}<History /><span>{t('No recordings on this day.')}</span>
+          {:else if !allRecordings.length}<History /><span>{t('No recordings on this day.')}</span>{#if hasLocal && keys.length === 1}{@render playLocal()}{/if}
           {:else if pausedAt !== null}<Pause /><span>{t('Paused at {time}', { time: clock(pausedAt) })}</span>
           {:else}<History /><span>{t('Click the timeline to play.')}</span>{/if}
         </div>
