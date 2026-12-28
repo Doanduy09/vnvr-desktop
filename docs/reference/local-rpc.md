@@ -162,6 +162,8 @@ Notification `ai.gates.changed`. Visits are kept 400 days. Gate webhook: [webhoo
 | `recording.settings.get` / `set` | `{deviceId, channel, enabled, stream?, mode?: "continuous"\|"schedule"\|"events", schedule?, eventKinds?, preSeconds? (0–30), postSeconds? (0–120)}` → settings, `state`, `bitrate` |
 | `recording.list` | `{deviceId, channel, from, to}` (≤ 31 days) → `{files: [{id, start, end, size, stream, trigger}]}` |
 | `recording.open` | `{id}` → `{url, mime}`, valid 1 hour, supports Range |
+| `storage.get` | `{refresh?}` → `{measuring, measuredAt?, error?, pictures: [{kind, count, bytes, kept, ages: [{days, count, bytes}]}], recordings: [{trigger, count, bytes}], saved, disk: {free, total}, recordingDisk?, clearing?, cleared?}`; measured in the background, ask again while `measuring` |
+| `storage.pictures.clear` | `{kinds, before}` → as `storage.get`; runs in the background. Kinds: `events`, `objects`, `plates`, `violations`, `scan`, `people`. Records stay without a picture; confirmed violations, faces waiting for an answer and enrolled faces keep theirs. This computer only; the web interface asks for the password again. Audited as `pictures.clear` |
 
 - Off by default. Defaults: `main`, `continuous`, pre 5 s, post 10 s.
 - `schedule`: 168 characters from Monday 00:00 local; `-` off, `c` continuous, `e` events only.
