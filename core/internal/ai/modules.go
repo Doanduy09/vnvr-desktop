@@ -89,7 +89,9 @@ func (cs ChannelSettings) needed(off []string) (ChannelSettings, bool) {
 	person := func(c string) bool { return c == "person" }
 	vehicle := func(c string) bool { return slices.Contains(vehicleClasses, c) }
 	other := slices.ContainsFunc(cs.Kinds, func(c string) bool { return !person(c) && !vehicle(c) })
-	return cs, cs.Plates || cs.People || len(cs.Rules) > 0 || other ||
+	// Somebody chose a model for what it finds: that has no switch either.
+	chosen := slices.ContainsFunc(cs.Models, func(u ModelUse) bool { return u.ID != BuiltinModel })
+	return cs, chosen || cs.Plates || cs.People || len(cs.Rules) > 0 || other ||
 		on(ModuleCount) && len(zone.Lines(cs.Zones)) > 0 ||
 		on(ModulePerson) && wants(person) ||
 		on(ModuleVehicle) && wants(vehicle)

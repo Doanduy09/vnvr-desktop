@@ -59,21 +59,22 @@ describe('MockCore AI page', () => {
     const c = setup();
     const list = await c.aiDetectors();
     expect(list.active).toBe('builtin');
-    expect(list.detectors.map((d) => d.kind)).toEqual(['builtin', 'pack', 'http']);
-    expect(list.detectors[1]).toMatchObject({ name: 'Helmet detector', license: 'AGPL-3.0', classes: ['person', 'helmet', 'no-helmet'] });
+    expect(list.detectors.map((d) => d.kind)).toEqual(['builtin', 'builtin', 'pack', 'http', 'pack']);
+    expect(list.detectors[2]).toMatchObject({ name: 'Helmet detector', license: 'AGPL-3.0', classes: ['person', 'helmet', 'no-helmet'] });
 
-    await expect(c.aiAddPack('/Users/demo/Models/bad')).rejects.toMatchObject({ code: ErrorCode.Invalid });
-    await expect(c.aiAddPack('/Users/demo/Models/missing')).rejects.toMatchObject({ code: ErrorCode.NotFound });
-    const pack = await c.aiAddPack('/Users/demo/Models/fire-smoke/');
+    await expect(c.aiAddPack({ path: '/Users/demo/Models/fire-smoke', accept: false })).rejects.toMatchObject({ code: ErrorCode.Invalid });
+    await expect(c.aiAddPack({ path: '/Users/demo/Models/bad', accept: true })).rejects.toMatchObject({ code: ErrorCode.Invalid });
+    await expect(c.aiAddPack({ path: '/Users/demo/Models/missing', accept: true })).rejects.toMatchObject({ code: ErrorCode.NotFound });
+    const pack = await c.aiAddPack({ path: '/Users/demo/Models/fire-smoke/', accept: true });
     expect(pack).toMatchObject({ id: 'fire-smoke', kind: 'pack', classes: ['fire', 'smoke'] });
-    await expect(c.aiAddPack('/Users/demo/Models/fire-smoke')).rejects.toBeInstanceOf(RpcError);
+    await expect(c.aiAddPack({ path: '/Users/demo/Models/fire-smoke', accept: true })).rejects.toBeInstanceOf(RpcError);
 
-    await expect(c.aiAddHttp({ name: 'Cloud', url: 'http://8.8.8.8/v1/vision/detection' })).rejects.toMatchObject({ code: ErrorCode.Invalid });
-    await expect(c.aiAddHttp({ name: 'X', url: 'http://192.168.1.60/', classes: { a: 'Bad Class' } })).rejects.toMatchObject({ code: ErrorCode.Invalid });
-    const down = await c.aiAddHttp({ name: 'Down', url: 'http://192.168.1.66:32168/' }).catch((e: RpcError) => e);
+    await expect(c.aiAddHttp({ accept: true, name: 'Cloud', url: 'http://8.8.8.8/v1/vision/detection' })).rejects.toMatchObject({ code: ErrorCode.Invalid });
+    await expect(c.aiAddHttp({ accept: true, name: 'X', url: 'http://192.168.1.60/', classes: { a: 'Bad Class' } })).rejects.toMatchObject({ code: ErrorCode.Invalid });
+    const down = await c.aiAddHttp({ accept: true, name: 'Down', url: 'http://192.168.1.66:32168/' }).catch((e: RpcError) => e);
     expect(down).toBeInstanceOf(RpcError);
     expect((down as RpcError).data?.error).toContain('192.168.1.66');
-    const http = await c.aiAddHttp({ name: 'Shed PC', url: 'http://192.168.1.70:5000/v1/vision/detection', classes: { hardhat: 'helmet', person: 'person' }, minConfidence: 0.5, timeoutMs: 1500 });
+    const http = await c.aiAddHttp({ accept: true, name: 'Shed PC', url: 'http://192.168.1.70:5000/v1/vision/detection', classes: { hardhat: 'helmet', person: 'person' }, minConfidence: 0.5, timeoutMs: 1500 });
     expect(http).toMatchObject({ id: 'shed-pc', kind: 'http', classes: ['helmet', 'person'] });
     expect(await c.aiTestDetector(http.id)).toMatchObject({ ok: true });
 

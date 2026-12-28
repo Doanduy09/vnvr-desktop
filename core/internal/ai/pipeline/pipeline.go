@@ -136,7 +136,11 @@ func (e *Engine) RunPeople(ctx context.Context, f *zone.Filter, specs []rules.Sp
 		lines = zone.Lines(f.Zones)
 	}
 	cnt := count.New(lines, e.Count)
-	if e.Focus && len(lines) > 0 {
+	multi, _ := det.(*Multi) // looks closer around the lines by itself
+	if multi != nil {
+		defer multi.Close()
+	}
+	if e.Focus && len(lines) > 0 && multi == nil {
 		det = &Tiled{Inner: det, Lines: lines, Whole: true}
 	}
 	rl := newRuler(specs, f)
@@ -151,6 +155,19 @@ func (e *Engine) RunPeople(ctx context.Context, f *zone.Filter, specs []rules.Sp
 		detTotal time.Duration
 		last     time.Time
 	)
+	stats := func() {
+		m := proto.Message{Type: proto.TypeStats, Frames: nFrames, DetectMs: float64(detTotal.Microseconds()) / 1000 / float64(max(nFrames, 1))}
+		if dropped != nil {
+			m.Dropped = dropped()
+		}
+		if multi != nil {
+			m.Models = multi.States()
+		}
+		pl.stats(&m)
+		fc.stats(&m)
+		emit(m)
+		statsAt, nFrames, detTotal = time.Now(), 0, 0
+	}
 	for {
 		var img *vision.RGB
 		var ok bool
@@ -169,8 +186,21 @@ func (e *Engine) RunPeople(ctx context.Context, f *zone.Filter, specs []rules.Sp
 		now := clock()
 		last = now
 		t0 := time.Now()
-		dets, err := det.Detect(img)
+		var dets []vision.Detection
+		var unseen func(track.Group) bool
+		var err error
+		if multi != nil {
+			dets, unseen, err = multi.DetectAt(now, img)
+			if multi.Changed() {
+				statsAt = time.Time{} // say so now
+			}
+		} else {
+			dets, err = det.Detect(img)
+		}
 		if errors.Is(err, ErrSkipFrame) {
+			if every > 0 && statsAt.IsZero() {
+				stats()
+			}
 			continue
 		}
 		if err != nil {
@@ -180,8 +210,12 @@ func (e *Engine) RunPeople(ctx context.Context, f *zone.Filter, specs []rules.Sp
 		}
 		detTotal += time.Since(t0)
 		nFrames++
-		alive, gone := tr.Update(now, dets)
-		alive, in := Keep(f, alive, img.W, img.H)
+		alive, gone := tr.UpdatePart(now, dets, unseen)
+		var scope Scope
+		if multi != nil {
+			scope = multi.Scope
+		}
+		alive, in := KeepIn(f, scope, alive, img.W, img.H)
 		for _, u := range agg.Push(appear.Frame{Time: now, Image: img, Alive: alive, Dropped: gone}) {
 			m := e.message(u)
 			if u.Type == proto.TypeStart {
@@ -208,14 +242,7 @@ func (e *Engine) RunPeople(ctx context.Context, f *zone.Filter, specs []rules.Sp
 			e.Debug(f)
 		}
 		if every > 0 && time.Since(statsAt) >= every {
-			m := proto.Message{Type: proto.TypeStats, Frames: nFrames, DetectMs: float64(detTotal.Microseconds()) / 1000 / float64(max(nFrames, 1))}
-			if dropped != nil {
-				m.Dropped = dropped()
-			}
-			pl.stats(&m)
-			fc.stats(&m)
-			emit(m)
-			statsAt, nFrames, detTotal = time.Now(), 0, 0
+			stats()
 		}
 	}
 }
@@ -223,6 +250,14 @@ func (e *Engine) RunPeople(ctx context.Context, f *zone.Filter, specs []rules.Sp
 // Keep returns the tracks that pass f and, per group, the ids of the zones
 // the kept tracks are in. With no filter every track is kept.
 func Keep(f *zone.Filter, tracks []*track.Track, w, h int) ([]*track.Track, map[track.Group][]string) {
+	return KeepIn(f, nil, tracks, w, h)
+}
+
+// Scope says where a class counts (Multi.Scope).
+type Scope func(vision.Class) (ids []string, anywhere, ok bool)
+
+// KeepIn is Keep where each class counts in its own areas.
+func KeepIn(f *zone.Filter, scope Scope, tracks []*track.Track, w, h int) ([]*track.Track, map[track.Group][]string) {
 	if f == nil || (len(f.Classes) == 0 && len(zone.Areas(f.Zones)) == 0) {
 		return tracks, nil
 	}
@@ -234,6 +269,11 @@ func Keep(f *zone.Filter, tracks []*track.Track, w, h int) ([]*track.Track, map[
 		}
 		p := zone.BottomCentre(float64(t.Box.X1), float64(t.Box.X2), float64(t.Box.Y2), w, h)
 		ids, ok := zone.In(f.Zones, p)
+		if scope != nil {
+			if only, anywhere, scoped := scope(t.Class()); scoped {
+				ok = anywhere || slices.ContainsFunc(ids, func(id string) bool { return slices.Contains(only, id) })
+			}
+		}
 		if !ok {
 			continue
 		}

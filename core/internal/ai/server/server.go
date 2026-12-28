@@ -40,7 +40,9 @@ type Server struct {
 	// answers Hello.Embed with them.
 	FaceModel string
 	Embed     func(picture []byte) (proto.Embedding, error)
-	Logger    *slog.Logger
+	// Source gives a model a channel asks for (Hello.Models).
+	Source func(proto.ModelUse) pipeline.Source
+	Logger *slog.Logger
 
 	wg sync.WaitGroup
 }
@@ -159,7 +161,7 @@ func (s *Server) handle(ctx context.Context, c net.Conn) {
 			return
 		}
 		maxSide := pipeline.MaxSide
-		if h.Plates && s.Engine.Plates != nil || len(h.People) > 0 && s.Engine.Faces != nil {
+		if h.Large || h.Plates && s.Engine.Plates != nil || len(h.People) > 0 && s.Engine.Faces != nil {
 			maxSide = pipeline.PlateMaxSide
 		}
 		f, err := pipeline.DecodeSize(ctx, s.FFmpeg, br, fps, s.HWAccel, maxSide)
@@ -198,7 +200,30 @@ func (s *Server) handle(ctx context.Context, c net.Conn) {
 		return
 	}
 
+	base := *s.Engine
+	var own bool // the built-in model is among the channel's
+	if len(h.Models) == 0 || s.Source == nil {
+		own = true
+	} else {
+		src := make([]pipeline.Source, len(h.Models))
+		for i, u := range h.Models {
+			src[i] = s.Source(u)
+			own = own || len(u.Spec) == 0
+		}
+		base.NewDetector = func() pipeline.Detector {
+			m := pipeline.NewMulti(src, h.Filter, s.Engine.Focus)
+			m.Sync, m.Scoped = h.Clock == "media", h.Scoped
+			return m
+		}
+	}
+	if base.NewDetector == nil {
+		emit(proto.Message{Type: proto.TypeError, Message: "the built-in model is not on this computer yet"})
+		return
+	}
 	current := func() (string, string) {
+		if !own { // Message.Models has them
+			return "", ""
+		}
 		if s.Current != nil {
 			return s.Current()
 		}
@@ -245,19 +270,19 @@ func (s *Server) handle(ctx context.Context, c net.Conn) {
 		}
 	}
 	log.Info("channel started", "fps", fps, "format", h.Format, "lab", h.Lab)
-	eng := s.Engine
+	eng := &base
 	run := emit
 	if h.Lab {
 		// A copy of the engine for this connection only: its Debug hook
 		// sends the frames, and stats come every second for the progress.
-		e := *s.Engine
+		e := base
 		lab := newLabRecorder(emit)
 		e.Debug = lab.frame
 		e.StatsEvery = time.Second
 		eng = &e
 		run = lab.wrap(emit)
 	} else if h.Tracks {
-		e := *s.Engine
+		e := base
 		e.Debug = func(f pipeline.DebugFrame) { emit(tracksMessage(f)) }
 		eng = &e
 	}

@@ -125,7 +125,7 @@ export function schedulePreset(s: string | undefined): SchedulePreset {
 export function scheduleLabel(p: SchedulePreset): string {
   switch (p) {
     case 'always':
-      return t('Always');
+      return t('Always', { context: 'schedule' });
     case 'night':
       return t('Every night, 18:00–06:00');
     case 'working':

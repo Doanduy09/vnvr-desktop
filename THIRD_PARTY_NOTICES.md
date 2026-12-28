@@ -71,9 +71,12 @@ folder on Windows), next to FFmpeg's licence text and build notes.
 - https://www.nuget.org/packages/Microsoft.AI.DirectML (version pinned in
   `models/manifest.json`).
 
-## YOLOX models (`yolox_nano.onnx`, `yolox_tiny.onnx`)
+## YOLOX models (`yolox_nano.onnx`, `yolox_s_416.onnx`)
 
 - Licence: Apache License 2.0. Copyright (c) Megvii Inc.
+- `yolox_s_416.onnx` is modified by VNVR: the input of the released
+  `yolox_s.onnx` is changed from 640x640 to 416x416
+  (`scripts/yolox-s416`). The weights are unchanged.
 - https://github.com/Megvii-BaseDetection/YOLOX (release pinned in
   `models/manifest.json`).
 

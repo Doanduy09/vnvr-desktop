@@ -3,7 +3,7 @@
 import { t } from './i18n.svelte.ts';
 import { unavailableText } from './errors.ts';
 import { RpcError } from '../core/client.ts';
-import { ErrorCode, type AIDetector, type AIState } from '../core/types.ts';
+import { ErrorCode, type AIChannelState, type AIDetector, type AIState } from '../core/types.ts';
 
 export function aiStateLabel(s: AIState): string {
   switch (s) {
@@ -47,6 +47,18 @@ export function providerLabel(p: string | undefined): string {
     default:
       return p ?? '';
   }
+}
+
+/** The model doing the detection, by name. The built-in one is YOLOX-s, and
+ *  YOLOX-Nano where only the CPU runs it. */
+export function modelName(d: AIDetector, model?: string): string {
+  if (d.kind !== 'builtin') return `${d.name}${d.version ? ` ${d.version}` : ''}`;
+  return t('{model} (built-in)', { model: d.id === 'builtin-nano' || model === 'yolox_nano' ? 'YOLOX-Nano 416' : 'YOLOX-s 416' });
+}
+
+/** The models of a camera, by name. */
+export function cameraModels(c: AIChannelState | undefined): string {
+  return (c?.models ?? []).map((m) => (m.id === 'builtin' || m.id === 'builtin-nano' ? modelName({ id: m.id, kind: 'builtin', name: m.name, classes: [] }, m.model) : m.name)).join(', ');
 }
 
 export function detectorKindLabel(k: AIDetector['kind']): string {

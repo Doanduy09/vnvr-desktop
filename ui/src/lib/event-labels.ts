@@ -43,6 +43,25 @@ export function classLabel(c: string): string {
       return t('Bus');
     case 'truck':
       return t('Truck');
+    // Common names of market and own models.
+    case 'phone':
+      return t('Phone', { context: 'object' });
+    case 'cat':
+      return t('Cat');
+    case 'dog':
+      return t('Dog');
+    case 'fire':
+      return t('Fire');
+    case 'smoke':
+      return t('Smoke');
+    case 'bag':
+      return t('Bag');
+    case 'suitcase':
+      return t('Suitcase');
+    case 'helmet':
+      return t('Helmet');
+    case 'no-helmet':
+      return t('No helmet');
     default:
       return humanizeClass(c);
   }

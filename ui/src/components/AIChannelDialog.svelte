@@ -1,22 +1,30 @@
 <script lang="ts">
-  // VNVR AI settings of one camera (plan
-  // ai-page P2): on/off, what to detect, how sensitive, the zones drawn on
-  // the latest picture, and the camera's AI alerts. Opened from the AI
+  // VNVR AI settings of one camera, in tabs: what it detects (people and
+  // vehicles until the user adds more), zones and counting lines, and rules. Opened from the AI
   // page rows and the camera's right panel.
   import { t } from '../lib/i18n.svelte.ts';
   import { app } from '../lib/app.svelte.ts';
   import { errorText } from '../lib/errors.ts';
-  import { classLabel } from '../lib/event-labels.ts';
-  import { kindChoices, linesOf } from '../lib/zones.ts';
+  import { linesOf } from '../lib/zones.ts';
   import { cooldownLabel, sensitivityLabel } from '../lib/alert-text.ts';
   import type { AIChannelConfig, AISensitivity } from '../core/index.ts';
   import Dialog from './Dialog.svelte';
   import ZoneEditor from './ZoneEditor.svelte';
   import AIRulesEditor from './AIRulesEditor.svelte';
+  import AIDetections from './AIDetections.svelte';
+  import AIDetectPicker from './AIDetectPicker.svelte';
+  import AICheckDialog from './AICheckDialog.svelte';
+  import AIAddModelDialog, { type AddFrom } from './AIAddModelDialog.svelte';
+  import { classesOf, MAX_MODELS, pruneModels } from '../lib/ai-models.ts';
+  import { addThing, kindsOf, withModels, type Chosen, type Thing } from '../lib/ai-detect.ts';
+  import type { Preset } from '../lib/ai-cloud.ts';
+  import type { AICloud, AICloudCheck, AICloudCheckState, AIDetector } from '../core/index.ts';
   import { pruneRules, ruleProblems } from '../lib/ai-rules.ts';
   import type { AIRule, AIRuleType } from '../core/index.ts';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
-  import RectangleEllipsis from '@lucide/svelte/icons/rectangle-ellipsis';
+  import ScanSearch from '@lucide/svelte/icons/scan-search';
+  import BellRing from '@lucide/svelte/icons/bell-ring';
+  import Spline from '@lucide/svelte/icons/spline';
 
   interface Props {
     open: boolean;
@@ -34,6 +42,11 @@
   let enabled = $state(false);
   let cfg = $state<AIChannelConfig>({ kinds: [], sensitivity: 'medium', zones: [], cooldownSec: 0 });
   let classes = $state<string[]>([]);
+  let detectors = $state<AIDetector[]>([]);
+  let active = $state('builtin');
+  let model = $state<string>();
+  /** Models dropped because their zones were removed, until the next save. */
+  let droppedModels = $state(0);
   let picture = $state('');
   let taking = $state(false);
   let loaded = $state(false);
@@ -47,13 +60,27 @@
   /** Rules dropped because their zone was removed, until the next save. */
   let droppedRules = $state(0);
   let confirmCount = $state(false);
+  /** Adding a model or an online service from here. */
+  let adding = $state<{ from: AddFrom; model?: string } | null>(null);
+  let picking = $state(false);
+  let tab = $state<'detect' | 'zones' | 'rules'>('detect');
+  /** The thing a market model is installed for. */
+  let wanted = '';
+  /** Online AI: null with a core that does not have it. */
+  let cloud = $state<AICloud | null>(null);
+  let checks = $state<AICloudCheck[]>([]);
+  let asking = $state<{ check: AICloudCheck | null; preset: Preset | null } | null>(null);
+  /** The question to go on with once a service was added. */
+  let pending: { preset: Preset | null } | null = null;
+  let savedZones = $state<AIChannelConfig['zones']>([]);
   /** Turning plate reading on asks first: it costs much more CPU. */
   let confirmPlates = $state(false);
 
   const device = $derived(app.devices.find((d) => d.id === deviceId));
   const name = $derived(device?.channels.find((c) => c.index === channel)?.name || t('Channel {n}', { n: channel }));
-  const choices = $derived(kindChoices(classes));
-  const all = $derived(!cfg.kinds.length);
+  const chosen = $derived<Chosen>({ models: cfg.models ?? [], kinds: cfg.kinds });
+  const savedChecks = $derived((cloud?.checks ?? []).filter((c) => c.deviceId === deviceId && c.channel === channel));
+  const bare = (c: AICloudCheck | AICloudCheckState): AICloudCheck => ({ id: c.id, service: c.service, name: c.name, question: c.question, every: c.every, zone: c.zone, schedule: c.schedule, enabled: c.enabled });
 
   $effect(() => {
     if (!open || !app.core) return;
@@ -63,13 +90,24 @@
     error = '';
     picture = '';
     taking = true;
+    adding = null;
+    asking = null;
+    picking = false;
+    pending = null;
+    tab = 'detect';
+    cloud = null;
+    checks = [];
     core.getAISettings(deviceId, channel).then(
       (s) => {
         if (gone) return;
         enabled = s.enabled;
         cfg = structuredClone(s.config ?? { kinds: [], sensitivity: 'medium', zones: [], cooldownSec: 0 });
         savedLines = linesOf(cfg.zones).length;
+        savedZones = structuredClone(s.config?.zones ?? []);
         cfg.rules ??= [];
+        cfg.models ??= [];
+        droppedModels = 0;
+        model = s.model;
         savedRules = $state.snapshot(cfg.rules);
         droppedRules = 0;
         classes = s.classes ?? [];
@@ -81,16 +119,20 @@
       (s) => { if (!gone) { picture = `data:${s.mime};base64,${s.data}`; taking = false; } },
       () => { if (!gone) taking = false; },
     );
+    core.aiDetectors().then((r) => { if (!gone) { detectors = r.detectors ?? []; active = r.active; } }, () => {});
+    // Answers go on arriving while the window is open; the questions are read once.
+    let first = true;
+    const read = () => core.aiCloud().then((c) => {
+      if (gone) return;
+      cloud = c;
+      if (first) checks = c.checks.filter((x) => x.deviceId === deviceId && x.channel === channel).map(bare);
+      first = false;
+    }, () => {});
+    void read();
+    const timer = setInterval(() => void read(), 10_000);
     core.aiRuleTypes().then((x) => { if (!gone) ruleTypes = x; }, () => {});
-    return () => { gone = true; };
+    return () => { gone = true; clearInterval(timer); };
   });
-
-  function setKind(k: string, on: boolean) {
-    // From "everything" the first untick keeps all the others.
-    const cur = cfg.kinds.length ? cfg.kinds : choices;
-    const next = on ? [...cur.filter((x) => x !== k), k] : cur.filter((x) => x !== k);
-    cfg.kinds = choices.every((c) => next.includes(c)) ? [] : choices.filter((c) => next.includes(c));
-  }
 
   /** Counting needs AI at 10 frames a second on this camera instead of 5: say so before the first line is saved. */
   function askSave() {
@@ -105,6 +147,9 @@
     error = '';
     try {
       await app.core.patchAISettings({ deviceId, channel, enabled, ...$state.snapshot(cfg) });
+      // After the zones: a question may be about a new one. Sending pictures was agreed to in the question's own window.
+      const now = $state.snapshot(checks);
+      if (cloud && JSON.stringify(now) !== JSON.stringify($state.snapshot(savedChecks).map(bare))) cloud = await app.core.aiCloudChecks(deviceId, channel, now, now.length > 0);
       onsaved?.();
       onclose();
     } catch (e) {
@@ -114,7 +159,6 @@
     }
   }
 
-  const noKind = $derived(!all && !cfg.kinds.length);
   const badRules = $derived((cfg.rules ?? []).some((r) => ruleProblems(r, ruleTypes, cfg.zones).length > 0));
 
   /** New zones from the editor; rules whose zone is gone go with it (the core does the same). */
@@ -123,28 +167,93 @@
     const kept = pruneRules(cfg.rules ?? [], z);
     droppedRules += (cfg.rules?.length ?? 0) - kept.length;
     cfg.rules = kept;
+    const models = pruneModels(cfg.models ?? [], z);
+    droppedModels += (cfg.models?.length ?? 0) - models.length;
+    if (models.length !== (cfg.models?.length ?? 0)) set(withModels(chosen, models, active, detectors));
+    else cfg.models = models;
+  }
+
+  function set(c: Chosen) {
+    cfg.models = c.models;
+    cfg.kinds = c.kinds;
+    if (detectors.length) classes = classesOf(c.models, active, detectors);
+  }
+
+  /** A model that is on this computer finds it, or one of the market once installed. */
+  function addWanted(x: Thing) {
+    if (!x.detector) {
+      wanted = x.cls;
+      adding = { from: 'market', model: x.market!.id };
+      return;
+    }
+    set(addThing(chosen, x.cls, x.detector.id, active, cfg.zones, detectors));
+    enabled = true;
+    picking = false;
+  }
+
+  async function modelAdded(d: AIDetector) {
+    adding = null;
+    picking = false;
+    const r = await app.core?.aiDetectors().catch(() => null);
+    if (r) detectors = r.detectors ?? [];
+    const only = wanted && d.classes.includes(wanted) ? [wanted] : kindsOf(d);
+    wanted = '';
+    let c = chosen;
+    for (const k of only) c = addThing(c, k, d.id, active, cfg.zones, detectors);
+    set(c);
+    enabled = true;
+  }
+
+  /** Ask an online AI; without an account anywhere, add one first. */
+  function ask(preset: Preset | null) {
+    if (cloud?.services.length) asking = { check: null, preset };
+    else {
+      pending = { preset };
+      adding = { from: 'service' };
+    }
+  }
+  function closeAdding() {
+    adding = null;
+    wanted = '';
+    if (pending && cloud?.services.length) asking = { check: null, preset: pending.preset };
+    pending = null;
+  }
+  function putCheck(c: AICloudCheck) {
+    checks = checks.some((x) => x.id === c.id) ? checks.map((x) => (x.id === c.id ? c : x)) : [...checks, c];
+    asking = null;
+    picking = false;
+  }
+
+  const TABS = $derived([
+    { id: 'detect' as const, label: t('What to detect'), icon: ScanSearch, n: 0 },
+    { id: 'zones' as const, label: t('Zones and counting lines'), icon: Spline, n: cfg.zones.length },
+    ...(ruleTypes.length ? [{ id: 'rules' as const, label: t('Rules'), icon: BellRing, n: cfg.rules?.length ?? 0 }] : []),
+  ]);
+  function onKey(e: KeyboardEvent) {
+    const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    if (!step) return;
+    e.preventDefault();
+    tab = TABS[(TABS.findIndex((x) => x.id === tab) + step + TABS.length) % TABS.length]!.id;
+    requestAnimationFrame(() => document.getElementById(`aich-${tab}`)?.focus());
   }
 </script>
 
 <Dialog {open} size="lg" title={t('AI settings: {name}', { name })} {onclose}>
+  {#snippet tabs()}
+    <div class="vn-tabs app-aich__tabs" role="tablist" aria-label={t('AI settings: {name}', { name })}>
+      {#each TABS as x (x.id)}<button type="button" role="tab" id="aich-{x.id}" aria-controls="aich-panel" aria-selected={tab === x.id} tabindex={tab === x.id ? 0 : -1} onclick={() => (tab = x.id)} onkeydown={onKey}><x.icon />{x.label}{#if x.n}<span class="vn-badge">{x.n}</span>{/if}</button>{/each}
+    </div>
+  {/snippet}
   {#if loaded}
-    <div class="app-aich">
+    <div class="app-aich app-aich--page" id="aich-panel" role="tabpanel" aria-labelledby="aich-{tab}">
+      {#if tab === 'detect'}
       <label class="app-aich__check app-aich__main">
         <input type="checkbox" bind:checked={enabled} />
         <span><b>{t('Detect with VNVR AI on this camera')}</b></span>
       </label>
 
-      <fieldset class="app-aich__set">
-        <legend>{t('Detect')}</legend>
-        <div class="app-aich__checks">
-          {#each choices as k (k)}
-            <label class="app-aich__check">
-              <input type="checkbox" checked={all || cfg.kinds.includes(k)} onchange={(e) => setKind(k, e.currentTarget.checked)} />
-              <span>{classLabel(k)}</span>
-            </label>
-          {/each}
-        </div>
-      </fieldset>
+      <AIDetections {chosen} zones={cfg.zones} {detectors} {active} {model} plates={!!cfg.plates} {checks} {cloud} saved={savedChecks}
+        onchange={set} onplates={() => (cfg.plates = false)} onchecks={(c) => (checks = c)} onedit={(c) => (asking = { check: c, preset: null })} onadd={() => (picking = true)} onzones={() => (tab = 'zones')} />
 
       <div class="app-aich__row">
         <div class="app-aich__set">
@@ -170,34 +279,32 @@
         </div>
       </div>
 
-      <section class="app-aich__set">
-        <span class="app-aich__label">{t('Zones and counting lines')}</span>
-        <ZoneEditor zones={cfg.zones} {picture} loading={taking} onchange={setZones} />
-      </section>
-
-      {#if ruleTypes.length}
-        <AIRulesEditor rules={cfg.rules ?? []} zones={cfg.zones} types={ruleTypes} {classes} camera={name} saved={savedRules} onchange={(r) => (cfg.rules = r)} />
-        {#if droppedRules}<div class="vn-banner vn-banner--warn" role="note"><TriangleAlert /><div>{t('{count, plural, one {# rule was removed} other {# rules were removed}} with the zone or line it used.', { count: droppedRules })}</div></div>{/if}
-      {/if}
-
       <section class="app-aich__alert">
-        <RectangleEllipsis />
+        <ScanSearch />
         <div>
-          <b>{t('Read licence plates')}</b>
-          <span>{cfg.plates ? t('On: vehicles’ plates are read and can be searched in Playback.') : t('Off. Needs a camera close to the road: plates at least about 90 pixels wide.')}</span>
+          <b>{t('Look for small things')}</b>
+          <span>{cfg.plates ? t('Already on: reading plates uses the sharp picture.') : t('Uses the camera’s sharp main stream, for a phone in a hand or something far away. Needs more CPU and network.')}</span>
         </div>
         <label class="app-aich__check">
-          <input type="checkbox" checked={!!cfg.plates} onchange={(e) => { if (e.currentTarget.checked) { e.currentTarget.checked = false; confirmPlates = true; } else cfg.plates = false; }} />
-          <span>{t('Read plates')}</span>
+          <input type="checkbox" checked={!!cfg.detail || !!cfg.plates} disabled={!!cfg.plates} onchange={(e) => (cfg.detail = e.currentTarget.checked)} />
+          <span>{t('Sharp picture')}</span>
         </label>
       </section>
 
       <p class="app-aich__note">{t('Alerts are set on each kind of monitoring, under Vehicle management and People.')}</p>
+      {:else if tab === 'zones'}
+      <section class="app-aich__set">
+        <ZoneEditor zones={cfg.zones} {picture} loading={taking} onchange={setZones} />
+        {#if droppedModels}<div class="vn-banner vn-banner--warn" role="note"><TriangleAlert /><div>{t('{count, plural, one {# model was removed} other {# models were removed}} from this camera with the zone it worked in.', { count: droppedModels })}</div></div>{/if}
+      </section>
+      {:else}
+        <AIRulesEditor rules={cfg.rules ?? []} zones={cfg.zones} types={ruleTypes} {classes} camera={name} saved={savedRules} onchange={(r) => (cfg.rules = r)} />
+        {#if droppedRules}<div class="vn-banner vn-banner--warn" role="note"><TriangleAlert /><div>{t('{count, plural, one {# rule was removed} other {# rules were removed}} with the zone or line it used.', { count: droppedRules })}</div></div>{/if}
+      {/if}
     </div>
   {:else if !error}
     <p>{t('Loading…')}</p>
   {/if}
-  {#if noKind}<div class="vn-banner vn-banner--warn" role="note"><TriangleAlert /><div>{t('Nothing is chosen: this camera will report nothing.')}</div></div>{/if}
   {#if error}<div class="vn-banner vn-banner--danger" role="alert"><TriangleAlert /><div>{error}</div></div>{/if}
 
   {#snippet footer()}
@@ -205,6 +312,13 @@
     <button class="vn-btn vn-btn--primary" disabled={busy || !loaded || badRules} title={badRules ? t('A rule needs fixing first.') : undefined} onclick={askSave}>{t('Save')}</button>
   {/snippet}
 </Dialog>
+
+<AIDetectPicker open={open && picking} camera={name} {chosen} zones={cfg.zones} {detectors} {active} {model} plates={!!cfg.plates} asked={checks.length} online={!!cloud} full={(cfg.models?.length ?? 0) >= MAX_MODELS}
+  onclose={() => (picking = false)} onthing={addWanted} onplates={() => { picking = false; confirmPlates = true; }} onask={ask} onown={() => (adding = { from: 'local' })} />
+<AIAddModelDialog open={open && !!adding} from={adding?.from ?? 'market'} model={adding?.model} camera={name} onclose={closeAdding} onadded={(d) => void modelAdded(d)} onservice={(c) => (cloud = c)} />
+{#if cloud}
+  <AICheckDialog open={open && !!asking} {deviceId} {channel} camera={name} services={cloud.services} {checks} zones={cfg.zones} {savedZones} check={asking?.check ?? null} preset={asking?.preset ?? null} onclose={() => (asking = null)} ondone={putCheck} onservice={() => { pending = { preset: asking?.preset ?? null }; asking = null; adding = { from: 'service' }; }} />
+{/if}
 
 <Dialog open={confirmCount} title={t('Start counting on {name}?', { name })} onclose={() => (confirmCount = false)}>
   <div class="app-aich">
@@ -230,18 +344,20 @@
   </div>
   {#snippet footer()}
     <button class="vn-btn vn-btn--ghost" onclick={() => (confirmPlates = false)}>{t('Cancel')}</button>
-    <button class="vn-btn vn-btn--primary" onclick={() => { cfg.plates = true; confirmPlates = false; }}>{t('Read plates')}</button>
+    <button class="vn-btn vn-btn--primary" onclick={() => { cfg.plates = true; enabled = true; confirmPlates = false; }}>{t('Read plates')}</button>
   {/snippet}
 </Dialog>
 
 
 <style>
   .app-aich { display: flex; flex-direction: column; gap: var(--space-4); }
+  .app-aich--page { min-height: 440px; }
+  .app-aich__tabs button { display: inline-flex; align-items: center; gap: var(--space-2); }
+  .app-aich__tabs button :global(svg) { width: 17px; height: 17px; }
   .app-aich__check { display: inline-flex; align-items: center; gap: var(--space-2); font-size: 14px; cursor: pointer; }
   .app-aich__main b { font-weight: 500; }
-  .app-aich__checks { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); }
   .app-aich__set { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
-  .app-aich__set legend, .app-aich__label { font-size: 14px; font-weight: 500; padding: 0; }
+  .app-aich__label { font-size: 14px; font-weight: 500; padding: 0; }
   .app-aich__set .vn-seg { align-self: flex-start; }
   .app-aich__row { display: grid; grid-template-columns: 1fr auto; gap: var(--space-4); }
   .app-aich__note { font-size: 13px; color: var(--ink-muted); margin: 0; }

@@ -3,6 +3,7 @@ package vision
 import (
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"sync"
 )
@@ -204,6 +205,9 @@ func (y *YOLOX) preprocess(img *RGB, dst []float32) float32 {
 	}
 	return float32(r)
 }
+
+// Reported lists the classes the built-in detector reports.
+func Reported() []Class { return slices.Clone(keepClasses) }
 
 var keepClasses = []Class{Person, Bicycle, Car, Motorcycle, Bus, Truck}
 
