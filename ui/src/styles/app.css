@@ -161,14 +161,17 @@ html, body { overflow: hidden; }
 .app-tile__num { font-family: var(--font-mono); }
 /* The camera name on a tile wraps (up to the tile's width) instead of being cut. */
 .app-tile .vn-tile__top { align-items: flex-start; }
-.app-tile .app-tile__name { flex: 0 1 auto; min-width: 0; height: auto; min-height: 20px; padding-top: 2px; padding-bottom: 2px; white-space: normal; overflow-wrap: anywhere; align-items: flex-start; }
+/* Every label of the top row is as high as LIVE. */
+.app-tile .vn-tile__top > :is(.vn-chip, .vn-badge) { box-sizing: border-box; height: 22px; }
+.app-tile .vn-tile__top > .app-tile__name { flex: 0 1 auto; min-width: 0; height: auto; min-height: 22px; padding-top: 3px; padding-bottom: 3px; white-space: normal; overflow-wrap: anywhere; align-items: flex-start; }
+.app-tile .app-tile__name > span { line-height: 16px; }
 .app-tile .app-tile__name .app-tile__num { flex: none; }
 .app-tile .vn-tile__top > :not(.app-tile__name, .app-spacer) { flex: none; }
 /* A narrow tile gives its name the room: LIVE becomes a red dot (its word stays for screen readers). */
 @container (max-width: 300px) {
-  .app-tile .app-tile__live { width: 10px; height: 10px; padding: 0; margin-top: 5px; border-radius: 50%; }
+  .app-tile .vn-tile__top > .app-tile__live { width: 10px; height: 10px; padding: 0; margin-top: 6px; border-radius: 50%; }
   .app-tile .app-tile__live-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .app-tile .app-tile__name { font-size: 11px; line-height: 14px; }
+  .app-tile .app-tile__name { font-size: 11px; }
 }
 .app-tile--empty { border: 1px dashed var(--line-100); background: transparent; box-sizing: border-box; }
 .app-tile--empty .vn-tile__state { color: var(--ink-subtle); }
@@ -470,7 +473,7 @@ html, body { overflow: hidden; }
 .app-tile__pin { padding: 0 5px; }
 /* AI is on for this camera; grey while it is not being analysed. A very narrow
    tile keeps the sign alone, and no count. */
-.app-tile .vn-chip.app-tile__ai { --neon: #2ff3e6; gap: 3px; padding: 0 6px; background: rgb(0 118 132 / .72); color: #fff; font-weight: 700; letter-spacing: .04em; text-shadow: 0 0 4px var(--neon), 0 0 9px var(--neon); box-shadow: inset 0 0 0 1.5px #a6fff8, inset 0 0 7px rgb(47 243 230 / .8), 0 0 5px rgb(47 243 230 / .9), 0 0 12px rgb(47 243 230 / .6); }
+.app-tile .vn-chip.app-tile__ai { --neon: #2ff3e6; gap: 3px; padding: 0 6px; background: rgb(0 118 132 / .72); color: #fff; font-weight: 600; letter-spacing: .04em; text-shadow: 0 0 4px var(--neon), 0 0 9px var(--neon); box-shadow: inset 0 0 0 1.5px #a6fff8, inset 0 0 7px rgb(47 243 230 / .8), 0 0 5px rgb(47 243 230 / .9), 0 0 12px rgb(47 243 230 / .6); }
 .app-tile .app-tile__ai svg { color: #e2fffd; filter: drop-shadow(0 0 2px var(--neon)); }
 .app-tile .vn-chip.app-tile__ai--idle { background: rgb(0 0 0 / .5); color: #cbd5e1; text-shadow: none; box-shadow: inset 0 0 0 1px rgb(203 213 225 / .5); }
 .app-tile .app-tile__ai--idle svg { color: inherit; filter: none; }
