@@ -15,6 +15,7 @@
   import NotificationSettings from './NotificationSettings.svelte';
   import InstallerSettings from './InstallerSettings.svelte';
   import AuditLog from './AuditLog.svelte';
+  import StorageSettings from './StorageSettings.svelte';
   import BackupSettings from './BackupSettings.svelte';
   import { isWeb } from '../core/platform.ts';
   import WebAccess from './web/WebAccess.svelte';
@@ -34,7 +35,7 @@
   import ExternalLink from '@lucide/svelte/icons/external-link';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 
-  const tabs: SettingsTab[] = ['general', 'devices', 'recording', 'notifications', 'backup', 'installer', 'audit', 'about'];
+  const tabs: SettingsTab[] = ['general', 'devices', 'recording', 'storage', 'notifications', 'backup', 'installer', 'audit', 'about'];
   const tabLabel = settingsTabLabel;
   const themeLabel = (th: Theme) => (th === 'dark' ? t('Dark') : th === 'light' ? t('Light') : t('System'));
 
@@ -350,6 +351,8 @@
             {/if}
           </div>
         </section>
+      {:else if app.settingsTab === 'storage'}
+        <StorageSettings />
       {:else if app.settingsTab === 'notifications'}
         <NotificationSettings />
       {:else if app.settingsTab === 'backup'}

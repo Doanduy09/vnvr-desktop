@@ -56,6 +56,7 @@ import (
 	"github.com/vnvr-app/vnvr-desktop/core/internal/model"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/notices"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/notify"
+	"github.com/vnvr-app/vnvr-desktop/core/internal/pictures"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/recorder"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/rpc"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/rtspscale"
@@ -346,6 +347,10 @@ func run(ctx context.Context, c config, log *slog.Logger) error {
 	}
 	defer remote.Close()
 	a.SetFFmpeg(labFFmpeg(""))
+	// The folders below are written by the event and AI code; what they take
+	// is shown, and cleared, in Settings.
+	a.SetPictures(&pictures.Store{DB: st.DB(), EventDir: eventDir, ObjectDir: filepath.Join(c.DataDir, "ai-objects"),
+		PlateDir: filepath.Join(c.DataDir, "ai-plates"), ViolationDir: filepath.Join(c.DataDir, "violations"), ScanDir: filepath.Join(c.DataDir, "ai-scan")})
 	if c.AI != "off" {
 		bin := c.AI
 		if bin == "" {

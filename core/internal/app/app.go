@@ -172,6 +172,7 @@ type App struct {
 	people          atomic.Pointer[peopleHost]         // enrolled people; nil when off
 	raise           atomic.Pointer[func(store.Notice)] // notification centre
 	backup          atomic.Pointer[BackupHost]         // scheduled backups; nil when off
+	storage         storageState                       // what pictures and recordings take
 	recBg           Background
 	recAwake        func() bool
 	// evSnapAt rate-limits event pictures: channel key -> time of last picture.
@@ -351,6 +352,7 @@ func (a *App) Register(s *rpc.Server) {
 	a.registerPeople(s)
 	a.registerBackup(s)
 	a.registerRecording(s)
+	a.registerStorage(s)
 	a.registerNotify(s)
 	a.registerSecurity(s)
 	a.registerEdit(s)

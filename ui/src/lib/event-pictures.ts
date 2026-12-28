@@ -47,3 +47,11 @@ const scanCache = new Map<number, Promise<string | null>>();
 export function appearancePicture(core: CoreClient, id: number): Promise<string | null> {
   return cached(scanCache, id, (i) => core.appearancePicture(i));
 }
+
+/** Drops every picture kept here: some of them were deleted. */
+export function forgetPictures(): void {
+  for (const c of [cache, scanCache]) {
+    for (const p of c.values()) void p.then((u) => u && URL.revokeObjectURL(u));
+    c.clear();
+  }
+}

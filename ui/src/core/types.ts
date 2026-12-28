@@ -580,6 +580,46 @@ export interface RecordingConfig {
   /** How the service keeps running: Windows service, starts at login (macOS), or while the app is open. */
   background: 'service' | 'login' | 'app';
 }
+/** Pictures VNVR keeps by itself (core package pictures). */
+export const PICTURE_KINDS = ['events', 'objects', 'plates', 'violations', 'scan', 'people'] as const;
+export type PictureKind = (typeof PICTURE_KINDS)[number];
+/** Ages (days) the core adds pictures up by; 0 is every picture. */
+export const PICTURE_AGES = [0, 1, 3, 7, 14] as const;
+export interface StorageTotal {
+  count: number;
+  bytes: number;
+}
+export interface PictureUsage extends StorageTotal {
+  kind: PictureKind;
+  /** What clearing leaves alone: confirmed violations, faces waiting for an answer. */
+  kept: StorageTotal;
+  /** What clearing deletes, by age, counted back from measuredAt. */
+  ages: ({ days: number } & StorageTotal)[];
+}
+export interface StorageClear extends StorageTotal {
+  kinds: PictureKind[];
+  before: string;
+  /** Files that could not be deleted; clearing again tries them again. */
+  failed: number;
+  endedAt?: string;
+  error?: string;
+}
+/** What pictures and recordings take on this computer: the last measurement. */
+export interface StorageInfo {
+  /** Measuring runs on its own: ask again until it is done. */
+  measuring: boolean;
+  measuredAt?: string;
+  error?: string;
+  pictures: PictureUsage[];
+  recordings: ({ trigger: 'continuous' | 'event' } & StorageTotal)[];
+  /** Clips and pictures the user saved. */
+  saved: StorageTotal;
+  disk: { free: number; total: number };
+  /** Only when recordings go to another disk. */
+  recordingDisk?: { free: number; total: number };
+  clearing?: StorageClear;
+  cleared?: StorageClear;
+}
 export type LocalRecordingMode = 'continuous' | 'schedule' | 'events';
 /** Changes to a channel's recording; omitted fields are kept. */
 export interface LocalRecordingPatch {
@@ -912,6 +952,8 @@ export interface Methods {
   'security.ack': [{ deviceId: string; findingId: string; ack: boolean }, { device: DeviceSecurity }];
   'recording.config.get': [Record<string, never>, RecordingConfig];
   'recording.config.set': [{ enabled?: boolean; dir?: string; retentionDays?: number; minFreePercent?: number }, RecordingConfig];
+  'storage.get': [{ refresh?: boolean }, StorageInfo];
+  'storage.pictures.clear': [{ kinds: PictureKind[]; before: string }, StorageInfo];
   'recording.settings.get': [{ deviceId: string; channel: number }, LocalRecordingSettings];
   'recording.settings.set': [{ deviceId: string; channel: number; enabled: boolean } & LocalRecordingPatch, LocalRecordingSettings];
   'recording.list': [{ deviceId: string; channel: number; from: string; to: string }, { files: LocalRecording[] }];

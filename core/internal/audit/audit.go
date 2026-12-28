@@ -82,6 +82,8 @@ const (
 	KindBackupRun      = "backup.run"
 	KindBackupRestore  = "backup.restore"
 	KindBackupRestored = "backup.restored"
+	// KindPicturesClear: pictures deleted from Settings, with how many.
+	KindPicturesClear = "pictures.clear"
 )
 
 // Settings keys.

@@ -49,7 +49,9 @@ import {
   type LocalRecording,
   type LocalRecordingSettings,
   type LocalRecordingPatch,
+  type PictureKind,
   type RecordingConfig,
+  type StorageInfo,
   type StreamKind,
   type AISearchParams,
   type AISearchResult,
@@ -857,6 +859,16 @@ export class CoreClient {
 
   setRecordingConfig(p: { enabled?: boolean; dir?: string; retentionDays?: number; minFreePercent?: number }): Promise<RecordingConfig> {
     return this.call('recording.config.set', p);
+  }
+
+  /** What pictures and recordings take; ask again while `measuring` or `clearing`. */
+  storage(refresh = false): Promise<StorageInfo> {
+    return this.call('storage.get', refresh ? { refresh } : {});
+  }
+
+  /** Deletes the pictures of these kinds made before a time. Their records stay. */
+  clearPictures(kinds: PictureKind[], before: string): Promise<StorageInfo> {
+    return this.call('storage.pictures.clear', { kinds, before });
   }
 
   getLocalRecording(deviceId: string, channel: number): Promise<LocalRecordingSettings> {

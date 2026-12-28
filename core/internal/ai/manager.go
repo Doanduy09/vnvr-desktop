@@ -1095,9 +1095,7 @@ func (c *channelEvents) savePicture(ctx context.Context, e *model.Event, jpg []b
 		_ = os.Remove(tmp)
 		return false
 	}
-	if e.Snapshot {
-		return true
-	}
+	// Also when it had one: that may have been cleared meanwhile.
 	return c.m.o.Store.SetEventSnapshot(ctx, e.ID) == nil
 }
 

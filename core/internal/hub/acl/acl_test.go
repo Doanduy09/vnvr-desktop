@@ -24,6 +24,8 @@ func TestCheck(t *testing.T) {
 		{op, "devices.add", `{}`, ErrForbidden},
 		{op, "hub.clients.revoke", `{}`, ErrForbidden},
 		{op, "recording.config.set", `{}`, ErrForbidden},
+		{Grant{Role: proto.RoleOwner}, "storage.get", `{}`, ErrForbidden},
+		{Grant{Role: proto.RoleOwner}, "storage.pictures.clear", `{"kinds":["events"]}`, ErrForbidden},
 		{viewer, "playback.open", `{"deviceId":"d1","channel":2}`, ErrForbidden},
 		{viewer, "ptz.move", `{"deviceId":"d1","channel":2}`, ErrForbidden},
 		{viewer, "live.open", `{"deviceId":"d1","channel":2,"stream":"sub"}`, nil},

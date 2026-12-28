@@ -120,7 +120,7 @@
   let clip = $state<ClipHandle | null>(null);
   let view = $state<View>({ start: dayStart(dateOf(Date.now())), len: DAY_MS });
   // Search with AI.
-  let aiOpen = $state(false);
+  let aiOpen = $state(app.playbackSearch !== null);
   let aiResults = $state<Appearance[]>([]);
   const aiMarks = $derived(
     aiResults
