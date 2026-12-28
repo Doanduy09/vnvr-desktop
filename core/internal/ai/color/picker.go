@@ -56,7 +56,7 @@ func (p *Picker) Update(img *vision.RGB, alive []*track.Track) {
 		if !irDone {
 			ir, irDone = Greyscale(img), true
 		}
-		crop, box := cut(img, t.Det, cropSide)
+		crop, box := cut(img, t.Det, cropSide, (*vision.RGB).Resize)
 		if crop == nil {
 			continue
 		}
@@ -66,7 +66,7 @@ func (p *Picker) Update(img *vision.RGB, alive []*track.Track) {
 		}
 		pk := &pick{q: q, crop: crop, box: box, ir: ir}
 		if i == 0 {
-			pk.pic, _ = cut(img, t.Det, ThumbSide)
+			pk.pic, _ = cut(img, t.Det, ThumbSide, (*vision.RGB).Shrink)
 			if len(old) > 0 {
 				old[0].pic = nil
 			}
@@ -118,7 +118,7 @@ func pairOK(a, b *track.Track) bool {
 
 // cut copies the box with a 10% margin, scaled to at most side, and
 // returns the box's place in the copy.
-func cut(img *vision.RGB, b vision.Box, side int) (*vision.RGB, vision.Box) {
+func cut(img *vision.RGB, b vision.Box, side int, shrink func(m *vision.RGB, w, h int) *vision.RGB) (*vision.RGB, vision.Box) {
 	mx, my := 0.1*b.W(), 0.1*b.H()
 	x0 := max(0, int(b.X1-mx))
 	y0 := max(0, int(b.Y1-my))
@@ -135,7 +135,7 @@ func cut(img *vision.RGB, b vision.Box, side int) (*vision.RGB, vision.Box) {
 	box := vision.Box{X1: b.X1 - float32(x0), Y1: b.Y1 - float32(y0), X2: b.X2 - float32(x0), Y2: b.Y2 - float32(y0)}
 	if s := max(w, h); s > side {
 		r := float32(side) / float32(s)
-		c = c.Resize(max(1, int(float32(w)*r+0.5)), max(1, int(float32(h)*r+0.5)))
+		c = shrink(c, max(1, int(float32(w)*r+0.5)), max(1, int(float32(h)*r+0.5)))
 		box = vision.Box{X1: box.X1 * r, Y1: box.Y1 * r, X2: box.X2 * r, Y2: box.Y2 * r}
 	}
 	return c, box
@@ -163,7 +163,7 @@ func (p *Picker) Finish(id uint64, class vision.Class) (Result, bool) {
 		rs = append(rs, Describe(pk.crop, pk.box, class, pk.ir))
 	}
 	r := vote(rs)
-	if b, err := pks[0].pic.JPEG(80, 0); err == nil {
+	if b, err := pks[0].pic.JPEG(88, 0); err == nil {
 		r.Thumb = b
 	}
 	return r, true

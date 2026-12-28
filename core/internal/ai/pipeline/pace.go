@@ -18,7 +18,7 @@ import (
 const (
 	// paceSeconds is the longest burst held; paceBytes bounds its memory.
 	paceSeconds = 3
-	paceBytes   = 96 << 20
+	paceBytes   = 128 << 20
 	// paceCatchUp shortens the step while more than a second waits.
 	paceCatchUp = 0.8
 	// paceSettle shortens it while anything waits at all: a burst at the start

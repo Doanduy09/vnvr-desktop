@@ -64,7 +64,7 @@ func (m *RGB) JPEG(q, maxSide int) ([]byte, error) {
 	img := m
 	if maxSide > 0 && max(m.W, m.H) > maxSide {
 		r := float64(maxSide) / float64(max(m.W, m.H))
-		img = m.Resize(max(1, int(float64(m.W)*r+0.5)), max(1, int(float64(m.H)*r+0.5)))
+		img = m.Shrink(max(1, int(float64(m.W)*r+0.5)), max(1, int(float64(m.H)*r+0.5)))
 	}
 	rgba := image.NewRGBA(image.Rect(0, 0, img.W, img.H))
 	for i, j := 0, 0; i < len(img.Pix); i, j = i+3, j+4 {
@@ -102,6 +102,63 @@ func (m *RGB) Resize(w, h int) *RGB {
 				bot := float64(m.Pix[c+k])*(1-wx) + float64(m.Pix[d+k])*wx
 				out.Pix[o+k] = byte(top*(1-wy) + bot*wy + 0.5)
 			}
+		}
+	}
+	return out
+}
+
+// Shrink scales the image down with every source pixel counted. Resize reads
+// four pixels for each new one, which is what the models were trained on but
+// leaves jagged edges in a picture made for people.
+func (m *RGB) Shrink(w, h int) *RGB {
+	if w >= m.W || h >= m.H {
+		return m.Resize(w, h)
+	}
+	// One direction after the other: rows into mid, then columns.
+	mid := make([]float32, w*m.H*3)
+	for x, s := range spans(m.W, w) {
+		for y := range m.H {
+			var sum [3]float32
+			for i, f := range s.part {
+				o := (y*m.W + s.from + i) * 3
+				for k := range sum {
+					sum[k] += float32(m.Pix[o+k]) * f
+				}
+			}
+			copy(mid[(y*w+x)*3:], sum[:])
+		}
+	}
+	out := NewRGB(w, h)
+	row := make([]float32, w*3)
+	for y, s := range spans(m.H, h) {
+		clear(row)
+		for i, f := range s.part {
+			for j, v := range mid[(s.from+i)*w*3 : (s.from+i+1)*w*3] {
+				row[j] += v * f
+			}
+		}
+		for j, v := range row {
+			out.Pix[y*w*3+j] = byte(min(v+0.5, 255))
+		}
+	}
+	return out
+}
+
+// span is the source pixels one new pixel covers, and how much of it each is.
+type span struct {
+	from int
+	part []float32
+}
+
+func spans(from, to int) []span {
+	out := make([]span, to)
+	r := float64(from) / float64(to)
+	for i := range out {
+		a, b := float64(i)*r, min(float64(i+1)*r, float64(from))
+		first, last := int(a), min(int(math.Ceil(b)), from)
+		out[i].from = first
+		for p := first; p < last; p++ {
+			out[i].part = append(out[i].part, float32((min(b, float64(p+1))-max(a, float64(p)))/(b-a)))
 		}
 	}
 	return out

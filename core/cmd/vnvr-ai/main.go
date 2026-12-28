@@ -80,7 +80,7 @@ func main() {
 		tracksF  = flag.String("tracks", "", "write every analysed frame's tracks to this JSON-lines file (-file; for scripts/ai-overlay.py)")
 		filterF  = flag.String("filter", "", "JSON file with a channel filter (classes, sensitivity, zones and counting lines) applied to -file")
 		verbose  = flag.Bool("v", false, "debug logging")
-		platesF  = flag.Bool("plates", false, "read licence plates of vehicles (-file; frames decoded up to 1920 px)")
+		platesF  = flag.Bool("plates", false, "read licence plates of vehicles (-file; frames decoded up to 2560 px)")
 		plateOut = flag.String("plates-out", "", "write every track's plate crop and reads here (-file -plates)")
 		plateDet = flag.String("plate-det", "", "plate detector file in the models folder (default: "+modelPlateDet+"; bench only)")
 		detFile  = flag.String("detector", "", "detector file ({\"type\":\"pack\",...} or {\"type\":\"http\",...}) used instead of the built-in model")
