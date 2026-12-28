@@ -391,13 +391,22 @@ func (c *Client) Call(method, paramsJSON string) (string, error) {
 	if paramsJSON != "" {
 		params = json.RawMessage(paramsJSON)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), callTimeout(method))
 	defer cancel()
 	var res json.RawMessage
 	if err := s.RPC.Call(ctx, method, params, &res); err != nil {
 		return "", err
 	}
 	return string(res), nil
+}
+
+// callTimeout: adding a device logs in to it, over P2P at times, which takes
+// far longer than other calls.
+func callTimeout(method string) time.Duration {
+	if method == "devices.add" {
+		return 90 * time.Second
+	}
+	return 20 * time.Second
 }
 
 // DevicesList is the Hub's devices.list result as JSON.

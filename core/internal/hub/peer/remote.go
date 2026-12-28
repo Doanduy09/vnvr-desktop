@@ -153,6 +153,22 @@ func (m *Manager) serveRPC(s *session, conn *dc.Stream) {
 			devs := g.Devices(r.Devices)
 			return rpc.DevicesListResult{Devices: devs, Groups: g.Groups(r.Groups, devs), Order: g.Order(r.Order, devs)}, nil
 		},
+		// A device added from afar is answered like devices.list shows it.
+		rpc.MethodDevicesAdd: func(ctx context.Context, x *rpc.Session, raw json.RawMessage) (any, error) {
+			res, err := call(rpc.MethodDevicesAdd, ctx, x, raw)
+			if err != nil {
+				return nil, err
+			}
+			var r rpc.DeviceResult
+			if err := recode(res, &r); err != nil {
+				return nil, err
+			}
+			devs := s.grantNow(m).Devices([]model.Device{r.Device})
+			if len(devs) != 1 {
+				return nil, errForbidden
+			}
+			return rpc.DeviceResult{Device: devs[0]}, nil
+		},
 		"live.open":     opened("live.open"),
 		"playback.open": opened("playback.open"),
 		"live.close": func(ctx context.Context, x *rpc.Session, raw json.RawMessage) (any, error) {
@@ -315,7 +331,7 @@ func (m *Manager) serveRPC(s *session, conn *dc.Stream) {
 				return nil, rpc.NewError(rpc.CodeInvalid, "Unsupported protocol version")
 			}
 			g := s.grantNow(m)
-			perms := g.Role.Perms()
+			perms := g.Perms()
 			m.mu.Lock()
 			key := m.key
 			m.mu.Unlock()
