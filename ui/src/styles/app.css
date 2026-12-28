@@ -202,11 +202,11 @@ html, body { overflow: hidden; }
 .app-tree__play[aria-pressed="true"] { background: var(--brand-soft); color: var(--brand); }
 /* The Live toolbar stays on one line however narrow (the AI panel takes
    300px). LiveWall's fitToolbar raises data-tight while it does not fit:
-   1 the AI button's label, 2 the auto-tour label, 3 the camera count,
+   1 the AI button's label, 2 the camera count, 3 the auto-tour label,
    4 a second line, with the auto-tour label back. */
 .app-toolbar--wall { flex-wrap: nowrap; }
 .app-toolbar--wall > * { flex-shrink: 0; }
-/* The switches' names look like the Monitoring button beside its switch (LiveGuard). */
+/* The switches' names look like the Monitoring button beside its switch (GuardMenu). */
 .app-toolbar--wall .vn-switch { gap: var(--space-2); font-size: 12px; font-weight: 600; line-height: 16px; color: var(--ink-muted); white-space: nowrap; }
 .app-toolbar--wall .vn-switch:hover { color: var(--ink); }
 .app-toolbar--wall > .app-toolbar__only, .app-toolbar--wall > .app-viewbar { flex-shrink: 1; min-width: 0; }
@@ -216,10 +216,10 @@ html, body { overflow: hidden; }
 .app-toolbar--wall .app-viewbar__btn { min-width: 0; max-width: none; }
 .app-toolbar--wall .app-viewbar__btn > :not(.app-viewbar__name) { flex: none; }
 .app-toolbar--wall:is([data-tight="1"], [data-tight="2"], [data-tight="3"], [data-tight="4"]) .app-toolbar__ai-label,
-.app-toolbar--wall:is([data-tight="2"], [data-tight="3"]) .app-toolbar__tour-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.app-toolbar--wall[data-tight="3"] .app-toolbar__tour-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .app-toolbar--wall:is([data-tight="1"], [data-tight="2"], [data-tight="3"], [data-tight="4"]) .app-toolbar__ai { width: var(--control-md); justify-content: center; position: relative; }
 .app-toolbar--wall:is([data-tight="1"], [data-tight="2"], [data-tight="3"], [data-tight="4"]) .app-toolbar__ai-dot { position: absolute; top: 4px; right: 4px; }
-.app-toolbar--wall:is([data-tight="3"], [data-tight="4"]) .app-toolbar__count { display: none; }
+.app-toolbar--wall:is([data-tight="2"], [data-tight="3"], [data-tight="4"]) .app-toolbar__count { display: none; }
 .app-toolbar__count { display: inline-flex; align-items: center; height: var(--control-sm, 26px); padding: 0 10px; border: 1px solid var(--line-100); border-radius: var(--radius-full); font-size: 12px; color: var(--ink-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .app-toolbar__only { display: inline-flex; align-items: center; gap: var(--space-1); max-width: 260px; height: var(--control-sm, 26px); padding: 0 4px 0 10px; border-radius: var(--radius-full); background: var(--brand-soft); color: var(--brand); font-size: 12px; font-weight: 600; }
 .app-toolbar__only > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -468,6 +468,14 @@ html, body { overflow: hidden; }
 .app-grid--flow { position: static; transform: none; left: auto; padding-bottom: var(--space-2); }
 .app-cell--pinned { position: sticky; top: 0; z-index: 2; box-shadow: 0 6px 16px rgb(0 0 0 / .35); border-radius: var(--radius-md); }
 .app-tile__pin { padding: 0 5px; }
+/* AI is on for this camera; grey while it is not being analysed. A very narrow
+   tile keeps the sign alone, and no count. */
+.app-tile .vn-chip.app-tile__ai { gap: 3px; padding: 0 5px; background: #1d4ed8; border-color: #1d4ed8; color: #fff; font-weight: 600; }
+.app-tile .vn-chip.app-tile__ai--idle { background: #4b5563; border-color: #4b5563; }
+@container (max-width: 200px) {
+  .app-tile .app-tile__ai-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .app-tile .lg-tags { display: none; }
+}
 /* Labels on video: lighter scrim so less of the picture is covered. */
 .app-tile .vn-chip, .app-tile .app-tile__btn { background: rgb(0 0 0 / .32); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
 .app-tile .app-tile__btn:hover { background: rgb(0 0 0 / .55); }

@@ -102,7 +102,7 @@ export class MockAI {
   private starting = false;
   private failure = '';
   private restartSeq = 0;
-  private watching: ReturnType<typeof setInterval> | undefined;
+  private watching = new Map<string, ReturnType<typeof setInterval>>();
   readonly handlers: Record<string, (p: any) => unknown>;
 
   constructor(private readonly deps: MockAIDeps) {
@@ -110,16 +110,20 @@ export class MockAI {
       // Two objects crossing the picture, for as long as somebody looks.
       'ai.watch': (p: { deviceId: string; channel: number; on: boolean }) => {
         this.channel(p?.deviceId, p?.channel);
-        clearInterval(this.watching);
-        if (!p.on) return {};
+        const k = channelKey(p.deviceId, p.channel);
+        if (!p.on) {
+          clearInterval(this.watching.get(k));
+          this.watching.delete(k);
+        }
+        if (!p.on || this.watching.has(k)) return {};
         let step = 0;
-        this.watching = setInterval(() => {
+        this.watching.set(k, setInterval(() => {
           const x = (++step % 60) / 100;
           this.deps.emit({ method: 'ai.tracks', params: { deviceId: p.deviceId, channel: p.channel, boxes: [
             { id: 31, class: 'motorbike', box: [0.1 + x, 0.55, 0.22 + x, 0.85] },
             { id: 46, class: 'person', box: [0.75 - x / 2, 0.4, 0.82 - x / 2, 0.8] },
           ] } });
-        }, 200);
+        }, 200));
         return {};
       },
       'ai.settings.get': (p: { deviceId: string; channel: number }) => {

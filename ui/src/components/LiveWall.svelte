@@ -1,5 +1,7 @@
 <script lang="ts">
   import { guardBar } from '../lib/guard.svelte.ts';
+  import { followAI } from '../lib/ai-cams.svelte.ts';
+  import GuardWall from './GuardWall.svelte';
   import { dropTarget, type DropZone } from '../lib/drag.ts';
   // Live view: device column, toolbar (paging, Auto-Tour), tile grid and the right panel.
   import { untrack, tick } from 'svelte';
@@ -28,6 +30,8 @@
   import X from '@lucide/svelte/icons/x';
   import Plus from '@lucide/svelte/icons/plus';
   import Monitor from '@lucide/svelte/icons/monitor';
+
+  $effect(() => (app.core ? followAI(app.core) : undefined));
 
   let lastTour = $state(20);
   // Start from the last measured size so the grid never lays out from zero.
@@ -448,7 +452,7 @@
           <span class="vn-switch__track"></span><span>{t('Info')}</span>
         </label>
 
-        <span class="app-guard-slot" bind:this={guardBar.el}></span>
+        <span class="app-guard-slot" bind:this={guardBar.el}>{#if !app.maximized}<GuardWall keys={slots.filter((k) => !!k) as ChannelKey[]} />{/if}</span>
 
         <span class="app-toolbar__count">{t('{count, plural, one {# camera} other {# cameras}}', { count: onWall.length })}</span>
 

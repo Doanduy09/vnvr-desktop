@@ -42,6 +42,9 @@
   import Pencil from '@lucide/svelte/icons/pencil';
   import Monitor from '@lucide/svelte/icons/monitor';
   import User from '@lucide/svelte/icons/user';
+  import ScanSearch from '@lucide/svelte/icons/scan-search';
+  import { aiCams, aiOn } from '../lib/ai-cams.svelte.ts';
+  import { guard } from '../lib/guard.svelte.ts';
 
   interface Props {
     device?: Device;
@@ -62,6 +65,9 @@
     bare?: boolean;
   }
   let { device, channel, number, stream, selected, maximized, pinned = false, onpin, onremove, channelKey, onselect, onmaximize, bare = false }: Props = $props();
+
+  const ai = $derived(device && channel && !device.remote && !bare ? aiOn(aiCams.status, device.id, channel.index) : undefined);
+  const aiText = $derived(ai?.running ? t('AI is on for this camera.') : aiCams.status?.paused ? t('Monitoring is paused.') : ai?.error || t('This camera is not being analysed right now.'));
 
   // One zoom for live and playback: switching between them keeps the spot.
   const zoom = new PictureZoom();
@@ -327,13 +333,14 @@
       <div data-theme="dark" class="vn-tile__state {again ? 'app-tile__state--retry' : 'app-tile__state--busy'}"><LoadRing label={again ? t('Reconnecting…') : t('Connecting…')} /></div>
     {/if}
 
-    {#if maximized && !bare && !replay && !offline && channelKey && !device.remote}
-      <LiveGuard deviceId={device.id} channel={channel.index} fit={original ? aspect : undefined} transform={zoom.css} lag={() => surface?.lag() ?? 0} shownAt={() => surface?.shownAt() ?? null} hold={(ms) => surface?.hold(ms)} />
+    {#if (maximized || (guard.on && ai && !app.maximized)) && !bare && !replay && !offline && channelKey && !device.remote}
+      <LiveGuard grid={!maximized} deviceId={device.id} channel={channel.index} fit={original ? aspect : undefined} transform={zoom.css} lag={() => surface?.lag() ?? 0} shownAt={() => surface?.shownAt() ?? null} hold={(ms) => surface?.hold(ms)} />
     {/if}
 
     <div class="vn-tile__top">
       {#if app.tileInfo}<span class="vn-chip app-tile__name"><span class="app-tile__num" aria-hidden="true">{number}</span><span>{channel.name}</span></span>{/if}
       <span class="app-spacer"></span>
+      {#if ai}<span class="vn-chip app-tile__ai" class:app-tile__ai--idle={!ai.running} role="img" aria-label={aiText} title={aiText}><ScanSearch size={12} /><span class="app-tile__ai-text">AI</span></span>{/if}
       {#if pinned}<span class="vn-chip app-tile__pin" title={t('Pinned')}><Pin size={12} /></span>{/if}
       {#if original}<span class="vn-chip vn-chip--data">{t('Original')}</span>{/if}
       {#if noHevc}<span class="vn-chip vn-chip--data" title={noHevcText}>{t('No H.265')}</span>{/if}

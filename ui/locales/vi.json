@@ -3692,5 +3692,8 @@
   "Plates just read": "Biển số vừa đọc",
   "Hide unreadable plates": "Ẩn xe không đọc được biển",
   "No plate was read yet.": "Chưa đọc được biển số nào.",
-  "No vehicle was seen yet. Plates are read on cameras with plate reading turned on in their AI settings.": "Chưa thấy xe nào. Biển số được đọc ở camera đã bật đọc biển số trong cài đặt AI."
+  "No vehicle was seen yet. Plates are read on cameras with plate reading turned on in their AI settings.": "Chưa thấy xe nào. Biển số được đọc ở camera đã bật đọc biển số trong cài đặt AI.",
+  "AI is not on for any camera on this page.": "Chưa camera nào trên trang này bật AI.",
+  "AI is on for this camera.": "Camera này đang bật AI.",
+  "{count, plural, one {# camera on this page has AI on.} other {# cameras on this page have AI on.}}": "{count} camera trên trang này đang bật AI."
 }

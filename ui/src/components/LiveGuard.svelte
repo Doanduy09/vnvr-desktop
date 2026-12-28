@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Over the maximized camera: what the AI sees right now (boxes and track
+  // Over a live picture, alone or in the grid: what the AI sees right now (boxes and track
   // numbers), the drawn lines and zones, and today's count through them.
   import { t } from '../lib/i18n.svelte.ts';
   import { app } from '../lib/app.svelte.ts';
@@ -14,8 +14,10 @@
   import Settings2 from '@lucide/svelte/icons/sliders-horizontal';
   import { moduleLabel } from '../lib/modules.ts';
   import { classLabel } from '../lib/event-labels.ts';
-  import type { AIChannelState, AIModule, AISettings, AIStatus, AITrackBox } from '../core/index.ts';
-  import ChevronDown from '@lucide/svelte/icons/chevron-down';
+  import type { AIChannelState, AIModule, AISettings, AITrackBox } from '../core/index.ts';
+  import GuardMenu, { type GuardChoice } from './GuardMenu.svelte';
+  import { untrack } from 'svelte';
+  import { aiCams } from '../lib/ai-cams.svelte.ts';
 
   interface Props {
     deviceId: string;
@@ -30,10 +32,12 @@
     shownAt?: () => number | null;
     /** Has the picture run this far behind, ms. */
     hold?: (ms: number) => void;
+    /** One of several tiles: smaller labels, and the wall has the switch. */
+    grid?: boolean;
   }
   /** What the AI needs for a picture and the next one it looks at. */
   const HOLD_MS = 400;
-  let { deviceId, channel, fit, transform, lag, shownAt, hold }: Props = $props();
+  let { deviceId, channel, fit, transform, lag, shownAt, hold, grid = false }: Props = $props();
   const trimKey = $derived(`${deviceId}/${channel}`);
   const trim = $derived(boxTrim[trimKey] ?? 0);
 
@@ -41,7 +45,7 @@
   let h = $state(0);
   let boxes = $state.raw<AITrackBox[]>([]);
   let settings = $state.raw<AISettings | null>(null);
-  let status = $state.raw<AIStatus | null>(null);
+  const status = $derived(aiCams.status);
   let count = $state.raw<{ in: number; out: number } | null>(null);
 
   const rect = $derived.by(() => {
@@ -55,7 +59,6 @@
   const outside = $derived(linesOutside(zones).length > 0);
   /** This camera's zones, lines and kinds, in Monitoring. */
   function adjust() {
-    pop?.hidePopover();
     const d = app.device(deviceId);
     const name = d?.channels.find((c) => c.index === channel)?.name || d?.name || '';
     app.countAdjust = { deviceId, channel, name };
@@ -72,20 +75,13 @@
   const VEHICLES = ['car', 'motorbike', 'motorcycle', 'bus', 'truck', 'bicycle'];
   const layerOf = (cls: string): 'person' | 'vehicle' | 'other' => (cls === 'person' ? 'person' : VEHICLES.includes(cls) ? 'vehicle' : 'other');
 
-  interface Choice {
-    id: GuardLayer;
-    label: string;
-    /** Why it cannot be chosen ('' : it can), and where to change that. */
-    no: string;
-    go?: () => void;
-  }
   const toAI = (tab: 'cameras' | 'people' | 'vehicles', vehicleTab?: 'counting') => () =>
     app.follow(() => {
       app.aiTab = tab;
       if (vehicleTab) app.aiVehicleTab = vehicleTab;
       app.page = 'ai';
     });
-  const choices = $derived.by((): Choice[] => {
+  const choices = $derived.by((): GuardChoice[] => {
     const cfg = settings?.config;
     const on = (...m: AIModule[]) => m.some((x) => !status?.off?.includes(x));
     const off = (m: AIModule) => t('{name} is switched off in Monitoring.', { name: moduleLabel(m) });
@@ -93,7 +89,7 @@
     const kinds = cfg?.kinds ?? [];
     const sees = (l: 'person' | 'vehicle') => !kinds.length || kinds.some((k) => layerOf(k) === l);
     const notSeen = { no: t('This camera does not detect this kind.'), go: toAI('cameras') };
-    const make = (id: GuardLayer, label: string, why: () => { no: string; go?: () => void } | null): Choice => ({ id, label, ...(camera ?? why() ?? { no: '' }) });
+    const make = (id: GuardLayer, label: string, why: () => { no: string; go?: () => void } | null): GuardChoice => ({ id, label, ...(camera ?? why() ?? { no: '' }) });
     return [
       make('person', t('People'), () => (!sees('person') ? notSeen : !on('person', 'people') ? { no: off('person'), go: toAI('people') } : null)),
       make('vehicle', t('Vehicles'), () => (!sees('vehicle') ? notSeen : !on('vehicle', 'visits', 'count', 'rules') ? { no: off('vehicle'), go: toAI('vehicles') } : null)),
@@ -103,20 +99,8 @@
       make('events', t('Latest detections'), () => null),
     ];
   });
-  /** The one reason all choices share ('' : they differ), said only once. */
-  const allNo = $derived(choices.length && choices.every((c) => c.no && c.no === choices[0].no) ? choices[0] : undefined);
   /** Chosen and possible. */
   const shows = $derived(new Set(choices.filter((c) => !c.no && guard[c.id]).map((c) => c.id)));
-
-  let button = $state<HTMLButtonElement>();
-  let pop = $state<HTMLDivElement>();
-  /** Under the button, kept inside the window. */
-  function place(e: ToggleEvent) {
-    if (e.newState !== 'open' || !button || !pop) return;
-    const b = button.getBoundingClientRect();
-    pop.style.left = `${Math.max(8, Math.min(b.left, window.innerWidth - pop.offsetWidth - 8))}px`;
-    pop.style.top = `${Math.max(8, Math.min(b.bottom + 6, window.innerHeight - pop.offsetHeight - 8))}px`;
-  }
 
   /** Why nothing is drawn, '' while the camera is analysed. */
   const why = $derived.by(() => {
@@ -134,12 +118,7 @@
     if (!core) return;
     let gone = false;
     core.getAISettings(d, c).then((s) => { if (!gone) settings = s; }, () => {});
-    core.aiStatus().then((s) => { if (!gone) status = s; }, () => {});
-    const off = core.onAIStatus((s) => (status = s));
-    return () => {
-      gone = true;
-      off();
-    };
+    return () => (gone = true);
   });
 
   $effect(() => {
@@ -174,6 +153,8 @@
     frame = requestAnimationFrame(draw);
     void app.countsVersion;
     const counts = async () => {
+      // Many tiles ask at once: only those that show a total.
+      if (untrack(() => grid && !lines.length)) return;
       const day = new Date();
       day.setHours(0, 0, 0, 0);
       try {
@@ -219,7 +200,7 @@
   const own = (e: Event) => e.stopPropagation();
 </script>
 
-<div class="lg" bind:clientWidth={w} bind:clientHeight={h}>
+<div class="lg" class:lg--grid={grid} bind:clientWidth={w} bind:clientHeight={h}>
   {#if guard.on}
     <div class="lg-draw" style:transform={transform}>
       <div class="lg-pic" style:left="{rect.x}px" style:top="{rect.y}px" style:width="{rect.w}px" style:height="{rect.h}px">
@@ -243,7 +224,7 @@
       </div>
     </div>
   {/if}
-  {#if guard.on && (why || (shows.has('count') && count))}
+  {#if guard.on && ((why && !grid) || (shows.has('count') && count))}
     <div class="lg-tags" class:lg-tags--below={app.tileInfo} data-theme="dark">
       {#if shows.has('count') && count}
         <span class="vn-chip vn-chip--data lg-count">
@@ -252,44 +233,28 @@
           <span class="lg-count__n"><LogOut size={13} aria-hidden="true" />{t('{count} out', { count: count.out })}</span>
         </span>
       {/if}
-      {#if why}<span class="vn-chip">{why}</span>{/if}
+      {#if why && !grid}<span class="vn-chip">{why}</span>{/if}
     </div>
   {/if}
   <!-- Shown in the wall's top bar (guardBar), so nothing covers the picture. -->
-  <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="lg-bar" bind:this={bar} onclick={own} ondblclick={own} onkeydown={own}>
-    <!-- The switch turns it on and off; the name beside it opens what to show. -->
-    <label class="vn-switch">
-      <input type="checkbox" role="switch" bind:checked={guard.on} aria-label={t('Monitoring')} />
-      <span class="vn-switch__track"></span>
-    </label>
-    <button bind:this={button} class="vn-btn vn-btn--sm vn-btn--ghost lg-more" popovertarget="lg-pop" aria-haspopup="dialog" title={t('What to show')}>{t('Monitoring')}<ChevronDown /></button>
-    <div id="lg-pop" bind:this={pop} class="lg-pop" popover="auto" role="dialog" aria-label={t('What to show')} ontoggle={place}>
-      <b>{t('What to show')}</b>
-      <ul>
-        {#each choices as c (c.id)}
-          <li>
-            <label class="lg-row" class:lg-row--no={!!c.no}>
-              <input type="checkbox" checked={!c.no && guard[c.id]} disabled={!!c.no} onchange={(e) => (guard[c.id] = e.currentTarget.checked)} />
-              <span>{c.label}</span>
-            </label>
-            {#if c.id === 'count' && !c.no && outside}<p class="lg-note lg-note--warn">{t('A counting line is partly outside the zone: crossings there are not counted.')}</p>{/if}
-            {#if c.no && !allNo}<p class="lg-note">{c.no}{#if c.go}{' '}<button class="lg-link" onclick={c.go}>{t('Set up')}</button>{/if}</p>{/if}
-          </li>
-        {/each}
-      </ul>
-      <label class="lg-trim">
-        <span>{t('Box timing')}: <b>{trim > 0 ? '+' : ''}{trim.toFixed(1)} s</b></span>
-        <input type="range" min="-1" max="2" step="0.1" value={trim} oninput={(e) => setBoxTrim(trimKey, Number(e.currentTarget.value))} />
-        <span class="lg-note lg-note--trim">{t('Boxes ahead of the object: move right. Behind: move left.')}</span>
-      </label>
-      {#if allNo}<p class="lg-note lg-note--all">{allNo.no}{#if allNo.go}{' '}<button class="lg-link" onclick={allNo.go}>{t('Set up')}</button>{/if}</p>{/if}
-      {#if choices.some((c) => c.id === 'count' && !c.no)}
-        <button type="button" class="vn-btn vn-btn--sm lg-setup" onclick={adjust}><PencilLine />{t('Correct the count')}</button>
-      {/if}
-      <button type="button" class="vn-btn vn-btn--sm lg-setup" onclick={configure}><Settings2 />{t('Monitoring settings')}</button>
+  {#if !grid}
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div class="lg-bar" bind:this={bar} onclick={own} ondblclick={own} onkeydown={own}>
+      <GuardMenu {choices} warn={outside ? t('A counting line is partly outside the zone: crossings there are not counted.') : ''}>
+        {#snippet more(close)}
+          <label class="lg-trim">
+            <span>{t('Box timing')}: <b>{trim > 0 ? '+' : ''}{trim.toFixed(1)} s</b></span>
+            <input type="range" min="-1" max="2" step="0.1" value={trim} oninput={(e) => setBoxTrim(trimKey, Number(e.currentTarget.value))} />
+            <span class="lg-note--trim">{t('Boxes ahead of the object: move right. Behind: move left.')}</span>
+          </label>
+          {#if choices.some((c) => c.id === 'count' && !c.no)}
+            <button type="button" class="vn-btn vn-btn--sm lg-setup" onclick={() => { close(); adjust(); }}><PencilLine />{t('Correct the count')}</button>
+          {/if}
+          <button type="button" class="vn-btn vn-btn--sm lg-setup" onclick={configure}><Settings2 />{t('Monitoring settings')}</button>
+        {/snippet}
+      </GuardMenu>
     </div>
-  </div>
+  {/if}
 </div>
 
 <style>
@@ -312,23 +277,19 @@
   /* At the edge of the picture the labels go inside. */
   .lg-box--top span:not(.lg-plate) { bottom: auto; top: 0; }
   .lg-box--bottom .lg-plate { top: auto; bottom: 0; }
-  .lg-pop { position: fixed; margin: 0; width: 260px; max-height: calc(100vh - 16px); overflow-y: auto; padding: var(--space-3); border: 1px solid var(--line-100); border-radius: var(--radius-md); background: var(--bg-100); color: var(--ink); font-size: 13px; box-shadow: 0 8px 24px rgb(0 0 0 / 0.35); }
-  .lg-pop ul { list-style: none; margin: var(--space-2) 0 0; padding: var(--space-2) 0 0; border-top: 1px solid var(--line-100); display: flex; flex-direction: column; gap: var(--space-2); }
-  .lg-row { display: flex; align-items: center; gap: var(--space-2); cursor: pointer; }
-  .lg-row--no { color: var(--ink-muted); cursor: default; }
-  .lg-note { margin: 2px 0 0 22px; font-size: 11px; color: var(--ink-muted); }
   .lg-trim { display: flex; flex-direction: column; gap: 4px; margin-top: var(--space-3); padding-top: var(--space-2); border-top: 1px solid var(--line-100); }
   .lg-trim input { width: 100%; }
-  .lg-note--trim { margin: 0; }
-  .lg-note--all { margin: var(--space-2) 0 0; }
-  .lg-link { padding: 0; border: 0; background: none; color: var(--brand); font: inherit; text-decoration: underline; cursor: pointer; }
+  .lg-note--trim { font-size: 11px; color: var(--ink-muted); }
+  /* Clear of the labels at the right. */
+  .lg--grid .lg-tags { max-width: calc(100% - 72px); }
+  .lg--grid .lg-box { border-width: 1.5px; }
+  .lg--grid .lg-box span { font-size: 10px; line-height: 14px; padding: 0 4px; }
+  .lg--grid .lg-box .lg-plate { font-size: 11px; line-height: 15px; }
   .lg-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); pointer-events: auto; }
-  .lg-more { padding-inline: 4px; gap: 4px; margin-left: calc(-1 * var(--space-1)); }
   .lg-tags { position: absolute; left: var(--space-2); top: var(--space-2); max-width: calc(100% - 2 * var(--space-2)); display: flex; flex-wrap: wrap; gap: 4px; }
   /* Under the camera's name. */
   .lg-tags--below { top: 36px; }
   .lg-count { display: inline-flex; align-items: center; gap: 10px; }
   .lg-count__n { display: inline-flex; align-items: center; gap: 4px; }
-  .lg-note--warn { color: var(--warn, #d97706); }
   .lg-setup { width: 100%; justify-content: center; margin-top: var(--space-3); }
 </style>
