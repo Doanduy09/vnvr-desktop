@@ -85,7 +85,7 @@
       <tbody>
         {#each [...present, ...absent] as r (r.vehicle.id)}
           <tr class:gf-absent={r.visits === 0 && !r.inside}>
-            <td class="vn-mono">{displayPlate(r.vehicle.plate)}</td>
+            <td class="vn-plate">{displayPlate(r.vehicle.plate)}</td>
             <td>{r.vehicle.name}</td>
             <td class="gf-muted">{r.vehicle.group}</td>
             <td>{at(r.firstIn)}</td>

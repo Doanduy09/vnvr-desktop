@@ -315,7 +315,7 @@
   .app-ps__warn { color: var(--danger-ink, var(--ink)); }
   .app-ps__form { display: flex; flex-direction: column; gap: var(--space-2); }
   .app-ps__label { font-size: 13px; font-weight: 500; }
-  .app-ps__input { font-family: var(--font-mono, ui-monospace, monospace); font-size: 16px; letter-spacing: .04em; text-transform: uppercase; }
+  .app-ps__input { font-family: var(--font-sans); font-variant-numeric: tabular-nums; font-size: 16px; letter-spacing: .04em; text-transform: uppercase; }
   .app-ps__modes { display: flex; flex-wrap: wrap; gap: 6px; }
   .app-ps__chip { padding: 3px 10px; border: 1px solid var(--line-100); border-radius: 999px; background: none; color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
   .app-ps__chip[aria-pressed='true'] { border-color: var(--brand); color: var(--brand); }
@@ -334,7 +334,7 @@
   .app-ps__plate :global(svg), .app-ps__veh :global(svg) { width: 16px; height: 16px; }
   .app-ps__text { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 13px; }
   .app-ps__top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-  .app-ps__num { font-family: var(--font-mono, ui-monospace, monospace); font-size: 15px; font-weight: 600; letter-spacing: .03em; }
+  .app-ps__num { font-family: var(--font-sans); font-variant-numeric: tabular-nums; font-size: 15px; font-weight: 600; letter-spacing: .03em; }
   .app-ps__num--unread { font-family: inherit; font-size: 13px; font-weight: 500; color: var(--warn); letter-spacing: 0; }
   .app-ps__diff { color: var(--warn); text-decoration: underline; text-underline-offset: 3px; }
   .app-ps__badge { padding: 0 6px; border-radius: 999px; font-size: 11px; line-height: 18px; white-space: nowrap; border: 1px solid currentColor; }
