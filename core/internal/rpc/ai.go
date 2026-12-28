@@ -83,7 +83,7 @@ type AISettingsResult struct {
 	// Running is true while the detector process is up (it only runs when
 	// at least one channel is on).
 	Running  bool   `json:"running"`
-	Provider string `json:"provider,omitempty"` // "coreml" or "cpu"
+	Provider string `json:"provider,omitempty"` // "coreml", "directml" or "cpu"
 	Error    string `json:"error,omitempty"`    // last detector failure, English
 	// Download is set while the AI files are not on this machine yet.
 	Download *AIDownload     `json:"download,omitempty"`

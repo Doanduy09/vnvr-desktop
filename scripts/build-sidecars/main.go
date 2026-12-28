@@ -331,7 +331,12 @@ func aiFiles(root, tgt string) (string, error) {
 		} `json:"models"`
 		OnnxRuntime struct {
 			Targets map[string]struct {
-				As string `json:"as"`
+				As     string `json:"as"`
+				Bundle struct {
+					Files []struct {
+						As string `json:"as"`
+					} `json:"files"`
+				} `json:"bundle"`
 			} `json:"targets"`
 		} `json:"onnxruntime"`
 	}
@@ -371,8 +376,16 @@ func aiFiles(root, tgt string) (string, error) {
 			return "", err
 		}
 	}
-	if err := copyFile(filepath.Join(root, "core", "third_party", "bin", tgt, t.As), filepath.Join(libDir, t.As)); err != nil {
-		return "", err
+	// The library, and what goes next to it (Windows: DirectML.dll and its
+	// licence).
+	libs := []string{t.As}
+	for _, f := range t.Bundle.Files {
+		libs = append(libs, f.As)
+	}
+	for _, f := range libs {
+		if err := copyFile(filepath.Join(root, "core", "third_party", "bin", tgt, f), filepath.Join(libDir, f)); err != nil {
+			return "", err
+		}
 	}
 	return dst, nil
 }

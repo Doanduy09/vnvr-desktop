@@ -33,7 +33,7 @@ import (
 //go:embed manifest.json
 var manifestJSON []byte
 
-// maxAsset bounds one download (the Windows runtime zip is ~70 MB).
+// maxAsset bounds one download (the largest runtime archive is ~25 MB).
 const maxAsset = 200 << 20
 
 type modelEntry struct {
@@ -51,6 +51,8 @@ type runtimeTarget struct {
 	SHA256 string `json:"sha256"`
 	Lib    string `json:"lib"`
 	As     string `json:"as"`
+	// "bundle" (DirectML on Windows) is not read here: installers ship it,
+	// and vnvr-ai runs on the CPU without it, so the app never downloads it.
 }
 
 type manifest struct {
@@ -400,10 +402,10 @@ func matches(p, sum string) (bool, error) {
 	return hex.EncodeToString(h.Sum(nil)) == sum, nil
 }
 
-// extract returns one file from a .tgz or .zip archive.
+// extract returns one file from a .tgz, .zip or .nupkg archive.
 func extract(archive []byte, url, name string) ([]byte, error) {
 	switch {
-	case strings.HasSuffix(url, ".zip"):
+	case strings.HasSuffix(url, ".zip"), strings.HasSuffix(url, ".nupkg"): // a NuGet package is a zip
 		zr, err := zip.NewReader(bytes.NewReader(archive), int64(len(archive)))
 		if err != nil {
 			return nil, err

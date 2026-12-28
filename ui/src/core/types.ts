@@ -368,7 +368,7 @@ export interface AISettings {
   available: boolean;
   /** The detector process is up; it only runs while at least one channel is on. */
   running: boolean;
-  provider?: 'coreml' | 'cpu';
+  provider?: 'coreml' | 'directml' | 'cpu';
   /** Last detector failure, English. */
   error?: string;
   /** Set while the AI files (models, ONNX Runtime) are not on this computer yet. */

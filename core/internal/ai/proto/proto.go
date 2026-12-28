@@ -172,8 +172,8 @@ type TrackBox struct {
 type Message struct {
 	Type string `json:"type"`
 
-	// ready
-	Provider string `json:"provider,omitempty"` // "coreml", "cpu" or "http" (a plugin)
+	// ready, stats
+	Provider string `json:"provider,omitempty"` // "coreml", "directml", "cpu" or "http" (a plugin)
 	Model    string `json:"model,omitempty"`    // the detector's name
 	// PlateModel names the plate models when the sidecar can read plates
 	// and the hello asked for it; empty otherwise.

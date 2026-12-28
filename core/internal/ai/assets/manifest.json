@@ -17,7 +17,7 @@
       "size": 20219662,
       "license": "Apache-2.0",
       "source": "Megvii-BaseDetection/YOLOX release 0.1.1rc0",
-      "use": "person and vehicle detection with an accelerator (CoreML)"
+      "use": "person and vehicle detection with an accelerator (CoreML, DirectML)"
     },
     {
       "file": "vnvr_plate_yolox_nano_416.onnx",
@@ -86,10 +86,21 @@
         "as": "libonnxruntime.so"
       },
       "windows_amd64": {
-        "url": "https://github.com/microsoft/onnxruntime/releases/download/v1.22.0/onnxruntime-win-x64-1.22.0.zip",
-        "sha256": "174c616efc0271194488642a72f1a514e01487da4dfe84c49296d66e40ebe0da",
-        "lib": "onnxruntime-win-x64-1.22.0/lib/onnxruntime.dll",
-        "as": "onnxruntime.dll"
+        "url": "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime.directml/1.22.0/microsoft.ml.onnxruntime.directml.1.22.0.nupkg",
+        "sha256": "29f9872d786236b79aa83f94482f3a17c14297e4833768d6d0ed4883ee732e60",
+        "lib": "runtimes/win-x64/native/onnxruntime.dll",
+        "as": "onnxruntime.dll",
+        "bundle": {
+          "comment": "DirectML 1.15.4, the version this ONNX Runtime package depends on. Microsoft Software License Terms: may be distributed in applications that run on Windows, not on its own. Only installers and scripts/fetch-ai get it (202 MB package); without it vnvr-ai runs on the CPU.",
+          "url": "https://api.nuget.org/v3-flatcontainer/microsoft.ai.directml/1.15.4/microsoft.ai.directml.1.15.4.nupkg",
+          "sha256": "4e7cb7ddce8cf837a7a75dc029209b520ca0101470fcdf275c1f49736a3615b9",
+          "license": "Microsoft Software License Terms (DirectML)",
+          "files": [
+            { "lib": "bin/x64-win/DirectML.dll", "as": "DirectML.dll" },
+            { "lib": "LICENSE.txt", "as": "DirectML-LICENSE.txt" },
+            { "lib": "ThirdPartyNotices.txt", "as": "DirectML-ThirdPartyNotices.txt" }
+          ]
+        }
       }
     }
   }

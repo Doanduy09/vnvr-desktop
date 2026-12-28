@@ -26,4 +26,20 @@ From then on, each time a person or vehicle is seen VNVR creates an event with *
 
 Turn it on per camera, since each camera takes more processing. If this computer cannot run the AI, the Details panel says "AI detection is not available on this computer."
 
+### Graphics card or CPU
+
+Open **Monitor › Overview** and look at **Runs on**.
+
+The label tells what the AI is running on:
+
+- **DirectML**: the graphics card, on Windows.
+- **CoreML**: the Mac's own chip.
+- **CPU**: the computer's processor. The AI still detects, but with a lighter model and more work for the computer.
+
+VNVR chooses by itself; there is nothing to set up. A Windows computer without a suitable graphics card uses the CPU.
+
+If the graphics card fails while the AI is running, VNVR moves to the CPU and keeps detecting. To use the graphics card again, update its driver and restart the computer.
+
+The **Cameras** tab shows the **fps** (frames per second) and the time per frame of each camera. If the fps drops a lot when you turn on more cameras, turn AI off where you need it least.
+
 AI events work everywhere else too: the Events page, [event recording](recording.md) and [Telegram alerts](telegram.md).

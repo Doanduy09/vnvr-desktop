@@ -122,6 +122,10 @@ static FFmpeg, built from the same pinned source as ffmpeg:
   (`bundle.macOS.frameworks`), where Tauri signs it with the app: a dylib in `Resources` is not signed and the hardened
   runtime refuses to load it. `vnvr-ai` and `vnvr-core` look in these places (`assets.Dirs`, `assets.LibDirs`), so no
   path options are needed and the core does not download them again.
+- Windows: ONNX Runtime is the DirectML build (a NuGet package). `DirectML.dll` and its licence files (`bundle` in
+  `models/manifest.json`) go into `ai\` with it. The DirectML package is 202 MB, so the first build takes longer; the
+  installer only gains the DLL, 18 MB before compression. When the app downloads the AI files itself it does **not**
+  fetch `DirectML.dll`: the AI then runs on the CPU.
 - `ui/src-tauri/entitlements.plist` (`bundle.macOS.entitlements`) enables
   `com.apple.security.cs.disable-library-validation`: test builds are ad-hoc signed with no Team ID, and without it
   `vnvr-ai` cannot load ONNX Runtime. A Developer ID build could drop this entitlement once the library is signed with

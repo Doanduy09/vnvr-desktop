@@ -60,6 +60,17 @@ folder on Windows), next to FFmpeg's licence text and build notes.
 - https://github.com/microsoft/onnxruntime (version pinned in
   `models/manifest.json`).
 
+## DirectML (`DirectML.dll`, Windows only)
+
+- Microsoft Software License Terms, Microsoft DirectX Machine Learning
+  (DirectML). Copyright (c) Microsoft Corporation. Not open source: it may be
+  distributed in applications that run on Windows, not on its own.
+- The terms and Microsoft's own third-party notices are installed next to it:
+  `ai\DirectML-LICENSE.txt`, `ai\DirectML-ThirdPartyNotices.txt`.
+- `vnvr-ai` works without it, on the CPU.
+- https://www.nuget.org/packages/Microsoft.AI.DirectML (version pinned in
+  `models/manifest.json`).
+
 ## YOLOX models (`yolox_nano.onnx`, `yolox_tiny.onnx`)
 
 - Licence: Apache License 2.0. Copyright (c) Megvii Inc.

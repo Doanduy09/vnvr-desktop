@@ -26,4 +26,20 @@ Từ đó mỗi lần thấy người hoặc xe, VNVR tạo một sự kiện k�
 
 Bật cho từng camera, vì mỗi camera tốn thêm sức xử lý. Nếu máy không chạy được AI, Bảng chi tiết hiện "Máy tính này chưa hỗ trợ nhận diện AI."
 
+### AI chạy bằng card đồ họa hay CPU
+
+Mở **Giám sát › Tổng quan** và xem mục **Chạy trên**.
+
+Nhãn này cho biết AI đang chạy bằng gì:
+
+- **DirectML**: card đồ họa, trên Windows.
+- **CoreML**: chip của máy Mac.
+- **CPU**: bộ xử lý của máy. AI vẫn nhận diện, nhưng dùng model nhẹ hơn và máy phải làm nhiều hơn.
+
+VNVR tự chọn, bạn không phải cài đặt gì. Máy Windows không có card đồ họa phù hợp thì chạy bằng CPU.
+
+Nếu card đồ họa gặp lỗi khi đang chạy, VNVR tự chuyển sang CPU để nhận diện tiếp. Muốn dùng lại card đồ họa, hãy cập nhật driver rồi khởi động lại máy.
+
+Thẻ **Camera** ghi số **fps** (khung mỗi giây) và thời gian xử lý mỗi khung của từng camera. Nếu số fps giảm nhiều khi bật thêm camera, hãy tắt AI ở camera ít cần.
+
 Sự kiện AI dùng được ở mọi nơi khác: trang Sự kiện, [ghi theo sự kiện](recording.md) và [cảnh báo Telegram](telegram.md).
