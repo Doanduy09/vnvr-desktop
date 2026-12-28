@@ -1,4 +1,5 @@
 {
+  "This computer cannot play the H.264 as the camera sends it, so VNVR repairs it. This uses more processor power.": "Máy tính này không phát được H.264 đúng như camera gửi, nên VNVR sửa lại luồng. Việc này tốn thêm CPU.",
   "Too many H.265 cameras are being converted at once.": "Quá nhiều camera H.265 cần đổi mã cùng lúc.",
   "Show fewer cameras at once.": "Hãy xem ít camera hơn cùng lúc.",
   "The camera refuses the video connection (port {port}).": "Camera từ chối kết nối video (cổng {port}).",

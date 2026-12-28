@@ -239,7 +239,9 @@ func (c *Client) open(ctx context.Context, x *rpc.Session, s *session.Session, m
 	// Converting is done here: the Hub, maybe an older one, is not asked.
 	asked, _ := params["transcode"].(bool)
 	delete(params, "transcode")
-	convert := asked && c.o.Transcoder.Available()
+	repair, _ := params["repair"].(bool)
+	delete(params, "repair")
+	convert := (asked || repair) && c.o.Transcoder.Available()
 	var r struct {
 		TrackID string `json:"trackId"`
 		Codec   string `json:"codec"`
@@ -259,7 +261,7 @@ func (c *Client) open(ctx context.Context, x *rpc.Session, s *session.Session, m
 	play := media
 	if convert {
 		play = func(ctx context.Context, _ string) (stream.MSEStream, error) {
-			return c.o.Transcoder.Open(ctx, media)
+			return c.o.Transcoder.Open(ctx, repair, media)
 		}
 	}
 	t, err := c.o.Gateway.IssueSource(play, c.o.TicketTTL)

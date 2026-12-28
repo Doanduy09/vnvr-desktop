@@ -103,7 +103,7 @@ func TestTranscodeReal(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	for round := range MaxTranscodes + 1 {
-		s, err := tc.Open(ctx, func(context.Context, string) (MSEStream, error) {
+		s, err := tc.Open(ctx, false, func(context.Context, string) (MSEStream, error) {
 			return &fileSource{mime: `video/mp4; codecs="hvc1.1.6.L153.B0,flac"`, msgs: [][]byte{raw}}, nil
 		})
 		if err != nil {
@@ -123,5 +123,52 @@ func TestTranscodeReal(t *testing.T) {
 		// Each closes before the next: the slot must come back.
 		s.Close()
 		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+// Damaged H.264 comes out whole when a repair is asked for, and as it is
+// otherwise.
+func TestRepairReal(t *testing.T) {
+	ffmpeg := os.Getenv("VNVR_TEST_FFMPEG")
+	if ffmpeg == "" {
+		t.Skip("set VNVR_TEST_FFMPEG")
+	}
+	path := filepath.Join(t.TempDir(), "h264.mp4")
+	if out, err := exec.Command(ffmpeg, "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=15",
+		"-f", "lavfi", "-i", "sine=sample_rate=8000", "-t", "4", "-c:v", "libx264", "-g", "15", "-bf", "0", "-pix_fmt", "yuv420p", "-c:a", "flac", "-strict", "-2",
+		"-bsf:v", "noise=amount=4000*not(key)", "-movflags", "frag_every_frame+empty_moov+default_base_moof", path).CombinedOutput(); err != nil {
+		t.Skipf("no test video: %v: %s", err, out)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tc := NewTranscoder(ffmpeg, slog.Default())
+	if !tc.Available() {
+		t.Skip("no encoder on this system")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	src := &fileSource{mime: `video/mp4; codecs="avc1.640029,flac"`, msgs: [][]byte{raw}}
+	var offered string
+	open := func(_ context.Context, codecs string) (MSEStream, error) { offered = codecs; return src, nil }
+	if s, err := tc.Open(ctx, false, open); err != nil || s != MSEStream(src) {
+		t.Fatalf("not asked to repair: %v, %v", s, err)
+	}
+	s, err := tc.Open(ctx, true, open)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if !strings.Contains(offered, "avc1") || strings.Count(s.Mime(), "avc1") != 1 || !strings.HasSuffix(s.Mime(), `,flac"`) {
+		t.Fatalf("offered %q, mime %q", offered, s.Mime())
+	}
+	if init, err := s.Next(ctx); err != nil || !strings.Contains(string(init), "avcC") {
+		t.Fatalf("init: %v", err)
+	}
+	for i := range 20 {
+		if _, err := s.Next(ctx); err != nil {
+			t.Fatalf("fragment %d: %v", i, err)
+		}
 	}
 }

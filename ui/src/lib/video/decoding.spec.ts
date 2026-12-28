@@ -27,6 +27,15 @@ describe('choices', () => {
     decoding.failed('d:3', 'main', { code: 4, pictures: false, steady: false });
     expect(decoding.plays('d:3', 'main')).toBe(false);
     expect(decoding.plays('d:3', 'sub')).toBe(true);
+    // H.264 is counted apart: once can be an accident, twice in a row is the stream.
+    const broke = { code: 3, pictures: true, steady: false };
+    expect(decoding.brokeOn('d:4', 'sub', broke)).toBe(false);
+    expect(decoding.brokeOn('d:4', 'sub', { ...broke, steady: true })).toBe(false);
+    expect(decoding.brokeOn('d:4', 'sub', broke)).toBe(true);
+    expect(decoding.needsRepair('d:4', 'sub')).toBe(true);
+    expect(decoding.needsRepair('d:4', 'main')).toBe(false);
+    decoding.unrepaired('d:4', 'sub');
+    expect(decoding.needsRepair('d:4', 'sub')).toBe(false);
     decoding.forget('d:3');
     expect(decoding.plays('d:3', 'main')).toBe(true);
   });

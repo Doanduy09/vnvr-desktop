@@ -75,7 +75,7 @@
     /** This computer cannot play H.265: 'converted' it arrives as H.264, 'sub'
      *  the SD stream plays instead, 'none' nothing can,
      *  'busy' too many others are being converted. A live view goes on trying. */
-    fallback?: '' | 'converted' | 'sub' | 'none' | 'busy';
+    fallback?: '' | 'converted' | 'repaired' | 'sub' | 'none' | 'busy';
     /** The page can be opened behind this surface: H.265 may play in the app's own player, under it. */
     under?: boolean;
   }
@@ -258,6 +258,8 @@
   /** The stream really opened. */
   let used: StreamKind = 'main';
   let converting = false;
+  /** The open stream is H.264 that the core repairs. */
+  let repairing = false;
 
   /** Whether H.265 of this stream is to be played as it comes. */
   const playsHevc = (s: StreamKind) => how === 'direct' || (how === 'auto' && decoding.plays(key, s));
@@ -309,7 +311,7 @@
    * will not take the stream next time either.
    */
   function undecodable(p: Player, msg: string): boolean {
-    if (converting || !p.isHevc?.()) return false;
+    if (converting || !p.isHevc?.()) return damaged();
     const code = msg === UNSUPPORTED ? 4 : (video.error?.code ?? 0);
     if (code !== 3 && code !== 4 && (msg === CLOSED || p.step?.() !== 'decode')) return false;
     return decoding.failed(key, used, {
@@ -319,8 +321,26 @@
     });
   }
 
+  /** Whether the H.264 broke the decoder, and is to be opened repaired instead. */
+  function damaged(): boolean {
+    if (converting) return false;
+    const steady = !!playingSince && Date.now() - playingSince >= STEADY_MS;
+    if (repairing) {
+      if (!steady) decoding.unrepaired(key, used);
+      return false;
+    }
+    const code = video.error?.code ?? 0;
+    if (code !== 3 && code !== 4) return false;
+    return decoding.brokeOn(key, used, { code: 3, pictures: !!video.getVideoPlaybackQuality?.().totalVideoFrames, steady });
+  }
+
   /** Opens the H.265 that does not decode here converted instead. */
   function convertInstead(why: string): void {
+    if (decoding.needsRepair(key, used)) {
+      note(`${why}; repaired by the core next`);
+      playingSince = 0;
+      return replan();
+    }
     if (how === 'direct') {
       tellChoiceFailed();
       return reopen('reconnecting', '', `${why}; H.265 as it is was chosen`);
@@ -445,10 +465,11 @@
     if (!own && !next) return unplayable();
     used = own ? stream : next!.stream;
     converting = !own && next!.transcode;
-    planned = used !== stream ? 'sub' : converting ? 'converted' : '';
+    repairing = !own && !converting && decoding.needsRepair(key, used);
+    planned = used !== stream ? 'sub' : converting ? 'converted' : repairing ? 'repaired' : '';
     // Said that nothing works: that stands until there is a picture.
     if (deadEnds < 2) fallback = planned;
-    const transcode = converting ? { transcode: true } : {};
+    const transcode = converting ? { transcode: true } : repairing ? { repair: true } : {};
     tries++;
     try {
       const opening = playbackStart
@@ -495,9 +516,10 @@
         reopen('reconnecting', '', why);
       }, !playbackStart);
       player = p;
-      const res = await within(p.start().then(() => 'ok' as const), converting ? CONVERT_TIMEOUT_MS : START_TIMEOUT_MS);
+      const res = await within(p.start().then(() => 'ok' as const), converting || repairing ? CONVERT_TIMEOUT_MS : START_TIMEOUT_MS);
       if (gen !== generation) return;
       if (res === 'timeout') {
+        if (repairing) decoding.unrepaired(key, used);
         reopen('offline', t('The device did not answer in time.'), `no video in time (${p.detail?.() ?? ''})`);
         return;
       }

@@ -170,6 +170,9 @@ type LiveOpenParams struct {
 	Again string `json:"again,omitempty"`
 	// Transcode asks for H.265 converted to H.264: this webview cannot decode it.
 	Transcode bool `json:"transcode,omitempty"`
+	// Repair asks for H.264 the webview failed to decode, read by ffmpeg and
+	// encoded afresh: ffmpeg gets over damage that ends a webview's decoder.
+	Repair bool `json:"repair,omitempty"`
 }
 type LiveOpenResult struct {
 	stream.Ticket
@@ -204,6 +207,8 @@ type PlaybackOpenParams struct {
 	Speed int `json:"speed,omitempty"`
 	// Transcode is LiveOpenParams.Transcode.
 	Transcode bool `json:"transcode,omitempty"`
+	// Repair is LiveOpenParams.Repair.
+	Repair bool `json:"repair,omitempty"`
 }
 
 // ClipStartParams records what a track is playing into an MP4 file.

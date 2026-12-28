@@ -22,6 +22,8 @@ import (
 const (
 	// transcodeOffer is asked of the source: its H.265 as it is, and any sound.
 	transcodeOffer = "hvc1.1.6.L153.B0,mp4a.40.2,mp4a.40.5,flac,opus"
+	// repairOffer is asked of a source whose H.264 a webview cannot decode.
+	repairOffer = "avc1.640029,avc1.64002A,avc1.640033,mp4a.40.2,mp4a.40.5,flac,opus"
 	// MaxTranscodes is how many videos are converted at once: each one costs a
 	// good part of a processor core.
 	MaxTranscodes = 4
@@ -72,7 +74,11 @@ func (t *Transcoder) Available() bool { return t != nil && t.ffmpeg != "" && t.e
 // Open opens a source and converts its H.265 video to H.264. A source that is
 // not H.265 is returned as it is. The graphics hardware decodes if it can; if
 // not, the source is opened again and the processor does.
-func (t *Transcoder) Open(ctx context.Context, open MSEOpener) (MSEStream, error) {
+//
+// repair: the source is H.264 that a webview's decoder gives up on (damaged
+// pictures, or other parameters than the camera announced). It is decoded by
+// the processor, which carries on past the damage, and encoded again.
+func (t *Transcoder) Open(ctx context.Context, repair bool, open MSEOpener) (MSEStream, error) {
 	if !t.Available() {
 		return nil, fmt.Errorf("%w: not possible on this computer", ErrConvert)
 	}
@@ -83,12 +89,16 @@ func (t *Transcoder) Open(ctx context.Context, open MSEOpener) (MSEStream, error
 	}
 	release := sync.OnceFunc(func() { <-t.slots })
 	var err error
-	for _, hw := range [][]string{t.hwaccel, nil} {
+	offer, decoders := transcodeOffer, [][]string{t.hwaccel, nil}
+	if repair {
+		offer, decoders = repairOffer, [][]string{nil}
+	}
+	for _, hw := range decoders {
 		var src MSEStream
-		if src, err = open(ctx, transcodeOffer); err != nil {
+		if src, err = open(ctx, offer); err != nil {
 			break
 		}
-		if !strings.Contains(src.Mime(), "hvc1") && !strings.Contains(src.Mime(), "hev1") {
+		if m := src.Mime(); !strings.Contains(m, "hvc1") && !strings.Contains(m, "hev1") && !(repair && strings.Contains(m, "avc1")) {
 			release()
 			return src, nil
 		}
@@ -320,7 +330,7 @@ func h264Mime(init []byte, source string) (string, error) {
 	codecs := []string{fmt.Sprintf("avc1.%02X%02X%02X", init[i+5], init[i+6], init[i+7])}
 	if _, list, ok := strings.Cut(source, `codecs="`); ok {
 		for _, c := range strings.Split(strings.TrimSuffix(list, `"`), ",") {
-			if c = strings.TrimSpace(c); c != "" && !strings.HasPrefix(c, "hvc1") && !strings.HasPrefix(c, "hev1") {
+			if c = strings.TrimSpace(c); c != "" && !strings.HasPrefix(c, "hvc1") && !strings.HasPrefix(c, "hev1") && !strings.HasPrefix(c, "avc1") {
 				codecs = append(codecs, c)
 			}
 		}

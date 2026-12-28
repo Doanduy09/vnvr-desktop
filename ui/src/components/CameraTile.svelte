@@ -82,10 +82,10 @@
   let track = $state<string | null>(null);
   let report = $state<(() => string) | null>(null);
   let pbReport = $state<(() => string) | null>(null);
-  let liveFallback = $state<'' | 'converted' | 'sub' | 'none' | 'busy'>('');
+  let liveFallback = $state<'' | 'converted' | 'repaired' | 'sub' | 'none' | 'busy'>('');
   /** The camera turns video away on this port. */
   let refused = $state(0);
-  let pbFallback = $state<'' | 'converted' | 'sub' | 'none' | 'busy'>('');
+  let pbFallback = $state<'' | 'converted' | 'repaired' | 'sub' | 'none' | 'busy'>('');
   let surface = $state<{ frame(): Promise<string | null>; lag(): number } | undefined>();
   let liveSound = $state(false);
   let pbSound = $state(false);
@@ -190,6 +190,7 @@
   const noHevc = $derived((replay ? pbFallback : liveFallback) === 'sub');
   const noHevcText = $derived(t('This computer cannot play H.265, so this camera shows in SD.'));
   const converted = $derived((replay ? pbFallback : liveFallback) === 'converted');
+  const repaired = $derived((replay ? pbFallback : liveFallback) === 'repaired');
   const dataChip = $derived.by(() => {
     if (!channel) return '';
     const parts = [quality === 'standard' ? t('Standard quality') : stream === 'main' && !noHevc ? t('HD') : t('SD')];
@@ -335,6 +336,7 @@
       {#if pinned}<span class="vn-chip app-tile__pin" title={t('Pinned')}><Pin size={12} /></span>{/if}
       {#if original}<span class="vn-chip vn-chip--data">{t('Original')}</span>{/if}
       {#if noHevc}<span class="vn-chip vn-chip--data" title={noHevcText}>{t('No H.265')}</span>{/if}
+      {#if repaired}<span class="vn-chip vn-chip--data" title={t('This computer cannot play the H.264 as the camera sends it, so VNVR repairs it. This uses more processor power.')}>H264c</span>{/if}
       {#if converted}<span class="vn-chip vn-chip--data" title={channelKey && decoding.of(channelKey) === 'converted' ? t('Converted from H.265, as chosen for this camera.') : t('This computer cannot play H.265, so VNVR converts it. This uses more processor power.')}>H265c</span>{/if}
       <!-- One state top-right: who is watching through this Hub, else LIVE. -->
       {#if replay}
