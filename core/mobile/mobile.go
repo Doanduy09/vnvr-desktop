@@ -22,6 +22,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/vnvr-app/vnvr-desktop/core/internal/discovery"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/hub/pairclient"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/hub/proto"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/hub/rtc"
@@ -239,6 +240,10 @@ func (c *Client) state(st, detail string) {
 	}
 }
 
+// findHub looks for a Hub on the phone's Wi-Fi: pairings made before the Hub
+// told its addresses have none, and addresses change (tests replace it).
+var findHub = discovery.SweepHub
+
 // Connect opens the session to the Hub of grantJSON (from Pair), straight
 // on the local network when the grant's "direct" addresses answer, else
 // through its relay, and blocks until it is up (30 s at most). Those
@@ -264,7 +269,8 @@ func (c *Client) Connect(grantJSON string) error {
 	c.mu.Unlock()
 	c.state("connecting", "")
 	s, err := session.Dial(ctx, session.Options{Key: c.key, HubPub: hubPub, Relay: g.Relay, Direct: g.Direct, Client: c.version,
-		API: rtc.NewAPIWith(mobileRTC())})
+		Find: func(ctx context.Context) <-chan string { return findHub(ctx, g.HubID) },
+		API:  rtc.NewAPIWith(mobileRTC())})
 	c.mu.Lock()
 	stale := c.gen != gen
 	if err == nil && !stale {
