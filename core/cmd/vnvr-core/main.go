@@ -352,7 +352,7 @@ func run(ctx context.Context, c config, log *slog.Logger) error {
 	inbox.Register(srv)
 	a.SetNotices(inbox.Raise)
 	hubWatch := inbox.HubTracker()
-	srv.Handle(rpc.MethodSystemInfo, systemInfo(deps.Streams))
+	srv.Handle(rpc.MethodSystemInfo, systemInfo(deps.Streams, a.CanDrawBoxes))
 	defer a.Close()
 	if err := a.Start(ctx); err != nil {
 		return fmt.Errorf("start events: %w", err)
@@ -678,12 +678,12 @@ func backgroundRunner(c config) background.Runner {
 
 // systemInfo answers system.info: the core's version and, when the streams
 // come from a go2rtc sidecar, the version it reports.
-func systemInfo(streams any) rpc.Handler {
+func systemInfo(streams any, boxes func() bool) rpc.Handler {
 	type versioned interface {
 		Version(ctx context.Context) (string, error)
 	}
 	return func(ctx context.Context, _ *rpc.Session, _ json.RawMessage) (any, error) {
-		info := rpc.SystemInfo{CoreVersion: version}
+		info := rpc.SystemInfo{CoreVersion: version, ClipBoxes: boxes()}
 		if v, ok := streams.(versioned); ok {
 			vctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 			defer cancel()

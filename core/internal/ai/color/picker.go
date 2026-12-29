@@ -13,7 +13,9 @@ import (
 // one frame with a reflection or a passing shadow does not decide. One
 // Picker serves one channel; it is not safe for concurrent use.
 type Picker struct {
-	best map[uint64][]*pick // best first
+	// Scenes also keeps the whole frame of each track's best pick.
+	Scenes bool
+	best   map[uint64][]*pick // best first
 }
 
 // Keep is how many crops a track keeps for the vote.
@@ -25,6 +27,10 @@ type pick struct {
 	box  vision.Box  // the object inside crop
 	ir   bool        // the frame was greyscale
 	pic  *vision.RGB // the object for people to look at; the best pick only
+	// The frame pic was cut from (shared by the tracks of that frame) and
+	// the object's place in it, 0..1; the best pick only.
+	scene *vision.RGB
+	at    [4]float64
 }
 
 // Crops the colours are read from are scaled down to cropSide, and the picture
@@ -32,6 +38,7 @@ type pick struct {
 const (
 	cropSide  = 192
 	ThumbSide = 320
+	SceneSide = 960
 )
 
 // NewPicker returns an empty picker.
@@ -41,6 +48,7 @@ func NewPicker() *Picker { return &Picker{best: map[uint64][]*pick{}} }
 // filter) and keeps the crops that beat each track's best so far.
 func (p *Picker) Update(img *vision.RGB, alive []*track.Track) {
 	ir, irDone := false, false
+	var scene *vision.RGB
 	for _, t := range alive {
 		if t.Lost || t.Class().Custom() {
 			continue
@@ -68,12 +76,28 @@ func (p *Picker) Update(img *vision.RGB, alive []*track.Track) {
 		if i == 0 {
 			pk.pic, _ = cut(img, t.Det, ThumbSide, (*vision.RGB).Shrink)
 			if len(old) > 0 {
-				old[0].pic = nil
+				old[0].pic, old[0].scene = nil, nil
+			}
+			if p.Scenes {
+				if scene == nil {
+					scene = whole(img)
+				}
+				w, h := float64(img.W), float64(img.H)
+				pk.scene, pk.at = scene, [4]float64{float64(t.Det.X1) / w, float64(t.Det.Y1) / h, float64(t.Det.X2) / w, float64(t.Det.Y2) / h}
 			}
 		}
 		old = append(old[:i], append([]*pick{pk}, old[i:]...)...)
 		p.best[t.ID] = old[:min(len(old), Keep)]
 	}
+}
+
+// whole copies the frame, scaled to at most SceneSide.
+func whole(img *vision.RGB) *vision.RGB {
+	s := max(img.W, img.H)
+	if s <= SceneSide {
+		return img.Clone()
+	}
+	return img.Shrink(max(1, img.W*SceneSide/s), max(1, img.H*SceneSide/s))
 }
 
 // quality scores a track's box in this frame: detection score × square
@@ -148,6 +172,10 @@ type Result struct {
 	Color, Color2 Name
 	Confidence    string
 	Thumb         []byte
+	// Scene is the whole frame Thumb was cut from, At the object in it
+	// (0..1). Picker.Scenes only.
+	Scene []byte
+	At    [4]float64
 }
 
 // Finish names the colours of a track that ended and forgets it. ok is
@@ -165,6 +193,11 @@ func (p *Picker) Finish(id uint64, class vision.Class) (Result, bool) {
 	r := vote(rs)
 	if b, err := pks[0].pic.JPEG(88, 0); err == nil {
 		r.Thumb = b
+	}
+	if s := pks[0].scene; s != nil {
+		if b, err := s.JPEG(80, 0); err == nil {
+			r.Scene, r.At = b, pks[0].at
+		}
 	}
 	return r, true
 }

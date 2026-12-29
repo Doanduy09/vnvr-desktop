@@ -72,4 +72,6 @@ type NotificationNew struct {
 type SystemInfo struct {
 	CoreVersion   string `json:"coreVersion"`
 	Go2rtcVersion string `json:"go2rtcVersion,omitempty"`
+	// ClipBoxes: clips can get a copy with the AI's boxes here.
+	ClipBoxes bool `json:"clipBoxes,omitempty"`
 }

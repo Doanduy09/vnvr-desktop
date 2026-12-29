@@ -224,7 +224,7 @@ func run(root, tgt, archive string, jobs int, keep, player bool) error {
 // `vnvr-ai -file x -realtime` also remuxes a file to fragmented MP4 with
 // -c copy -f mp4. The video lab (core/internal/ai/lab) also turns AV1 files
 // into H.264 with the encoder of the operating system. vnvr-core reads this
-// computer's webcams (core/internal/webcam): avfoundation or dshow in, MPEG-TS out. RTSP, HTTP and Matroska input are kept for reading a
+// computer's webcams (core/internal/webcam): avfoundation or dshow in, MPEG-TS out. It also draws the AI's boxes on copies of clips (core/internal/clipboxes): raw pictures out and in again. RTSP, HTTP and Matroska input are kept for reading a
 // camera or a test file directly. Everything else stays off.
 func configureArgs(tgt string) ([]string, error) {
 	args := []string{
@@ -235,7 +235,7 @@ func configureArgs(tgt string) ([]string, error) {
 		"--disable-ffplay", "--disable-ffprobe",
 		"--enable-pic",
 		"--enable-protocol=file,pipe,http,tcp,udp,rtp",
-		"--enable-demuxer=mov,h264,hevc,mjpeg,matroska,rtsp,sdp",
+		"--enable-demuxer=mov,h264,hevc,mjpeg,matroska,rtsp,sdp,rawvideo",
 		"--enable-parser=h264,hevc,mjpeg,av1",
 		"--enable-libdav1d", "--pkg-config=pkg-config", "--pkg-config-flags=--static",
 		"--enable-decoder=h264,hevc,mjpeg,rawvideo,libdav1d",

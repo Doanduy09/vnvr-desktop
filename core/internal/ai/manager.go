@@ -932,7 +932,7 @@ func (m *Manager) session(ctx context.Context, k chanKey, f *feeder) error {
 	if len(zone.Lines(cs.Zones)) > 0 {
 		fps = max(fps, m.o.CountFPS)
 	}
-	hello := proto.Hello{V: proto.Version, Token: m.token, Channel: name, FPS: fps, Clock: clock, Format: m.o.Format, Filter: cs.Filter(), Rules: cs.activeRules(), Plates: cs.Plates, People: people, Tracks: m.o.Tracks != nil || m.o.Plates != nil,
+	hello := proto.Hello{V: proto.Version, Token: m.token, Channel: name, FPS: fps, Clock: clock, Format: m.o.Format, Filter: cs.Filter(), Rules: cs.activeRules(), Plates: cs.Plates, People: people, Tracks: m.o.Tracks != nil || m.o.Plates != nil, Scenes: m.o.Objects != nil,
 		Models: f.res.uses, Scoped: len(cs.Models) > 0, Large: cs.Detail}
 	if err := json.NewEncoder(conn).Encode(hello); err != nil {
 		return err

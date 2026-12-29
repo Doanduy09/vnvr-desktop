@@ -17,6 +17,8 @@ import {
   ErrorCode,
   PROTOCOL_VERSION,
   type AddDeviceParams,
+  type ClipBoxes,
+  type ClipBoxesState,
   type DiagDebug,
   type Stats,
   type DiagReport,
@@ -87,6 +89,9 @@ import {
   type AIViolationsListResult,
   type AIObjectsListParams,
   type AIObjectsPage,
+  type SeenObject,
+  type SeenRecentParams,
+  type SeenScene,
   type AIPlatesRecentParams,
   type AIPlatesRecentResult,
   type AIPlatesSearchParams,
@@ -340,12 +345,23 @@ export class CoreClient {
   }
 
   /** Starts saving what a live or playback track carries into an MP4 file. */
-  clipStart(trackId: string): Promise<{ clipId: string; path: string }> {
-    return this.call('clip.start', { trackId });
+  clipStart(trackId: string, boxes?: ClipBoxes): Promise<{ clipId: string; path: string }> {
+    return this.call('clip.start', { trackId, ...(boxes ? { boxes } : {}) });
   }
 
-  clipStop(clipId: string): Promise<{ path: string; bytes: number; sha256?: string }> {
+  /** boxes: the copy with the AI's boxes is being made (onClipBoxes). */
+  clipStop(clipId: string): Promise<{ path: string; bytes: number; sha256?: string; boxes?: boolean }> {
     return this.call('clip.stop', { clipId });
+  }
+
+  async clipBoxesCancel(clipId: string): Promise<void> {
+    await this.call('clip.boxes.cancel', { clipId });
+  }
+
+  onClipBoxes(fn: (s: ClipBoxesState) => void): () => void {
+    return this.transport.subscribe((n) => {
+      if (n.method === 'clip.boxes' && n.params) fn(n.params);
+    });
   }
 
   /** Saves a JPEG or PNG (base64, no data: prefix) in the user's pictures. */
@@ -495,6 +511,22 @@ export class CoreClient {
   /** People and vehicles, with colours and a thumb. */
   aiObjects(p: AIObjectsListParams): Promise<AIObjectsPage> {
     return this.call('ai.objects.list', p);
+  }
+
+  /** What these cameras saw last, newest first. */
+  recentSeen(p: SeenRecentParams): Promise<{ seen: SeenObject[]; more?: boolean }> {
+    return this.call('ai.seen.recent', p);
+  }
+
+  /** The camera's whole view when object id was seen best; only the last few hundred have one. */
+  seenScene(id: number): Promise<SeenScene> {
+    return this.call('ai.seen.scene', { id });
+  }
+  /** Somebody or something went past a camera. */
+  onSeen(fn: (n: { deviceId: string; channel: number }) => void): () => void {
+    return this.transport.subscribe((n) => {
+      if (n.method === 'ai.seen.new' && n.params) fn(n.params);
+    });
   }
 
   scanStatus(jobId: string): Promise<ScanProgress> {

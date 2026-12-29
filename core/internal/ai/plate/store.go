@@ -638,3 +638,39 @@ func (s *Store) Pictures(ctx context.Context, id int64) (plateJPEG, vehicleJPEG 
 	}
 	return plateJPEG, vehicleJPEG
 }
+
+// OfObjects returns the plate records of these objects, by object id.
+func (s *Store) OfObjects(ctx context.Context, ids []int64, classes Classes) (map[int64]Hit, error) {
+	out := map[int64]Hit{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		args[i] = id
+	}
+	rows, err := s.DB.QueryContext(ctx, `SELECT id, object_id, device_id, channel, class, first, last, text, score, confidence, images, color
+		FROM ai_plates WHERE object_id IN (?`+strings.Repeat(`, ?`, len(ids)-1)+`)`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var h Hit
+		var first, last int64
+		var pics int
+		if err := rows.Scan(&h.ID, &h.ObjectID, &h.DeviceID, &h.Channel, &h.Class, &first, &last, &h.Plate,
+			&h.Score, &h.Confidence, &pics, &h.Color); err != nil {
+			return nil, err
+		}
+		h.First, h.Last = time.UnixMilli(first).UTC(), time.UnixMilli(last).UTC()
+		h.Display = Display(h.Plate, h.Class == "motorcycle")
+		h.Match = Match{Mode: ModeAll}
+		if k := classes.Classify(h.Color, h.Plate); k != nil {
+			h.ClassID, h.ClassName = k.ID, k.Name
+		}
+		s.readPics(&h, pics)
+		out[h.ObjectID] = h
+	}
+	return out, rows.Err()
+}

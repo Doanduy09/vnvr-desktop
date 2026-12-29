@@ -572,3 +572,21 @@ func (s *Store) prune(ctx context.Context) {
 		_, _ = s.DB.ExecContext(ctx, `DELETE FROM ai_faces WHERE wrong = 1 AND created_at < ?`, old)
 	}
 }
+
+// Names returns the name of everybody enrolled, by id.
+func (s *Store) Names(ctx context.Context) (map[string]string, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT id, name FROM ai_people`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var id, name string
+		if err := rows.Scan(&id, &name); err != nil {
+			return nil, err
+		}
+		out[id] = name
+	}
+	return out, rows.Err()
+}

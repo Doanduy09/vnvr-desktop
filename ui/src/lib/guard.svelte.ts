@@ -7,10 +7,14 @@ export const guard = $state({
   other: true,
   count: true,
   zones: false,
+  /** The column of detections beside the pictures. */
   events: false,
   /** Plates just read float up over the picture. */
   plates: true,
 });
+/** Clips also get a copy with the boxes drawn on it. Off each time VNVR opens:
+ *  such a file shows plates and people marked, so it is asked for on purpose. */
+export const clipCopy = $state({ on: false, possible: false });
 // Not the first name: those corrections made up for boxes drawn by the time they
 // came, and would now move them off.
 const TRIM = 'vnvr.guard.trim2';

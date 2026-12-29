@@ -221,8 +221,10 @@ export function violationStatusLabel(s: AIViolation['status']): string {
 }
 
 /** The outline of the object on the picture, as percentages (absent for a crowd). */
-export function boxStyle(v: AIViolation): string | null {
-  const b = v.detail?.box;
+export const boxStyle = (v: AIViolation): string | null => frameStyle(v.detail?.box);
+
+/** CSS of an outline around a box given in 0..1 of the picture. */
+export function frameStyle(b: unknown): string | null {
   if (!Array.isArray(b) || b.length !== 4 || b.some((x) => typeof x !== 'number')) return null;
   const [x1, y1, x2, y2] = b.map((x) => Math.min(1, Math.max(0, x)) * 100);
   if (x2 <= x1 || y2 <= y1) return null;

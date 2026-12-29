@@ -12,7 +12,7 @@
   import Circle from '@lucide/svelte/icons/circle';
   import Square from '@lucide/svelte/icons/square';
   import { loadThumb } from '../lib/thumbs.ts';
-  import type { Channel, Codec, Device, StreamKind } from '../core/index.ts';
+  import type { Channel, ClipBoxes, Codec, Device, StreamKind } from '../core/index.ts';
   import { dragChannel } from '../lib/drag.ts';
   import Camera from '@lucide/svelte/icons/camera';
   import Maximize2 from '@lucide/svelte/icons/maximize-2';
@@ -44,7 +44,7 @@
   import User from '@lucide/svelte/icons/user';
   import ScanSearch from '@lucide/svelte/icons/scan-search';
   import { aiCams, aiOn } from '../lib/ai-cams.svelte.ts';
-  import { guard } from '../lib/guard.svelte.ts';
+  import { clipCopy, guard } from '../lib/guard.svelte.ts';
 
   interface Props {
     device?: Device;
@@ -95,6 +95,7 @@
   let silent = $state(false);
   let pbFallback = $state<'' | 'converted' | 'repaired' | 'sub' | 'compat' | 'none' | 'busy' | 'full'>('');
   let surface = $state<{ frame(): Promise<string | null>; lag(): number; shownAt(): number | null; hold(ms: number): void } | undefined>();
+  let overlay = $state<{ clipBoxes(): Promise<ClipBoxes | null> } | undefined>();
   let liveSound = $state(false);
   let pbSound = $state(false);
   let clip = $state<ClipHandle | null>(null);
@@ -156,14 +157,20 @@
     return () => untrack(endTalk);
   });
 
+  let starting = false;
   async function toggleClip(e?: MouseEvent) {
     e?.stopPropagation();
     if (clip) {
       const c = clip;
       clip = null;
       await stopClip(c);
-    } else if (track) {
-      clip = await startClip(track);
+    } else if (track && !starting) {
+      starting = true;
+      const from = track;
+      const boxes = clipCopy.on ? await overlay?.clipBoxes().catch(() => null) : null;
+      if (clipCopy.on && !boxes) toast(t('This clip gets no copy with AI boxes: Monitoring is off, or the AI is not on for this camera.'));
+      clip = await startClip(from, boxes ?? undefined);
+      starting = false;
     }
   }
   /** Right-click shows the picture at its own aspect ratio instead of stretched. */
@@ -341,7 +348,7 @@
     {/if}
 
     {#if (maximized || (guard.on && ai && !app.maximized)) && !bare && !replay && !offline && channelKey && !device.remote}
-      <LiveGuard grid={!maximized} deviceId={device.id} channel={channel.index} fit={original ? aspect : undefined} transform={zoom.css} lag={() => surface?.lag() ?? 0} shownAt={() => surface?.shownAt() ?? null} hold={(ms) => surface?.hold(ms)} />
+      <LiveGuard bind:this={overlay} grid={!maximized} deviceId={device.id} channel={channel.index} fit={original ? aspect : undefined} transform={zoom.css} lag={() => surface?.lag() ?? 0} shownAt={() => surface?.shownAt() ?? null} hold={(ms) => surface?.hold(ms)} />
     {/if}
 
     <div class="vn-tile__top">

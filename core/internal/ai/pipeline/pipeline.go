@@ -65,6 +65,8 @@ type Engine struct {
 	// Faces, when set, recognises the enrolled people it is given (nil: the
 	// face models are missing).
 	Faces func([]proto.Person) *face.Collector
+	// Scenes gives every object the whole frame it was seen best in.
+	Scenes bool
 }
 
 // Clock stamps frames.
@@ -155,6 +157,7 @@ func (e *Engine) RunPeople(ctx context.Context, f *zone.Filter, specs []rules.Sp
 	}
 	rl := newRuler(specs, f)
 	pick := color.NewPicker() // each object's best crop: colours and thumb
+	pick.Scenes = e.Scenes
 	every := e.StatsEvery
 	if every == 0 {
 		every = 30 * time.Second

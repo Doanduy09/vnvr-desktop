@@ -1,3 +1,4 @@
+import { clipCopy } from './guard.svelte.ts';
 import type { EventKind } from '../core/types.ts';
 // Application state shared by every screen.
 
@@ -452,6 +453,7 @@ class AppState {
     void this.syncTray();
     await this.reloadDevices();
     void this.loadRecording();
+    void this.core?.systemInfo().then((s) => (clipCopy.possible = !!s.clipBoxes), () => {});
     void this.loadHub();
     void this.loadSecurity();
     void this.loadStats();

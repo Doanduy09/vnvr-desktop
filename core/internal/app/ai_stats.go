@@ -33,6 +33,8 @@ func (a *App) RecordObject(deviceID string, channel int, msg proto.Message) {
 	if vs := a.violations.Load(); vs != nil {
 		_ = vs.LinkObject(ctx, deviceID, channel, msg.Key, msg.Start, msg.End, id)
 	}
+	a.scenes.put(id, deviceID, channel, msg)
+	a.seenObject(deviceID, channel, msg.Key, id)
 }
 
 var errNoStats = rpc.NewError(rpc.CodeUnsupported, "AI counts are not available")
@@ -41,6 +43,8 @@ func (a *App) registerStats(s *rpc.Server) {
 	s.Handle(rpc.MethodAIStats, a.aiStats)
 	s.Handle(rpc.MethodAIObjectsList, a.aiObjectsList)
 	s.Handle(rpc.MethodAICountsAdjust, a.aiCountsAdjust)
+	s.Handle(rpc.MethodAISeenRecent, a.aiSeenRecent)
+	s.Handle(rpc.MethodAISeenScene, a.aiSeenScene)
 }
 
 func (a *App) aiObjectsList(ctx context.Context, _ *rpc.Session, raw json.RawMessage) (any, error) {

@@ -12,6 +12,7 @@ import (
 
 	"github.com/vnvr-app/vnvr-desktop/core/internal/ai/pipeline"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/ai/vision"
+	"github.com/vnvr-app/vnvr-desktop/core/internal/clipboxes"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/model"
 )
 
@@ -21,7 +22,10 @@ const frameTimeout = 20 * time.Second
 
 // SetFFmpeg is the ffmpeg that takes a still picture from a camera's video
 // ("" : none). Call it before the server starts serving.
-func (a *App) SetFFmpeg(path string) { a.ffmpeg = path }
+func (a *App) SetFFmpeg(path string) {
+	a.ffmpeg = path
+	a.boxes.render = clipboxes.NewRenderer(path)
+}
 
 // streamPicture is a JPEG of the channel's video as it is now, for a camera
 // that gives no snapshot of its own (vendor P2P, a plain RTSP address). It

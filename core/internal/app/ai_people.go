@@ -35,6 +35,7 @@ type peopleHost struct {
 	mu     sync.Mutex
 	recent []rpc.AIPasser // not recognised, newest last; never on disk
 	nextID int64
+	seen   seenPeople
 }
 
 // maxRecent bounds the people kept who were not recognised.
@@ -446,6 +447,7 @@ func (a *App) RecordPerson(deviceID string, channel int, msg proto.Message) {
 		return
 	}
 	if x.Status == people.Sure {
+		h.recognised(deviceID, channel, msg.Key, model.PersonRef{ID: x.PersonID, Name: x.Name})
 		a.flowFace(deviceID, channel, msg, x.Name)
 		a.linkEvent(ctx, h, x.PersonID, deviceID, channel, msg.At)
 		a.actOn(ctx, h, x, msg)

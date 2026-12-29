@@ -392,3 +392,29 @@ func (s *Store) Prune(ctx context.Context, now time.Time) (int, error) {
 	}
 	return len(ids), nil
 }
+
+// OfObjects returns the violations of these objects, by object id.
+func (s *Store) OfObjects(ctx context.Context, ids []int64) (map[int64][]Violation, error) {
+	out := map[int64][]Violation{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		args[i] = id
+	}
+	rows, err := s.DB.QueryContext(ctx, `SELECT `+columns+` FROM ai_violations WHERE object_id IN (?`+
+		strings.Repeat(`, ?`, len(ids)-1)+`) ORDER BY at`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		v, err := scan(rows)
+		if err != nil {
+			return nil, err
+		}
+		out[v.ObjectID] = append(out[v.ObjectID], v)
+	}
+	return out, rows.Err()
+}

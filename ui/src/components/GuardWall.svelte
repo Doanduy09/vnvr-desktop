@@ -35,6 +35,7 @@
       { id: 'count', label: t('Counting lines and totals'), no, go },
       { id: 'plates', label: t('Plates just read'), no: no || (readers ? '' : t('No camera on this page reads plates.')), go: go ?? (readers ? undefined : setUp) },
       { id: 'zones', label: t('Zones'), no, go },
+      { id: 'events', label: t('Detections column on the right'), no, go },
     ];
   });
 </script>

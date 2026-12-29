@@ -40,7 +40,7 @@ func init() {
 		devices.time.get devices.time.sync devices.config.get devices.config.check devices.config.set
 		devices.reboot discovery.scan discovery.network.set
 		live.open live.close snapshot.get ptz.move ptz.stop ptz.preset.goto talk.open talk.data talk.close
-		recordings.search playback.open clip.start clip.stop image.save events.list events.snapshot
+		recordings.search playback.open clip.start clip.stop clip.boxes.cancel image.save events.list events.snapshot
 		recording.config.get recording.config.set recording.folder.check recording.settings.get recording.settings.set
 		recording.list recording.open storage.get
 		settings.get settings.set system.info stats.get stats.set
@@ -85,7 +85,7 @@ func init() {
 		ai.search ai.scan.status ai.scan.list ai.scan.cancel ai.scan.notify ai.appearance.picture
 		ai.lab.preview ai.lab.start ai.lab.stop ai.lab.status ai.lab.list ai.lab.cancel
 		ai.lab.close ai.lab.result ai.lab.frames ai.lab.picture ai.lab.save
-		ai.stats ai.objects.list ai.counts.adjust
+		ai.stats ai.objects.list ai.seen.recent ai.seen.scene ai.counts.adjust
 		ai.rules.types ai.violations.list ai.violations.review ai.violations.picture
 		ai.plates.search ai.plates.recent ai.plates.classes.get ai.plates.classes.set
 		ai.gates.list ai.gates.set ai.gates.delete ai.gates.rollcall ai.gates.webhook.test

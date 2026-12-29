@@ -1097,8 +1097,9 @@ export interface Methods {
   'talk.close': [{ talkId: string }, Record<string, never>];
   'recordings.search': [RecordingsSearchParams, { recordings: Recording[] }];
   'playback.open': [PlaybackOpenParams, LiveTicket];
-  'clip.start': [{ trackId: string }, { clipId: string; path: string }];
-  'clip.stop': [{ clipId: string }, { path: string; bytes: number; sha256?: string }];
+  'clip.start': [{ trackId: string; boxes?: ClipBoxes }, { clipId: string; path: string }];
+  'clip.stop': [{ clipId: string }, { path: string; bytes: number; sha256?: string; boxes?: boolean }];
+  'clip.boxes.cancel': [{ clipId: string }, Record<string, never>];
   'image.save': [{ deviceId: string; channel: number; data: string }, SavedFile];
   'events.list': [EventsListParams, { events: DeviceEvent[] }];
   'events.snapshot': [{ id: number }, Snapshot];
@@ -1116,6 +1117,8 @@ export interface Methods {
   'ai.violations.review': [{ id: number; status: AIViolationStatus; note?: string }, AIViolation];
   'ai.violations.picture': [{ id: number }, Snapshot];
   'ai.objects.list': [AIObjectsListParams, AIObjectsPage];
+  'ai.seen.scene': [{ id: number }, SeenScene];
+  'ai.seen.recent': [SeenRecentParams, { seen: SeenObject[]; more?: boolean }];
   'ai.plates.search': [AIPlatesSearchParams, AIPlatesSearchResult];
   'ai.plates.recent': [AIPlatesRecentParams, AIPlatesRecentResult];
   'ai.plates.classes.get': [Record<string, never>, AIPlateClassesResult];
@@ -1379,6 +1382,41 @@ export interface AIObjectsPage {
   next?: string;
 }
 
+/** ai.seen.recent: what these cameras saw last; `before` is the last id of the list so far. */
+export interface SeenRecentParams {
+  channels: { deviceId: string; channel: number }[];
+  before?: number;
+  /** 1–50, default 50. */
+  limit?: number;
+  /** Narrows it down over everything stored: when it came into view, … */
+  from?: string;
+  to?: string;
+  kinds?: ('person' | 'vehicle' | 'object')[];
+  classes?: string[];
+  /** Only those that broke a rule. */
+  violations?: boolean;
+  /** Only this object. */
+  object?: number;
+  /** At most 40 characters: part of a plate, or of a known vehicle's or person's name. */
+  text?: string;
+}
+/** The whole view of the camera when an object was seen best, and where it is in it (0..1). */
+export interface SeenScene extends Snapshot {
+  box: [number, number, number, number];
+}
+/** Somebody or something that went past, with all that is known about it. */
+export interface SeenObject extends AIObject {
+  /** Counting lines crossed (zone ids). */
+  crossings?: { line: string; dir: 'in' | 'out'; at: string }[];
+  /** The camera reads plates; empty text when unreadable. */
+  plate?: PlateHit;
+  /** The plate is on the list of known vehicles. */
+  vehicle?: { id: number; name?: string; group?: string; note?: string };
+  /** Recognised for sure. */
+  person?: { id: string; name: string };
+  violations?: AIViolation[];
+}
+
 // ---- Searching recordings with AI (ai.search, ai.scan.*) ----
 
 export type AppearanceKind = 'person' | 'vehicle' | 'other';
@@ -1451,11 +1489,13 @@ export interface Notifications {
   'ai.detectors.addProgress': AIAddProgress;
   'ai.status': AIStatus;
   'ai.tracks': AITracks;
+  'clip.boxes': ClipBoxesState;
   'ai.result': { jobId: string; appearance: Appearance };
   'ai.scan.progress': ScanProgress;
   'ai.lab.progress': AILabStatus;
   'ai.gates.changed': Record<string, never>;
   'ai.plates.changed': Record<string, never>;
+  'ai.seen.new': { deviceId: string; channel: number };
   'ai.people.changed': Record<string, never>;
   'flows.changed': { id: string };
   'flows.progress': FlowProgress;
@@ -1483,6 +1523,7 @@ export type Notification =
   | { method: 'ai.detectors.addProgress'; params: AIAddProgress }
   | { method: 'ai.status'; params: AIStatus }
   | { method: 'ai.tracks'; params: AITracks }
+  | { method: 'clip.boxes'; params: ClipBoxesState }
   | { method: 'backup.status'; params: BackupInfo }
   | { method: 'backup.signInFailed'; params: { kind: BackupDriveKind; error: string } }
   | { method: 'tools.speed'; params: ToolsSpeedState }
@@ -1503,6 +1544,7 @@ export type Notification =
   | { method: 'ai.lab.progress'; params: AILabStatus }
   | { method: 'ai.gates.changed'; params: Record<string, never> }
   | { method: 'ai.plates.changed'; params: Record<string, never> }
+  | { method: 'ai.seen.new'; params: { deviceId: string; channel: number } }
   | { method: 'ai.people.changed'; params: Record<string, never> }
   | { method: 'flows.changed'; params: { id: string } }
   | { method: 'flows.progress'; params: FlowProgress }
@@ -1870,6 +1912,37 @@ export interface NoticeList {
 export interface SystemInfo {
   coreVersion: string;
   go2rtcVersion?: string;
+  /** Clips can get a copy with the AI's boxes on this computer. */
+  clipBoxes?: boolean;
+}
+
+/** What to draw on the copy of a clip, as on the live picture. */
+export interface ClipBoxes {
+  people: boolean;
+  vehicles: boolean;
+  others: boolean;
+  zones: { line: boolean; points: [number, number][] }[];
+  /** Boxes later (+) or earlier (-). */
+  trimMs: number;
+  /** PNGs (base64) of the words, by class and by character. */
+  labels: Record<string, string>;
+  glyphs: Record<string, string>;
+  /** Plates just read float up at the bottom left, after the icon of their class. */
+  plates?: boolean;
+  icons?: Record<string, string>;
+  /** The lit AI sign at the top right. */
+  badge?: string;
+  /** VNVR's logo and address, at the bottom in the middle. */
+  brand?: string;
+}
+
+export interface ClipBoxesState {
+  clipId: string;
+  state: 'running' | 'done' | 'empty' | 'failed' | 'cancelled';
+  /** 0..1 */
+  progress: number;
+  path?: string;
+  bytes?: number;
 }
 
 // ---- Device configuration ----

@@ -36,7 +36,7 @@ Times are RFC 3339; `data` fields are base64; channels start at 1.
 | `diag.report` | `{deviceId?, reportId?, labelModel?, symptom?, appVersion?}` → `{reportId, text}`; no passwords, user names, serials or addresses |
 | `diag.debug.get` / `set` | — / `{on}` → `{on, until?}`; turns off after 24 hours |
 | `devices.time.get` / `sync` | `{deviceId}` → `{supported, deviceTime?, computerTime, driftSeconds, zoneDiffers?, ok}`; `ok` within 60 s |
-| `system.info` | → `{coreVersion, go2rtcVersion?}` |
+| `system.info` | → `{coreVersion, go2rtcVersion?, clipBoxes?}`; `clipBoxes`: this computer can draw AI boxes on a clip |
 
 ## Video, audio and PTZ
 
@@ -47,7 +47,8 @@ Times are RFC 3339; `data` fields are base64; channels start at 1.
 | `snapshot.get` | `{deviceId, channel}` → `{mime, data}` |
 | `recordings.search` | `{deviceId, channel, from, to}` (≤ 8 days) → `{recordings: [{start, end, event}]}` |
 | `playback.open` | `{deviceId, channel, start, stream, speed?}` (`speed` 1, 2, 4, 8) → as `live.open` |
-| `clip.start` / `clip.stop` | `{trackId}` → `{clipId, path}` / `{clipId}` → `{path, bytes, sha256}`; MP4 in `Movies/VNVR` or `Videos/VNVR`, at most 2 hours |
+| `clip.start` / `clip.stop` | `{trackId, boxes?}` → `{clipId, path}` / `{clipId}` → `{path, bytes, sha256}`; MP4 in `Movies/VNVR` or `Videos/VNVR`, at most 2 hours |
+| `clip.boxes.cancel` | `{clipId}`. With `boxes` (live only: `{people, vehicles, others, zones?, trimMs?, labels?, glyphs?, plates?, icons?, badge?, brand?}`), a second file `…-AI.mp4` is made after the clip stops; the clip itself is unaltered. `clip.stop` then answers `boxes: true` and `clip.boxes` notices follow: `{clipId, state, progress, path?, bytes?}` |
 | `image.save` | `{deviceId, channel, data}` (JPEG/PNG ≤ 10 MB) → `{path, sha256}` in `Pictures/VNVR` |
 | `ptz.move` | `{deviceId, channel, pan, tilt, zoom}` (−1…1); resend every ≤ 300 ms, stops after 500 ms of silence |
 | `ptz.stop` / `ptz.preset.goto` | `{deviceId, channel}` / `{deviceId, channel, preset}` (from 1) |
@@ -97,6 +98,8 @@ Playback in the webview: MSE over `mseUrl?token=…` (go2rtc `/api/ws` protocol)
 | `ai.watch` | `{deviceId, channel, on}`; boxes arrive as `ai.tracks` |
 | `ai.appearance.picture` | `{id}` → `{mime, data}` |
 | `ai.objects.list` | `{channels, from, to, kinds?, classes?, colors?, colors2?, exactColor?, dirs?, confidence?, cursor?, limit?}` |
+| `ai.seen.recent` | `{channels (1–64), before? (id), limit? (50, max 50), from?, to?, kinds?, classes?, violations?, object? (id), text? (max 40: part of a plate, known vehicle's or person's name)}` → `{seen, more}`: who and what left the picture last, newest first, each with `crossings`, `plate`, `vehicle` (known vehicle), `person` (recognised) and `violations`; notification `ai.seen.new` `{deviceId, channel}` when there is a new one. Not offered to paired phones |
+| `ai.seen.scene` | `{id}` → `{mime, data, box}`: the camera's whole view when that object was seen best, unaltered, and the object's place in it (0..1). Kept in memory for the last 200; `not_found` for the others |
 | `ai.stats` | `{channels, from, to, bucket?, utcOffsetMin?, classes?}`: counts per hour or day |
 | `ai.counts.adjust` | `{deviceId, channel, from, vehicle?, person?, clear?}` |
 | `ai.plates.search` | `{channels (1–64), from, to (≤ 31 days), plate: {text, mode: "exact"\|"prefix"\|"fuzzy"\|"pattern", maxDistance? (≤ 2, default 1)}, confidence?, classes?, colors?, limit? (50, max 200)}`; `mode: "all"` with `classes` or `colors` |

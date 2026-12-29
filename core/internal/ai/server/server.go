@@ -286,6 +286,10 @@ func (s *Server) handle(ctx context.Context, c net.Conn) {
 		e.Debug = func(f pipeline.DebugFrame) { emit(tracksMessage(f)) }
 		eng = &e
 	}
+	if h.Scenes {
+		own := *eng
+		own.Scenes, eng = true, &own
+	}
 	err = eng.RunPeople(ctx, h.Filter, h.Rules, h.Plates, h.People, frames, clock, dropped, run)
 	if err == nil && atEnd.Load() {
 		// Done with this recording: stop the decoder, whatever it was
