@@ -81,8 +81,8 @@ Open **Hub › Connect to another Hub** and scroll down to **Devices on the Hub*
 
 ### Adding a device
 
-1. Click **Add device to the Hub**. At **Add to**, check that **Hub <name>** is chosen:
-   - **Hub <name>**: the device goes on the Hub. Everyone who may see all cameras of the Hub sees the new ones.
+1. Click **Add device to the Hub**. At **Add to**, check that **Hub \<name>** is chosen:
+   - **Hub \<name>**: the device goes on the Hub. Everyone who may see all cameras of the Hub sees the new ones.
    - **This computer**: only this computer gets the device; the Hub and those who view it do not see it.
 2. The Hub scans its own network. Choose a device, or tick several to add them with one login. If it is not listed, use **Enter manually** with the address as seen from the Hub, or the **Via vendor cloud (P2P)** tab.
 3. Enter the device's username and password, then confirm. Too many wrong tries can lock the login on the device.
@@ -106,6 +106,6 @@ Groups, sharing a computer's webcam and changing a device's own IP address are d
 
 ## On the client
 
-Once paired, the Hub's cameras appear in the device list as "Via <Hub name>", and play in Live, Events, and Playback when the access allows. Camera passwords stay on the Hub computer only.
+Once paired, the Hub's cameras appear in the device list as "Via \<Hub name>", and play in Live, Events, and Playback when the access allows. Camera passwords stay on the Hub computer only.
 
 **Forget this Hub** to unpair: its cameras leave this computer, and watching again needs a new pairing link.
