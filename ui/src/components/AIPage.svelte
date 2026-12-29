@@ -9,16 +9,14 @@
   import { loadThumb } from '../lib/thumbs.ts';
   import { aiErrorText, aiStateLabel, aiStateTone, cameraModels, providerLabel, modelName } from '../lib/ai-text.ts';
   import {
-    aiLoad, channelIndex, channelKey, deviceSwitches, enabledCount, formatBytes, overRecommended,
+    aiLoad, channelIndex, channelKey, deviceSwitches, enabledCount, overRecommended,
   } from '../lib/ai.ts';
-  import { camerasPerModel } from '../lib/ai-models.ts';
   import { RpcError, type AIFeature, type AIChannelState, type AIChannelSwitch, type AIStatus, type Channel, type Device } from '../core/index.ts';
   import Dialog from './Dialog.svelte';
   import AIDashboard from './AIDashboard.svelte';
   import MonitoringMode from './MonitoringMode.svelte';
   import ModuleSwitches from './ModuleSwitches.svelte';
   import { keepScroll } from '../lib/keep-scroll.ts';
-  import AIDetectors from './AIDetectors.svelte';
   import AICounting from './AICounting.svelte';
   import AIViolations from './AIViolations.svelte';
   import AILab from './AILab.svelte';
@@ -47,7 +45,6 @@
   import ImageOff from '@lucide/svelte/icons/image-off';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
-  import Trash from '@lucide/svelte/icons/trash';
   import ShieldCheck from '@lucide/svelte/icons/shield-check';
   import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
   import BellRing from '@lucide/svelte/icons/bell-ring';
@@ -76,7 +73,6 @@
     { id: 'cameras', label: () => t('Cameras'), icon: Server },
     { id: 'vehicles', label: () => t('Vehicle management'), icon: CarFront },
     { id: 'people', label: () => t('People'), icon: Users, badge: () => (peopleReview ? `${peopleReview}` : '') },
-    { id: 'models', label: () => t('AI models'), icon: Cpu },
   ];
   /** Sightings waiting for the user's answer. */
   let peopleReview = $state(0);
@@ -233,7 +229,6 @@
   const on = $derived(enabledCount(status));
   const idx = $derived(channelIndex(status));
   const over = $derived(overRecommended(status));
-  const filesPresent = $derived(!!status && status.state !== 'missing' && status.state !== 'downloading');
 
   /** The status card goes first only while something needs the user. */
   const attention = $derived(!!status && (over || status.state === 'failed' || status.state === 'missing' || status.state === 'downloading'));
@@ -320,9 +315,6 @@
 
   // ---- Status card ----
 
-  let removeFilesOpen = $state(false);
-  let removingFiles = $state(false);
-
   async function retry() {
     if (!app.core || !status) return;
     actionError = '';
@@ -331,21 +323,6 @@
       else status = await app.core.aiSelectDetector(status.detector.id); // restarts the detector
     } catch (e) {
       actionError = aiErrorText(e);
-    }
-  }
-
-  async function removeFiles() {
-    if (!app.core) return;
-    removingFiles = true;
-    actionError = '';
-    try {
-      status = await app.core.aiRemoveFiles();
-      removeFilesOpen = false;
-    } catch (e) {
-      actionError = aiErrorText(e);
-      removeFilesOpen = false;
-    } finally {
-      removingFiles = false;
     }
   }
 
@@ -479,7 +456,7 @@
               <span>{t('Default AI model')}: <b>{modelName(status.detector, status.model)}</b></span>
               {#if status.provider}<span class="app-ai-muted">{providerLabel(status.provider)}</span>{/if}
               <span class="app-spacer"></span>
-              <button class="vn-btn vn-btn--ghost" onclick={() => (app.aiTab = 'models')}>{t('Models & plugins')}</button>
+              <button class="vn-btn vn-btn--ghost" onclick={() => app.follow(() => app.openSettings('ai'))}>{t('AI models')}</button>
             </div>
           </div>
         {/if}
@@ -554,15 +531,6 @@
         {:else}
           <AIGates {status} onconfigure={(deviceId, channel) => (configuring = { deviceId, channel })} />
         {/if}
-      {:else}
-        <AIDetectors active={status?.detector.id} model={status?.model} cameras={camerasPerModel(status?.channels ?? [])} onstatus={(s) => (status = s)} />
-        {#if status && filesPresent && status.detector.kind === 'builtin'}
-          <section class="vn-card app-ai-files">
-            <div><b>{t('AI files on this computer')}</b>
-              <p class="app-ai-small">{on > 0 ? t('Turn AI off on every camera to remove the AI files.') : t('They are downloaded again the next time AI is turned on.')}</p></div>
-            <button class="vn-btn vn-btn--ghost" disabled={on > 0} onclick={() => (removeFilesOpen = true)}><Trash />{t('Remove AI files')}</button>
-          </section>
-        {/if}
       {/if}
       </div>
     {/if}
@@ -591,14 +559,6 @@
 {#if configuring}
   <AIChannelDialog open deviceId={configuring.deviceId} channel={configuring.channel} onclose={() => { configuring = null; loadRules(); }} onsaved={() => void loadStatus()} />
 {/if}
-
-<Dialog open={removeFilesOpen} size="sm" title={t('Remove the AI files?')} onclose={() => (removeFilesOpen = false)}>
-  <p>{status?.detector.bytes ? t('This frees about {size}. They are downloaded again the next time AI is turned on.', { size: formatBytes(status.detector.bytes) }) : t('They are downloaded again the next time AI is turned on.')}</p>
-  {#snippet footer()}
-    <button class="vn-btn" onclick={() => (removeFilesOpen = false)}>{t('Cancel')}</button>
-    <button class="vn-btn vn-btn--danger" disabled={removingFiles} onclick={() => void removeFiles()}>{t('Remove')}</button>
-  {/snippet}
-</Dialog>
 
 <Dialog open={pauseAsk} size="sm" title={t('Pause monitoring on every camera?')} onclose={() => (pauseAsk = false)}>
   <div class="app-ai-dlg">
@@ -640,8 +600,6 @@
   .app-ai-feat__state--off { color: var(--ink-muted); }
   /* On a narrow or low window the explanation makes way; it stays as a tooltip. */
   @media (max-width: 1280px), (max-height: 820px) { .app-ai-feat .app-ai-small { display: none; } }
-  .app-ai-files { display: flex; flex-direction: row; text-align: left; align-items: center; gap: var(--space-4); justify-content: space-between; flex-wrap: wrap; }
-  .app-ai-files p { margin: 4px 0 0; }
   .app-ai-dlg { display: flex; flex-direction: column; gap: var(--space-3); }
   .app-ai-dlg p, .app-ai-dlg ul { margin: 0; }
   .app-ai-dlg ul { padding-left: 18px; }

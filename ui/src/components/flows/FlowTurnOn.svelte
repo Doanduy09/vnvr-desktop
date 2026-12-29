@@ -1,0 +1,145 @@
+<script lang="ts">
+  // Before a scenario works on its own: what it will do, what leaves this
+  // computer, and what is switched on at its cameras.
+  import type { FlowState } from '../../core/index.ts';
+  import { t } from '../../lib/i18n.svelte.ts';
+  import { app } from '../../lib/app.svelte.ts';
+  import { aiErrorText } from '../../lib/ai-text.ts';
+  import { toast } from '../../lib/toast.svelte.ts';
+  import { flows } from '../../lib/flows/flows.svelte.ts';
+  import { applyNeeds, fixable } from '../../lib/flows/needs.ts';
+  import { SHAPES, sendsOf, startOf } from '../../lib/flows/graph.ts';
+  import { camKey, camName, chatName, host, needText, noChat, phrase, serviceName } from '../../lib/flows/blocks.ts';
+  import Dialog from '../Dialog.svelte';
+  import CloudUpload from '@lucide/svelte/icons/cloud-upload';
+  import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
+
+  interface Props {
+    /** 'on': turn it on; 'save': keep a changed one working; 'fix': only what the cameras lack. */
+    go: { flow: FlowState; mode: 'on' | 'save' | 'fix' } | null;
+    onclose: () => void;
+    ondone: (s: FlowState) => void;
+  }
+  let { go, onclose, ondone }: Props = $props();
+
+  let busy = $state(false);
+  let error = $state('');
+  $effect(() => {
+    if (go) error = '';
+  });
+
+  const d = $derived(flows.data);
+  const f = $derived(go?.flow);
+  const cams = $derived(f ? (startOf(f).cfg.cams ?? []) : []);
+  const acts = $derived(f ? [...new Set(f.nodes.filter((n) => SHAPES[n.type].action).map((n) => phrase(n, d)))] : []);
+  const out = $derived.by(() => {
+    if (!f) return [];
+    const l = sendsOf(f).filter((n) => !noChat(n, d)).map((n) => {
+      const c = n.cfg;
+      const to = c.chats?.length ? c.chats.map((x) => chatName(d, x)).join(', ') : t('Every linked chat');
+      switch (n.type) {
+        case 'ask':
+          return t('Pictures and the question to {name}', { name: serviceName(d, c.service) });
+        case 'zalo':
+          return c.picture ? t('A message with the picture to Zalo: {to}', { to }) : t('A message to Zalo: {to}', { to });
+        case 'tele':
+          return c.picture ? t('A message with the picture to Telegram: {to}', { to }) : t('A message to Telegram: {to}', { to });
+        default:
+          return c.picture ? t('The words and the picture to {host}', { host: host(c.url) }) : t('The words to {host}', { host: host(c.url) });
+      }
+    });
+    return [...new Set(l)];
+  });
+  const auto = $derived((f?.needs ?? []).filter((x) => fixable(x, d)));
+  const byHand = $derived((f?.needs ?? []).filter((x) => !fixable(x, d)));
+  /** One line per camera, so ten cameras stay readable. */
+  const lines = (l: FlowState['needs']) => {
+    const m = new Map<string, { who: string; what: string[] }>();
+    for (const x of l) {
+      const k = x.what === 'module' ? '' : camKey(x.cam), who = x.what === 'module' ? t('This computer') : camName(d, x.cam);
+      const e = m.get(k) ?? { who, what: [] }, s = needText(x);
+      if (!e.what.includes(s)) e.what.push(s);
+      m.set(k, e);
+    }
+    return [...m.values()];
+  };
+  /** Chats a message has nobody to go to. */
+  const alone = $derived(f ? [...new Set(f.nodes.map((n) => noChat(n, d)).filter(Boolean))] : []);
+  const asks = $derived(!!f?.nodes.some((n) => n.type === 'ask'));
+
+  async function yes() {
+    const core = app.core;
+    if (!core || !go) return;
+    busy = true;
+    error = '';
+    try {
+      const { flow, mode } = go;
+      if (auto.length && mode !== 'save') {
+        const room = await applyNeeds(core, flow.needs, d);
+        if (!room) toast(t('A camera already uses 4 models, the most it can have. Change its models by hand.'), { kind: 'danger' });
+      }
+      const s = mode === 'on' ? await core.turnFlow(flow.id, true, true) : mode === 'save' ? await core.saveFlow($state.snapshot(flow) as FlowState, true) : (await core.flows()).flows.find((x) => x.id === flow.id)!;
+      toast(mode === 'on' ? t('{name} is on.', { name: flow.name }) : mode === 'save' ? t('Saved.') : t('The cameras are set.'));
+      ondone(s);
+    } catch (e) {
+      error = aiErrorText(e);
+    } finally {
+      busy = false;
+    }
+  }
+</script>
+
+<Dialog open={!!go} title={go?.mode === 'on' ? t('Turn on “{name}”?', { name: f?.name ?? '' }) : go?.mode === 'save' ? t('Save “{name}” and keep it on?', { name: f?.name ?? '' }) : t('Set up the cameras for “{name}”?', { name: f?.name ?? '' })} onclose={() => busy || onclose()}>
+  {#if f}
+    <div class="go">
+      {#if go?.mode !== 'fix'}
+        <section>
+          <h4>{t('VNVR will do this by itself, without asking again')}</h4>
+          <ul>{#each acts as a (a)}<li>{a.charAt(0).toLocaleUpperCase() + a.slice(1)}</li>{/each}</ul>
+          <p>{t('Cameras: {names}', { names: cams.map((c) => camName(d, c)).join(', ') })}</p>
+        </section>
+        {#if out.length}
+          <section class="go__out">
+            <h4><CloudUpload />{t('This leaves the computer')}</h4>
+            <ul>{#each out as a (a)}<li>{a}</li>{/each}</ul>
+            <p>{t('People may be in these pictures. You are responsible for telling them and for whom you send to.')}{#if asks}{' '}{t('An AI can answer wrongly, and the service may charge for each picture.')}{/if}</p>
+          </section>
+        {/if}
+      {/if}
+      {#if auto.length}
+        <section>
+          <h4>{t('This is switched on, because the scenario needs it')}</h4>
+          <ul>{#each lines(auto) as l (l.who)}<li><b>{l.who}</b>: {l.what.join('; ')}</li>{/each}</ul>
+          <p>{t('It makes the computer work more. Turning the scenario off does not undo it.')}</p>
+        </section>
+      {/if}
+      {#if byHand.length || alone.length}
+        <section>
+          <h4><TriangleAlert />{t('You still have to do this')}</h4>
+          <ul>
+            {#each lines(byHand) as l (l.who)}<li><b>{l.who}</b>: {l.what.join('; ')}</li>{/each}
+            {#each alone as a (a)}<li>{a} {t('Link one in Settings, Notifications.')}</li>{/each}
+          </ul>
+          <p>{t('Until then these blocks do nothing.')}</p>
+        </section>
+      {/if}
+      {#if error}<div class="vn-banner vn-banner--danger" role="alert"><div>{error}</div></div>{/if}
+    </div>
+  {/if}
+  {#snippet footer()}
+    <button class="vn-btn" disabled={busy} onclick={onclose}>{t('Cancel')}</button>
+    <button class="vn-btn vn-btn--primary" disabled={busy || (go?.mode === 'fix' && !auto.length)} onclick={() => void yes()}>{go?.mode === 'on' ? t('Turn on') : go?.mode === 'save' ? t('Save') : t('Set up')}</button>
+  {/snippet}
+</Dialog>
+
+<style>
+  .go { display: flex; flex-direction: column; gap: var(--space-4); }
+  section { display: flex; flex-direction: column; gap: 6px; }
+  h4 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; line-height: 20px; font-weight: 600; }
+  h4 :global(svg) { width: 18px; height: 18px; flex: none; color: var(--warn); }
+  ul { margin: 0; padding-left: 20px; font-size: 14px; line-height: 21px; }
+  li { overflow-wrap: anywhere; }
+  p { margin: 0; font-size: 13px; line-height: 19px; color: var(--ink-muted); }
+  .go__out { padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--warn-soft); }
+  .go__out p { color: var(--ink); }
+</style>

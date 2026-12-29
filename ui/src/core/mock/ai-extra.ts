@@ -84,6 +84,10 @@ export class MockAIExtra {
     };
   }
 
+  get serviceList(): readonly AICloudService[] {
+    return this.services;
+  }
+
   private list(): AICloud {
     return structuredClone({ services: this.services, checks: this.checks });
   }

@@ -412,6 +412,16 @@ func (a *App) flowNeeds(ctx context.Context, f flows.Flow) []rpc.FlowNeed {
 			cams = n.Cfg.Cams
 		}
 	}
+	// Switched off for the whole computer, whatever the cameras say.
+	for _, n := range f.Nodes {
+		m := map[string]string{flows.Behave: ai.ModuleRules, flows.Face: ai.ModulePeople}[n.Type]
+		if n.Type == flows.See && (n.Cfg.Class == ai.ModulePerson || n.Cfg.Class == ai.ModuleVehicle) {
+			m = n.Cfg.Class
+		}
+		if m != "" && ai.IsOff(ctx, a.d.Store, m) && !slices.ContainsFunc(out, func(x rpc.FlowNeed) bool { return x.Class == m }) {
+			out = append(out, rpc.FlowNeed{Node: n.ID, What: "module", Class: m})
+		}
+	}
 	models := map[string][]string{}
 	active := ai.BuiltinModel
 	if a.aiReg != nil {
@@ -490,6 +500,9 @@ func (a *App) flowsList(ctx context.Context, _ *rpc.Session, _ json.RawMessage) 
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	out := rpc.FlowsListResult{Flows: []rpc.FlowState{}, Paused: ai.Paused(ctx, a.d.Store)}
+	if x, ok := a.d.Store.(interface{ Sealed() bool }); ok {
+		out.Sealed = x.Sealed()
+	}
 	for _, f := range h.list {
 		out.Flows = append(out.Flows, h.state(ctx, f))
 	}

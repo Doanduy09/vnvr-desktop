@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -108,6 +109,20 @@ func TestFlows(t *testing.T) {
 		t.Fatalf("%+v", st)
 	}
 	wantCode(t, call(c, rpc.MethodAICloudServiceRemove, rpc.AICloudServiceID{ID: cloud.Services[0].ID}, nil), rpc.CodeInvalid) // in use
+	// People switched off for the whole computer is said once, with no camera.
+	for _, on := range []bool{false, true} {
+		if err := call(c, rpc.MethodAIModulesSet, map[string]any{"module": ai.ModulePerson, "on": on}, nil); err != nil {
+			t.Fatal(err)
+		}
+		var l rpc.FlowsListResult
+		if err := call(c, rpc.MethodFlowsList, nil, &l); err != nil || !l.Sealed {
+			t.Fatalf("%+v %v", l, err)
+		}
+		n := slices.IndexFunc(l.Flows[0].Needs, func(x rpc.FlowNeed) bool { return x.What == "module" && x.Class == ai.ModulePerson })
+		if (n >= 0) == on {
+			t.Errorf("on %v: %+v", on, l.Flows[0].Needs)
+		}
+	}
 	wantCode(t, call(c, rpc.MethodSettingsGet, rpc.SettingsGetParams{Key: "flows.list"}, nil), rpc.CodeInvalid)
 
 	now := time.Now()

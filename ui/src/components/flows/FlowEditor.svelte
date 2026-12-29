@@ -1,0 +1,390 @@
+<script lang="ts">
+  // One scenario: blocks on the left, the drawing, and what is chosen on the right.
+  import type { FlowNode, FlowRun, FlowState, FlowStep } from '../../core/index.ts';
+  import { t, currentLanguage } from '../../lib/i18n.svelte.ts';
+  import { app } from '../../lib/app.svelte.ts';
+  import { aiErrorText } from '../../lib/ai-text.ts';
+  import { clockLabel, dayLabel } from '../../lib/dates.ts';
+  import { toast } from '../../lib/toast.svelte.ts';
+  import { flows, didActions } from '../../lib/flows/flows.svelte.ts';
+  import { isFirst, nextSpot, nodeOf, portsOf, problems, sendsOf, startOf, type Spot } from '../../lib/flows/graph.ts';
+  import { answered, camName, iconOf, phrase, portText, problemText, story, titleOf, toneOf, type Line } from '../../lib/flows/blocks.ts';
+  import Dialog from '../Dialog.svelte';
+  import FlowBlockForm from './FlowBlockForm.svelte';
+  import FlowCanvas from './FlowCanvas.svelte';
+  import FlowIcon from './FlowIcon.svelte';
+  import FlowPalette, { type Pick } from './FlowPalette.svelte';
+  import FlowTurnOn from './FlowTurnOn.svelte';
+  import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+  import Undo from '@lucide/svelte/icons/undo-2';
+  import Redo from '@lucide/svelte/icons/redo-2';
+  import Play from '@lucide/svelte/icons/play';
+  import Save from '@lucide/svelte/icons/save';
+  import Plus from '@lucide/svelte/icons/plus';
+  import X from '@lucide/svelte/icons/x';
+  import Copy from '@lucide/svelte/icons/copy';
+  import Trash from '@lucide/svelte/icons/trash';
+  import Flag from '@lucide/svelte/icons/flag';
+  import CircleCheck from '@lucide/svelte/icons/circle-check';
+  import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
+
+  let canvas = $state<FlowCanvas>();
+  const f = $derived(flows.flow!);
+  const d = $derived(flows.data);
+  const all = $derived(problems(f));
+  const errors = $derived(all.filter((p) => !p.warning));
+  const node = $derived(flows.sel ? nodeOf(f, flows.sel) : undefined);
+  const mine = $derived(node ? all.filter((p) => p.node === node.id) : []);
+  /** On a narrow window the side panels come up one at a time. */
+  let sheet = $state<'' | 'pal' | 'insp'>('');
+  $effect(() => {
+    if (flows.sel) sheet = 'insp';
+  });
+
+  // ---- adding ----
+  let spot = $state<Spot | null>(null);
+  const place = $derived(spot && 'from' in spot ? (spot.from === startOf(f).id ? 'first' : 'later') : 'later');
+  function open(s: Spot) {
+    // A block between Start and its event would not be an event.
+    if ('edge' in s && f.edges.find((e) => e.id === s.edge)?.from === startOf(f).id) return toast(t('What starts the scenario comes right after Start. Put this block further down.'), { kind: 'danger' });
+    spot = s;
+  }
+  function add(p: Pick) {
+    if (!spot) return;
+    flows.add(p.type, p.cfg, spot);
+    spot = null;
+  }
+  function duplicate(n: FlowNode) {
+    flows.add(n.type, $state.snapshot(n.cfg), nextSpot(f, n.id));
+  }
+
+  // ---- saving ----
+  let busy = $state(false);
+  let error = $state('');
+  let go = $state.raw<{ flow: FlowState; mode: 'on' | 'save' | 'fix' } | null>(null);
+  let stopping = $state(false);
+  let leaving = $state(false);
+  let after: (() => void) | null = null;
+
+  const copy = (on: boolean) => ({ ...$state.snapshot(f), name: f.name.trim() || t('New scenario'), on });
+  async function store(on: boolean): Promise<FlowState | null> {
+    if (!app.core) return null;
+    busy = true;
+    error = '';
+    try {
+      const s = await app.core.saveFlow(copy(on), false);
+      f.name = s.name;
+      flows.settled(s);
+      return s;
+    } catch (e) {
+      error = aiErrorText(e);
+      return null;
+    } finally {
+      busy = false;
+    }
+  }
+  async function save() {
+    if (f.on && errors.length) return void (stopping = true);
+    if (f.on && sendsOf(f).length) return void (go = { flow: { ...copy(true), problems: [], needs: [], sends: [] }, mode: 'save' });
+    const s = await store(f.on);
+    if (!s) return;
+    toast(t('Saved.'));
+    saved(s);
+  }
+  function saved(s: FlowState) {
+    if (s.on && s.needs.length) return void (go = { flow: s, mode: 'fix' });
+    after?.();
+    after = null;
+  }
+  function done(s: FlowState) {
+    const mode = go?.mode;
+    go = null;
+    f.name = s.name;
+    flows.settled(s);
+    if (mode === 'save') saved(s);
+    else {
+      after?.();
+      after = null;
+    }
+  }
+  async function toggle() {
+    if (f.on) {
+      // Off at once; changes not saved yet stay in the editor.
+      try {
+        await app.core!.turnFlow(f.id, false);
+        f.on = false;
+        void flows.load();
+        toast(t('{name} is off.', { name: f.name }));
+      } catch (e) {
+        error = aiErrorText(e);
+      }
+      return;
+    }
+    if (errors.length) return summary();
+    const s = await store(false);
+    if (s) go = { flow: s, mode: 'on' };
+  }
+  function summary() {
+    flows.sel = flows.wire = null;
+    flows.tab = 'block';
+    flows.clearRun();
+    sheet = 'insp';
+  }
+  function back() {
+    if (flows.dirty) leaving = true;
+    else flows.close();
+  }
+
+  // ---- trying ----
+  const firsts = $derived(f.edges.filter((e) => e.from === startOf(f).id).map((e) => nodeOf(f, e.to)!));
+  let event = $state('');
+  let answers = $state<Record<string, string>>({});
+  let tried = $state.raw<FlowStep[]>([]);
+  let tryError = $state('');
+  const from = $derived(firsts.some((n) => n.id === event) ? event : (firsts[0]?.id ?? ''));
+  let seq = 0;
+  $effect(() => {
+    if (flows.tab !== 'try' || !from || !app.core) return;
+    const n = ++seq;
+    app.core.tryFlow($state.snapshot(f), from, $state.snapshot(answers)).then(
+      (l) => {
+        if (n !== seq || flows.tab !== 'try') return;
+        tried = l;
+        flows.steps = l;
+        flows.runId = null;
+        tryError = '';
+      },
+      (e) => (tryError = aiErrorText(e)),
+    );
+  });
+
+  // ---- past runs ----
+  let runs = $state.raw<FlowRun[] | null>(null);
+  $effect(() => {
+    const core = app.core, id = f.id;
+    if (flows.tab !== 'runs' || !core || !id) return;
+    const load = () => core.flowRuns(id).then((l) => (runs = l), () => (runs ??= []));
+    void load();
+    return core.onFlows((x) => x === id && void load());
+  });
+  function show(r: FlowRun) {
+    const off = flows.runId === r.id;
+    flows.clearRun();
+    if (off) return;
+    flows.steps = r.steps;
+    flows.runId = r.id;
+  }
+  function tab(k: 'block' | 'try' | 'runs') {
+    flows.clearRun();
+    flows.tab = k;
+  }
+  const result = (r: FlowRun) => {
+    if (!r.done) return t('Running');
+    const l = didActions(f, r).map((n) => phrase(n, d));
+    return l.length ? l.join('; ') : t('Nothing had to be done');
+  };
+  const failed = (r: FlowRun) => r.steps.filter((s) => s.error).length;
+  const secs = (ms: number) => t('{n} s', { n: (ms / 1000).toLocaleString(currentLanguage(), { maximumFractionDigits: 1 }) });
+</script>
+
+{#snippet lines(l: Line[])}
+  <ul class="story">
+    {#each l as x, i (i)}
+      <li><span class:strong={x.strong} class:quiet={x.quiet}>{x.text}</span>{#if x.sub}{@render lines(x.sub)}{/if}</li>
+    {/each}
+  </ul>
+{/snippet}
+{#snippet log(l: readonly FlowStep[], times: boolean)}
+  <ol class="log">
+    {#each l as s (s.node)}
+      {@const n = nodeOf(f, s.node)}
+      {#if n}
+        <li>
+          <FlowIcon icon={iconOf(n)} tone={toneOf(n.type)} small />
+          <div><b>{s.port && portsOf(f, n).length > 1 ? answered(n, s.port, isFirst(f, n.id), d) : titleOf(n, isFirst(f, n.id), d)}</b>
+            {#if s.note}<span>{s.note}</span>{/if}{#if s.error}<span class="bad">{t(s.error)}</span>{/if}</div>
+          {#if times}<time>{secs(s.ms)}</time>{/if}
+        </li>
+      {/if}
+    {/each}
+  </ol>
+{/snippet}
+
+<div class="ed" data-sheet={sheet}>
+  <header class="bar">
+    <button class="vn-btn vn-btn--ghost vn-btn--icon" aria-label={t('All scenarios')} title={t('All scenarios')} onclick={back}><ArrowLeft /></button>
+    <input class="vn-input bar__name" maxlength="80" aria-label={t('Name of the scenario')} bind:value={f.name} />
+    <button class="vn-btn vn-btn--ghost vn-btn--icon" disabled={!flows.past.length} aria-label={t('Undo')} title={t('Undo')} onclick={() => flows.undo()}><Undo /></button>
+    <button class="vn-btn vn-btn--ghost vn-btn--icon" disabled={!flows.future.length} aria-label={t('Redo')} title={t('Redo')} onclick={() => flows.redo()}><Redo /></button>
+    <span class="bar__gap"></span>
+    <button class="bar__state" class:bar__state--bad={errors.length} onclick={summary}>{#if errors.length}<TriangleAlert />{t('{count, plural, one {# thing to fix} other {# things to fix}}', { count: errors.length })}{:else}<CircleCheck />{t('Ready to run')}{/if}</button>
+    <button class="vn-btn" disabled={!firsts.length} aria-pressed={flows.tab === 'try'} onclick={() => { tab('try'); sheet = 'insp'; }}><Play />{t('Try it')}</button>
+    <button class="vn-btn vn-btn--primary" disabled={busy || (!flows.dirty && !!f.id)} onclick={() => void save()}><Save />{!flows.dirty && f.id ? t('Saved') : t('Save')}</button>
+    <label class="vn-switch"><input type="checkbox" role="switch" checked={f.on} disabled={busy} onclick={(e) => { e.preventDefault(); void toggle(); }} /><span class="vn-switch__track"></span>{f.on ? t('On') : t('Off')}</label>
+  </header>
+  {#if error}<div class="vn-banner vn-banner--danger ed__error" role="alert"><TriangleAlert /><div>{error}</div><button class="vn-btn vn-btn--ghost vn-btn--icon" aria-label={t('Close')} onclick={() => (error = '')}><X /></button></div>{/if}
+  <div class="ed__body">
+    <aside class="pal" aria-label={t('Blocks')}>
+      <div class="pal__head"><h3>{t('Blocks')}</h3><button class="vn-btn vn-btn--ghost vn-btn--icon only-sm" aria-label={t('Close')} onclick={() => (sheet = '')}><X /></button></div>
+      <p class="pal__hint">{t('Drag onto a wire or the ground, or click to add below.')}</p>
+      <FlowPalette ondown={(p, e) => canvas?.take(p, e)} onpick={(p) => canvas?.addSmart(p)} />
+    </aside>
+    <FlowCanvas bind:this={canvas} onpicker={open} />
+    <button class="vn-btn vn-btn--primary add-sm only-sm" onclick={() => (sheet = 'pal')}><Plus />{t('Add a block')}</button>
+    <aside class="insp" aria-label={t('Details')}>
+      <div class="vn-tabs" role="tablist">
+        <button role="tab" aria-selected={flows.tab === 'block'} onclick={() => tab('block')}>{node ? t('This block') : t('Summary')}</button>
+        <button role="tab" aria-selected={flows.tab === 'try'} disabled={!firsts.length} onclick={() => tab('try')}>{t('Try it')}</button>
+        <button role="tab" aria-selected={flows.tab === 'runs'} onclick={() => tab('runs')}>{t('Past runs')}</button>
+        <button class="vn-btn vn-btn--ghost vn-btn--icon only-sm" aria-label={t('Close')} onclick={() => (sheet = '')}><X /></button>
+      </div>
+      <div class="insp__body">
+        {#if flows.tab === 'try'}
+          <p class="muted">{t('Choose what each block finds and see which way it goes. Nothing is sent, played or saved.')}</p>
+          {#if firsts.length > 1}
+            <div class="vn-field"><label for="flow-try">{t('Starts with')}</label>
+              <select id="flow-try" class="vn-input" value={from} onchange={(e) => (event = e.currentTarget.value)}>{#each firsts as n (n.id)}<option value={n.id}>{titleOf(n, true, d)}</option>{/each}</select></div>
+          {/if}
+          {#if tryError}<div class="vn-banner vn-banner--danger" role="alert"><div>{tryError}</div></div>{/if}
+          {#each tried as s (s.node)}
+            {@const n = nodeOf(f, s.node)}
+            {#if n && portsOf(f, n).length > 1}
+              <div class="ask"><b>{titleOf(n, isFirst(f, n.id), d)}</b>
+                <div class="vn-seg" role="group" aria-label={titleOf(n, false, d)}>
+                  {#each portsOf(f, n) as p (p)}<button aria-pressed={s.port === p} onclick={() => (answers = { ...answers, [n.id]: p })}>{portText(n, p)}</button>{/each}
+                </div></div>
+            {/if}
+          {/each}
+          <h4>{t('It would go this way')}</h4>
+          {@render log(tried, false)}
+        {:else if flows.tab === 'runs'}
+          {#if !f.id || runs?.length === 0}
+            <p class="muted">{t('It has not run yet. Runs appear here, newest first, and stay for looking back.')}</p>
+          {:else if runs}
+            <p class="muted">{t('Choose a run to see the way it took.')}</p>
+            {#each runs as r (r.id)}
+              <div class="run" class:run--sel={flows.runId === r.id}>
+                <button aria-pressed={flows.runId === r.id} onclick={() => show(r)}>
+                  <b>{clockLabel(r.at, currentLanguage(), true)} · {dayLabel(r.at, currentLanguage())}</b><span>{camName(d, r.cam)}</span><span>{result(r)}</span>
+                  {#if failed(r)}<span class="bad">{t('{count, plural, one {# block failed} other {# blocks failed}}', { count: failed(r) })}</span>{/if}
+                </button>
+                {#if flows.runId === r.id}{@render log(r.steps, true)}{/if}
+              </div>
+            {/each}
+          {/if}
+        {:else if node}
+          <div class="head"><FlowIcon icon={iconOf(node)} tone={toneOf(node.type)} /><h3>{titleOf(node, isFirst(f, node.id), d)}</h3></div>
+          {#each mine as p (p.code + (p.port ?? '') + (p.field ?? ''))}
+            <div class="vn-banner vn-banner--warn"><TriangleAlert /><div>{problemText(f, p, d)}</div></div>
+          {/each}
+          {#key node.id}<FlowBlockForm {node} />{/key}
+          {#if node.type !== 'start'}
+            <div class="foot">
+              {#if node.type !== 'end'}<button class="vn-btn" disabled={flows.full} onclick={() => duplicate(node)}><Copy />{t('Duplicate')}</button>{/if}
+              <button class="vn-btn vn-btn--ghost" onclick={() => canvas?.removeSel()}><Trash />{t('Remove')}</button>
+            </div>
+          {/if}
+        {:else}
+          {#if all.length}
+            <div class="issues">
+              {#each all as p, i (i)}
+                <button class:issue--soft={p.warning} disabled={!p.node} onclick={() => p.node && flows.select(p.node)}><TriangleAlert />{problemText(f, p, d)}</button>
+              {/each}
+            </div>
+            {#if all.some((p) => p.code === 'open_branch')}<button class="vn-btn" onclick={() => canvas?.endBranches()}><Flag />{t('End the open ways')}</button>{/if}
+          {/if}
+          <h4>{t('In words')}</h4>
+          {@render lines(story(f, d))}
+        {/if}
+      </div>
+    </aside>
+  </div>
+</div>
+
+<Dialog open={!!spot} title={t('Choose a block')} onclose={() => (spot = null)}>
+  {#if spot}<FlowPalette {place} onpick={add} />{/if}
+</Dialog>
+<FlowTurnOn {go} onclose={() => { go = null; after = null; }} ondone={done} />
+
+<Dialog open={stopping} size="sm" title={t('Save and turn it off?')} onclose={() => { stopping = false; after = null; }}>
+  <p>{t('This scenario is on, but something in it still has to be fixed. Saved like this it is turned off, and does nothing until you turn it on again.')}</p>
+  {#snippet footer()}
+    <button class="vn-btn" onclick={() => { stopping = false; after = null; }}>{t('Cancel')}</button>
+    <button class="vn-btn vn-btn--danger" onclick={async () => { stopping = false; const s = await store(false); if (s) { toast(t('Saved and turned off.')); saved(s); } }}>{t('Save and turn off')}</button>
+  {/snippet}
+</Dialog>
+<Dialog open={leaving} size="sm" title={t('Save the changes?')} onclose={() => (leaving = false)}>
+  <p>{f.on ? t('The scenario that is on still works the old way until you save.') : t('Changes that are not saved are lost.')}</p>
+  {#snippet footer()}
+    <button class="vn-btn vn-btn--ghost" onclick={() => { leaving = false; flows.close(); }}>{t('Do not save')}</button>
+    <button class="vn-btn" onclick={() => (leaving = false)}>{t('Keep editing')}</button>
+    <button class="vn-btn vn-btn--primary" onclick={() => { leaving = false; after = () => flows.close(); void save(); }}>{t('Save')}</button>
+  {/snippet}
+</Dialog>
+
+<style>
+  .ed { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
+  .bar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--line-100); background: var(--bg-100); }
+  .bar__name { width: auto; flex: 0 1 300px; min-width: 160px; height: 36px; font-weight: 600; }
+  .bar__gap { flex: 1; }
+  .bar__state { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border: 0; border-radius: var(--radius-md); background: none; color: var(--ok); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .bar__state:hover { background: var(--bg-200); }
+  .bar__state--bad { color: var(--warn); }
+  .bar__state :global(svg) { width: 16px; height: 16px; }
+  .bar .vn-switch { margin-left: var(--space-2); font-weight: 600; gap: var(--space-2); min-width: 72px; }
+  .ed__error { align-items: center; margin: var(--space-2) var(--space-4); }
+  .ed__error div { flex: 1; }
+  .ed__body { flex: 1; min-height: 0; display: flex; position: relative; }
+  .pal { width: 236px; flex: none; min-height: 0; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) var(--space-3) 0; background: var(--bg-100); border-right: 1px solid var(--line-100); }
+  .pal__head { display: flex; align-items: center; justify-content: space-between; }
+  .pal__hint { margin: 0; font-size: 12px; line-height: 17px; color: var(--ink-muted); }
+  h3 { margin: 0; font-size: 15px; line-height: 20px; font-weight: 600; }
+  h4 { margin: 0; font-size: 13px; line-height: 18px; font-weight: 600; }
+  .insp { width: 332px; flex: none; min-height: 0; overflow: auto; background: var(--bg-100); border-left: 1px solid var(--line-100); }
+  .insp .vn-tabs { position: sticky; top: 0; z-index: 2; align-items: center; gap: var(--space-4); padding: 0 var(--space-4); background: var(--bg-100); }
+  .insp .vn-tabs [role='tab'] { font-size: 14px; padding: 10px 0; white-space: nowrap; }
+  .insp .vn-tabs [role='tab']:disabled { opacity: .5; cursor: default; }
+  .insp__body { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-4); }
+  .insp .vn-field label { font-size: 13px; font-weight: 600; }
+  .insp .vn-seg { align-self: flex-start; }
+  .muted { margin: 0; font-size: 13px; line-height: 19px; color: var(--ink-muted); }
+  .head { display: flex; align-items: center; gap: var(--space-3); }
+  .head h3 { overflow-wrap: anywhere; }
+  .foot { display: flex; gap: var(--space-2); padding-top: var(--space-4); border-top: 1px solid var(--line-100); }
+  .issues { display: flex; flex-direction: column; gap: 6px; }
+  .issues button { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border: 0; border-radius: var(--radius-md); background: var(--warn-soft); color: var(--ink); font: inherit; font-size: 13px; line-height: 18px; text-align: left; cursor: pointer; }
+  .issues button:disabled { cursor: default; }
+  .issues .issue--soft { background: var(--bg-200); }
+  .issues :global(svg) { width: 16px; height: 16px; flex: none; color: var(--warn); }
+  .issues .issue--soft :global(svg) { color: var(--ink-muted); }
+  .story { list-style: none; margin: 0; padding: 0; font-size: 13px; line-height: 20px; }
+  .story .story { margin: 2px 0 4px 4px; padding-left: 12px; border-left: 2px solid var(--line-200); }
+  .story li { padding: 2px 0; overflow-wrap: anywhere; }
+  .story .strong { font-weight: 600; }
+  .story .quiet { color: var(--ink-muted); }
+  .ask { display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 18px; }
+  .log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+  .log li { display: flex; align-items: center; gap: 10px; font-size: 13px; line-height: 18px; }
+  .log div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .log b { font-weight: 600; }
+  .log div span { display: block; color: var(--ink-muted); }
+  .log time { flex: none; font-size: 12px; color: var(--ink-muted); }
+  .bad, .log div .bad { color: var(--danger); }
+  .run { border: 1px solid var(--line-100); border-radius: var(--radius-lg); background: var(--bg-200); }
+  .run--sel { border-color: var(--ok); }
+  .run > button { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 10px 12px; border: 0; background: none; color: inherit; font: inherit; font-size: 13px; line-height: 18px; text-align: left; cursor: pointer; }
+  .run > button span { color: var(--ink-muted); overflow-wrap: anywhere; }
+  .run > button .bad { color: var(--danger); }
+  .run .log { padding: 4px 12px 12px; }
+  .only-sm { display: none; }
+  .add-sm { position: absolute; right: 12px; bottom: 12px; }
+  @media (max-width: 1180px) { .bar__name { flex: 1 1 160px; } .bar__gap { display: none; } .pal { width: 212px; } .insp { width: 300px; } }
+  @media (max-width: 900px) {
+    .only-sm { display: inline-flex; }
+    .insp .only-sm { margin-left: auto; }
+    .pal, .insp { display: none; position: absolute; left: 0; right: 0; bottom: 0; width: auto; max-height: 78%; z-index: 20; border: 0; border-top: 1px solid var(--line-200); border-radius: 16px 16px 0 0; box-shadow: var(--shadow-overlay); }
+    .ed[data-sheet='pal'] .pal { display: flex; height: 78%; }
+    .ed[data-sheet='insp'] .insp { display: block; }
+    .bar__name { flex: 1 1 200px; }
+  }
+</style>

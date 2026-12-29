@@ -30,11 +30,11 @@ Nếu bạn xoá vùng duy nhất của một model, model đó bị bỏ khỏi
 
 ## Các model trên máy này
 
-**Giám sát › Model AI** liệt kê mọi model và số camera đang dùng.
+**Cài đặt › AI › Model trên máy** liệt kê mọi model và số camera đang dùng.
 
 1. **Thêm model** từ chợ, từ máy hoặc từ đường dẫn.
 2. **Cập nhật** khi chợ có bản mới. VNVR không tự cập nhật.
-3. **Thêm dịch vụ online**.
+3. Dịch vụ online nằm ở **Cài đặt › AI › AI online**.
 
 Hai model có sẵn:
 
@@ -146,7 +146,7 @@ Nếu một model hỏng hoặc trả lời chậm, các model khác vẫn chạ
 
 ## Xoá model
 
-Bấm thùng rác ở **Giám sát › Model AI**. Model đang là mặc định hoặc đang được camera dùng thì phải chọn model khác ở đó trước. Sự kiện và ảnh cũ được giữ lại.
+Bấm thùng rác ở **Cài đặt › AI › Model trên máy**. Model đang là mặc định hoặc đang được camera dùng thì phải chọn model khác ở đó trước. Sự kiện và ảnh cũ được giữ lại.
 
 ## Khi gặp lỗi
 

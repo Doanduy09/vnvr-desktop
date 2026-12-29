@@ -72,6 +72,9 @@ func (s *SQLite) Seal(ctx context.Context, v vault.Vault) error {
 	return s.sealOld(ctx)
 }
 
+// Sealed reports whether those settings are encrypted and readable.
+func (s *SQLite) Sealed() bool { return s.seal != nil && s.seal.err == nil }
+
 func (s *SQLite) sealOld(ctx context.Context) error {
 	rows, err := s.db.QueryContext(ctx, `SELECT key, value FROM settings`)
 	if err != nil {

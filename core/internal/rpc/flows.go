@@ -24,7 +24,8 @@ type FlowNeed struct {
 	Node string    `json:"node"`
 	// What is "ai" (off on the camera), "model" (none it uses finds Class),
 	// "kind" (Class is not among what it reports), "rule" (no such rule on),
-	// "plates" or "people" (not read there), or "camera" (it is gone).
+	// "plates" or "people" (not read there), "camera" (it is gone), or
+	// "module" (Class is switched off on the whole computer; no Cam).
 	What  string `json:"what"`
 	Class string `json:"class,omitempty"`
 	Rule  string `json:"rule,omitempty"`
@@ -45,6 +46,8 @@ type FlowsListResult struct {
 	Flows []FlowState `json:"flows"`
 	// Paused: nothing runs while AI is paused.
 	Paused bool `json:"paused"`
+	// Sealed: these and the AI settings are encrypted on the disk.
+	Sealed bool `json:"sealed"`
 }
 
 // FlowsSaveParams stores a scenario, finished or not. Accept is needed for

@@ -30,11 +30,11 @@ If you delete a model's only zone, the model is removed from the camera. It does
 
 ## The models on this computer
 
-**Monitoring › AI models** lists every model and how many cameras use it.
+**Settings › AI › Models on this computer** lists every model and how many cameras use it.
 
 1. **Add a model** from the market, this computer or a link.
 2. **Update** when the market has a new version. VNVR does not update by itself.
-3. **Add an online service**.
+3. Online services are in **Settings › AI › Online AI**.
 
 Two models are built in:
 
@@ -146,7 +146,7 @@ If a model fails or answers slowly, the others go on. The error is shown under t
 
 ## Remove a model
 
-Click the bin in **Monitoring › AI models**. If the model is the default or a camera uses it, choose another one there first. Past events and their pictures are kept.
+Click the bin in **Settings › AI › Models on this computer**. If the model is the default or a camera uses it, choose another one there first. Past events and their pictures are kept.
 
 ## When something goes wrong
 

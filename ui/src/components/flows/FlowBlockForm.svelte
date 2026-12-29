@@ -1,0 +1,277 @@
+<script lang="ts">
+  // The settings of the chosen block.
+  import type { FlowCam, FlowNode } from '../../core/index.ts';
+  import { t } from '../../lib/i18n.svelte.ts';
+  import { app } from '../../lib/app.svelte.ts';
+  import { aiErrorText } from '../../lib/ai-text.ts';
+  import { ruleTypeLabel } from '../../lib/event-labels.ts';
+  import { flows } from '../../lib/flows/flows.svelte.ts';
+  import { startOf } from '../../lib/flows/graph.ts';
+  import { camKey, chatName, deviceKindLabel, everyText, fieldLabel, portLabel, shown, stored, thingLabel, thingsOf, tokens } from '../../lib/flows/blocks.ts';
+  import Check from '@lucide/svelte/icons/check';
+  import Plus from '@lucide/svelte/icons/plus';
+  import Pencil from '@lucide/svelte/icons/pencil';
+  import ShieldCheck from '@lucide/svelte/icons/shield-check';
+  import CloudUpload from '@lucide/svelte/icons/cloud-upload';
+  import Volume2 from '@lucide/svelte/icons/volume-2';
+  import LoaderCircle from '@lucide/svelte/icons/loader-circle';
+
+  interface Props {
+    node: FlowNode;
+  }
+  let { node }: Props = $props();
+  const c = $derived(node.cfg);
+  const d = $derived(flows.data);
+  const set = flows.set.bind(flows);
+  const id = (k: string) => `flow-${node.id}-${k}`;
+
+  const cams = $derived(startOf(flows.flow!).cfg.cams ?? []);
+  const zones = $derived(cams.length === 1 ? (d.zones[camKey(cams[0]!)] ?? []) : []);
+  const allCams = $derived(d.devices.flatMap((dev) => dev.channels.map((ch) => ({ cam: { device: dev.id, channel: ch.index } as FlowCam, name: ch.name || dev.name, dev: dev.name, many: dev.channels.length > 1 }))));
+  const things = $derived(thingsOf(d));
+  const RULES = ['loiter', 'line_cross', 'crowd', 'parked'];
+
+  let q = $state('');
+  const listed = $derived(allCams.filter((x) => !q.trim() || `${x.name} ${x.dev}`.toLowerCase().includes(q.trim().toLowerCase())));
+  const same = (a: FlowCam, b: FlowCam) => a.device === b.device && a.channel === b.channel;
+  function toggleCam(x: FlowCam) {
+    set({ cams: cams.some((y) => same(x, y)) ? cams.filter((y) => !same(x, y)) : [...cams, x] });
+    void flows.loadZones();
+  }
+  const toggle = (l: string[] | undefined, x: string) => ((l ?? []).includes(x) ? (l ?? []).filter((y) => y !== x) : [...(l ?? []), x]);
+
+  const chats = $derived(node.type === 'zalo' ? d.zalo : d.tele);
+  let naming = $state('');
+  let area = $state<HTMLTextAreaElement>();
+  function addToken(k: string, label: string) {
+    const v = area?.value ?? shown(c.text), at = area?.selectionStart ?? v.length;
+    set({ text: stored(`${v.slice(0, at)}{${label}}${v.slice(at)}`) });
+    void k;
+  }
+
+  let speaking = $state(false);
+  let speakError = $state('');
+  async function hear() {
+    speaking = true;
+    speakError = '';
+    try {
+      // The tokens have no value yet: read as their names.
+      await app.core!.speakTest(shown(c.text).replace(/[{}]/g, ''), c.volume ?? 70);
+    } catch (e) {
+      speakError = aiErrorText(e);
+    } finally {
+      speaking = false;
+    }
+  }
+</script>
+
+{#snippet help(s: string)}<span class="vn-field__help">{s}</span>{/snippet}
+{#snippet select(k: string, label: string, value: string, options: [string, string][], change: (v: string) => void, hint = '')}
+  <div class="vn-field">
+    <label for={id(k)}>{label}</label>
+    <select id={id(k)} class="vn-input" {value} onchange={(e) => change(e.currentTarget.value)}>
+      {#each options as [v, l] (v)}<option value={v}>{l}</option>{/each}
+    </select>
+    {#if hint}{@render help(hint)}{/if}
+  </div>
+{/snippet}
+{#snippet hours()}
+  <div class="ff-two">
+    <div class="vn-field"><label for={id('from')}>{t('From')}</label><input id={id('from')} type="time" class="vn-input" value={c.from ?? ''} onchange={(e) => set({ from: e.currentTarget.value })} /></div>
+    <div class="vn-field"><label for={id('to')}>{t('To')}</label><input id={id('to')} type="time" class="vn-input" value={c.to ?? ''} onchange={(e) => set({ to: e.currentTarget.value })} /></div>
+  </div>
+{/snippet}
+{#snippet words(label: string, placeholder = '')}
+  <div class="vn-field">
+    <label for={id('text')}>{label}</label>
+    <textarea id={id('text')} class="vn-input ff-area" rows="3" maxlength="1000" {placeholder} bind:this={area} value={shown(c.text)} oninput={(e) => set({ text: stored(e.currentTarget.value) }, 'text')} onblur={() => flows.stopTyping()}></textarea>
+    <div class="ff-chips" role="group" aria-label={t('Fill in when it runs')}>
+      {#each tokens() as [k, l] (k)}<button type="button" class="ff-chip" onclick={() => addToken(k, l)}><Plus />{l}</button>{/each}
+    </div>
+  </div>
+{/snippet}
+{#snippet zone()}
+  {#if zones.length || c.zone}
+    {@render select('zone', t('Where in the picture'), c.zone ?? '', [['', t('Whole picture')], ...zones.map((z, i): [string, string] => [z.id, z.name || t('Zone {n}', { n: i + 1 })])], (v) => set({ zone: v || undefined }), cams.length > 1 ? t('A zone belongs to one camera.') : '')}
+  {/if}
+{/snippet}
+{#snippet address()}
+  <div class="vn-field">
+    <label for={id('url')}>{t('Address')}</label>
+    <input id={id('url')} class="vn-input vn-input--mono" inputmode="url" autocomplete="off" spellcheck="false" maxlength="2048" placeholder="https://" value={c.url ?? ''} oninput={(e) => set({ url: e.currentTarget.value.trim() }, 'url')} onblur={() => flows.stopTyping()} />
+    {@render help(node.type === 'speak' ? t('VNVR posts the words as JSON; the speaker’s system reads them aloud. The address is kept encrypted.') : t('n8n, Home Assistant or your own software gets the words and the picture as JSON. The address is kept encrypted.'))}
+  </div>
+{/snippet}
+
+<div class="ff">
+  {#if node.type === 'start'}
+    <div class="vn-field">
+      <span class="ff-label">{t('Cameras')} <span class="ff-count">{t('{n} chosen', { n: cams.length })}</span></span>
+      {#if allCams.length > 8}<input class="vn-input ff-find" placeholder={t('Find a camera')} aria-label={t('Find a camera')} bind:value={q} />{/if}
+      {#if !allCams.length}
+        <p class="ff-note">{t('Add a recorder or camera first.')}</p>
+      {:else}
+        <ul class="ff-cams">
+          {#each listed as x (camKey(x.cam))}
+            <li><label><input type="checkbox" checked={cams.some((y) => same(x.cam, y))} onchange={() => toggleCam(x.cam)} /><span>{x.name}{#if x.many}<small>{x.dev}</small>{/if}</span></label></li>
+          {/each}
+        </ul>
+      {/if}
+    </div>
+    <div class="vn-field">
+      <span class="ff-label">{t('When')}</span>
+      <div class="vn-seg" role="group" aria-label={t('When')}>
+        <button type="button" aria-pressed={!c.from} onclick={() => set({ from: undefined, to: undefined })}>{t('All day')}</button>
+        <button type="button" aria-pressed={!!c.from} onclick={() => c.from || set({ from: '22:00', to: '06:00' })}>{t('Between hours')}</button>
+      </div>
+    </div>
+    {#if c.from}{@render hours()}{/if}
+    {@render select('rest', t('Rest between two runs'), String(c.rest ?? 0), [['0', t('No rest')], ['60', t('{n} min', { n: 1 })], ['300', t('{n} min', { n: 5 })], ['1800', t('{n} min', { n: 30 })]], (v) => set({ rest: Number(v) }), t('On each camera. Keeps somebody who stands there for long from sending message after message.'))}
+    {@render select('busy', t('Something new while it runs'), c.busy ?? 'skip', [['skip', t('Ignore it')], ['queue', t('Wait, then run')], ['both', t('Run side by side')]], (v) => set({ busy: v as 'skip' }))}
+  {:else if node.type === 'see'}
+    {@render select('class', t('What to detect'), c.class ?? '', [...(things.some((x) => x.cls === c.class) || !c.class ? [] : [[c.class, thingLabel(c.class)] as [string, string]]), ...things.map((x): [string, string] => [x.cls, `${thingLabel(x.cls)} (${x.model.name})`])], (v) => set({ class: v }), t('This list grows when you add a model in Settings, AI.'))}
+    {@render zone()}
+    {@render select('hold', t('How long in view'), String(c.hold ?? 0), [['0', t('At once')], ['3', t('{n} seconds', { n: 3 })], ['10', t('{n} seconds', { n: 10 })], ['30', t('{n} seconds', { n: 30 })], ['120', t('{n} min', { n: 2 })]], (v) => set({ hold: Number(v) }))}
+  {:else if node.type === 'behave'}
+    {@render select('rule', t('Behaviour'), c.rule ?? '', RULES.map((r) => [r, ruleTypeLabel(r)]), (v) => set({ rule: v }), t('The zone and the time come from the rule set on the camera.'))}
+    {@render zone()}
+  {:else if node.type === 'device'}
+    {@render select('kind', t('What it reports'), c.kind ?? 'loss', [['loss', deviceKindLabel('loss')], ['tamper', deviceKindLabel('tamper')], ['motion', deviceKindLabel('motion')]], (v) => set({ kind: v as 'loss' }))}
+  {:else if node.type === 'clock'}
+    {@render select('every', t('Run again after'), String(c.every ?? 300), [60, 300, 900, 1800, 3600].map((n) => [String(n), everyText(n)]), (v) => set({ every: Number(v) }), t('Only in the hours set on Start.'))}
+  {:else if node.type === 'plate'}
+    <p class="ff-note">{t('Runs each time a plate is read on the chosen cameras.')}</p>
+  {:else if node.type === 'face'}
+    <div class="vn-field">
+      <span class="ff-label">{t('Who counts as known')}</span>
+      {#if d.people.length}
+        <div class="ff-chips">
+          <button type="button" class="ff-chip" aria-pressed={!c.people?.length} onclick={() => set({ people: undefined })}>{#if !c.people?.length}<Check />{/if}{t('Everybody saved')}</button>
+          {#each d.people as p (p.id)}
+            {@const on = !!c.people?.includes(p.id)}
+            <button type="button" class="ff-chip" aria-pressed={on} onclick={() => set({ people: toggle(c.people, p.id) })}>{#if on}<Check />{/if}{p.name}</button>
+          {/each}
+        </div>
+        {#if c.people?.length}{@render help(t('Other people you saved count as strangers here.'))}{/if}
+      {:else}
+        <p class="ff-note">{t('Nobody is saved yet, so everybody is a stranger.')}</p>
+        <button type="button" class="vn-btn vn-btn--soft" onclick={() => app.follow(() => { app.aiPeopleTab = 'people'; app.openAI('people'); })}><Plus />{t('Add people')}</button>
+      {/if}
+    </div>
+    {@render select('wait', t('Wait for a clear face'), String(c.wait ?? 15), [5, 15, 30, 60].map((n) => [String(n), t('{n} seconds', { n })]), (v) => set({ wait: Number(v) }), t('Then it goes on as “Face not clear”.'))}
+    <p class="ff-note"><ShieldCheck />{t('Faces are compared on this computer only.')}</p>
+  {:else if node.type === 'ask'}
+    {#if d.services.length}
+      {@render select('service', t('Service'), c.service ?? '', [...(d.services.some((s) => s.id === c.service) ? [] : [['', t('Choose a service')] as [string, string]]), ...d.services.map((s): [string, string] => [s.id, s.name])], (v) => set({ service: v }))}
+    {:else}
+      <div class="vn-field"><span class="ff-label">{t('Service')}</span><p class="ff-note">{t('No online AI is set up yet.')}</p></div>
+    {/if}
+    <button type="button" class="vn-btn vn-btn--soft ff-start" onclick={() => app.follow(() => app.openSettings('ai'))}><Plus />{t('Add an online service')}</button>
+    <div class="vn-field">
+      <label for={id('question')}>{t('Question about the picture')}</label>
+      <textarea id={id('question')} class="vn-input ff-area" rows="3" maxlength="500" placeholder={t('Is somebody climbing over the gate?')} value={c.question ?? ''} oninput={(e) => set({ question: e.currentTarget.value }, 'question')} onblur={() => flows.stopTyping()}></textarea>
+      {@render help(d.services.find((s) => s.id === c.service)?.kind === 'gvision' ? t('This service finds objects by their English names: Dog, Backpack.') : t('Ask so that “Yes” is what you want to know.'))}
+    </div>
+    {@render select('fail', t('When the service fails or has no pictures left today'), c.fail ?? 'unsure', ['unsure', 'yes', 'no'].map((p) => [p, t('Go on as “{port}”', { port: portLabel(p) })]), (v) => set({ fail: v as 'no' }))}
+    <p class="ff-note"><CloudUpload />{t('The picture leaves this computer, to the service you choose. The service may charge for it.')}</p>
+  {:else if node.type === 'list'}
+    {@render select('group', t('Which vehicles'), c.group ?? '', [['', t('Every listed vehicle')], ...[...new Set([...d.groups, ...(c.group ? [c.group] : [])])].map((g): [string, string] => [g, g])], (v) => set({ group: v || undefined }), t('Vehicles and their groups are in Monitoring, Vehicle management.'))}
+  {:else if node.type === 'hours'}
+    {@render hours()}
+  {:else if node.type === 'snap'}
+    {@render select('cam', t('From'), c.cam ? camKey(c.cam) : '', [['', t('The camera that saw it')], ...allCams.map((x): [string, string] => [camKey(x.cam), x.many ? `${x.name} (${x.dev})` : x.name])], (v) => set({ cam: allCams.find((x) => camKey(x.cam) === v)?.cam, ...(v ? { object: undefined } : {}) }))}
+    {#if !c.cam}
+      <div class="vn-field"><span class="ff-label">{t('How much')}</span>
+        <div class="vn-seg" role="group" aria-label={t('How much')}>
+          <button type="button" aria-pressed={!c.object} onclick={() => set({ object: undefined })}>{t('Whole picture')}</button>
+          <button type="button" aria-pressed={!!c.object} onclick={() => set({ object: true })}>{t('Close up')}</button>
+        </div>
+        {@render help(t('Close up cuts to what was detected.'))}
+      </div>
+    {/if}
+  {:else if node.type === 'zalo' || node.type === 'tele'}
+    <div class="vn-field">
+      <span class="ff-label">{t('Send to')}</span>
+      {#if chats.length}
+        <ul class="ff-cams">
+          <li><label><input type="checkbox" checked={!c.chats?.length} onchange={() => set({ chats: undefined })} /><span>{t('Every linked chat')}</span></label></li>
+          {#each chats as x (x)}
+            <li>
+              {#if naming === x}
+                <!-- svelte-ignore a11y_autofocus -->
+                <input class="vn-input ff-find" autofocus maxlength="40" value={d.chatNames[x] ?? ''} placeholder={t('Name of this chat')} aria-label={t('Name of this chat')} onblur={(e) => { void flows.nameChat(x, e.currentTarget.value); naming = ''; }} onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
+              {:else}
+                <label><input type="checkbox" checked={!!c.chats?.includes(x)} onchange={() => set({ chats: toggle(c.chats, x) })} /><span>{chatName(d, x)}{#if d.chatNames[x]}<small>{x}</small>{/if}</span></label>
+                <button type="button" class="vn-btn vn-btn--ghost vn-btn--icon" aria-label={t('Name this chat')} title={t('Name this chat')} onclick={() => (naming = x)}><Pencil /></button>
+              {/if}
+            </li>
+          {/each}
+        </ul>
+      {:else}
+        <p class="ff-note">{node.type === 'zalo' ? t('No Zalo chat is linked yet.') : t('No Telegram chat is linked yet.')}</p>
+      {/if}
+      <button type="button" class="vn-btn vn-btn--soft ff-start" onclick={() => app.follow(() => app.openSettings('notifications'))}><Plus />{t('Link a chat')}</button>
+    </div>
+    {@render words(t('Message'))}
+    <label class="ff-check"><input type="checkbox" checked={!!c.picture} onchange={(e) => set({ picture: e.currentTarget.checked || undefined })} /><span>{t('Send the picture with it')}</span></label>
+  {:else if node.type === 'notice'}
+    {@render words(t('Message'))}
+    <label class="ff-check"><input type="checkbox" checked={!!c.loud} onchange={(e) => set({ loud: e.currentTarget.checked || undefined })} /><span>{t('With a sound')}</span></label>
+  {:else if node.type === 'speak'}
+    <div class="vn-field"><span class="ff-label">{t('Which speaker')}</span>
+      <div class="vn-seg" role="group" aria-label={t('Which speaker')}>
+        <button type="button" aria-pressed={c.where !== 'remote'} onclick={() => set({ where: 'computer' })}>{t('This computer')}</button>
+        <button type="button" aria-pressed={c.where === 'remote'} onclick={() => set({ where: 'remote' })}>{t('API or webhook')}</button>
+      </div>
+      {@render help(c.where === 'remote' ? t('A speaker elsewhere, through its own system.') : t('The speakers of the computer VNVR runs on. The sound must be on.'))}
+    </div>
+    {#if c.where === 'remote'}{@render address()}{/if}
+    {@render words(t('Say this'), t('This area has cameras.'))}
+    <div class="vn-field">
+      <label for={id('volume')}>{t('Volume')} <span class="ff-count">{c.volume ?? 70}%</span></label>
+      <input id={id('volume')} type="range" min="10" max="100" step="10" value={c.volume ?? 70} oninput={(e) => set({ volume: Number(e.currentTarget.value) }, 'volume')} onchange={() => flows.stopTyping()} />
+    </div>
+    {#if c.where !== 'remote'}
+      <button type="button" class="vn-btn vn-btn--soft ff-start" disabled={speaking || !c.text?.trim()} onclick={() => void hear()}>{#if speaking}<LoaderCircle class="app-spin" />{:else}<Volume2 />{/if}{t('Play it now')}</button>
+      {#if speakError}<div class="vn-banner vn-banner--danger" role="alert"><div>{speakError}</div></div>{/if}
+    {/if}
+  {:else if node.type === 'hook'}
+    {@render address()}
+    {@render words(t('Message'))}
+    <label class="ff-check"><input type="checkbox" checked={!!c.picture} onchange={(e) => set({ picture: e.currentTarget.checked || undefined })} /><span>{t('Send the picture with it')}</span></label>
+  {:else if node.type === 'mark'}
+    <div class="vn-field">
+      <label for={id('label')}>{fieldLabel('label')}</label>
+      <input id={id('label')} class="vn-input" maxlength="60" value={c.label ?? ''} oninput={(e) => set({ label: e.currentTarget.value }, 'label')} onblur={() => flows.stopTyping()} />
+      {@render help(t('Shown on the Events page, with the picture.'))}
+    </div>
+  {:else}
+    <p class="ff-note">{t('This way ends here.')}</p>
+  {/if}
+</div>
+
+<style>
+  .ff { display: flex; flex-direction: column; gap: var(--space-4); }
+  .ff .vn-field label, .ff-label { font-size: 13px; font-weight: 600; line-height: 18px; }
+  .ff-count { font-weight: 400; color: var(--ink-muted); }
+  .ff .vn-input { height: 36px; font-size: 13px; }
+  .ff .ff-area { height: auto; padding: 8px 10px; resize: vertical; line-height: 19px; }
+  .ff-two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
+  .ff-start { align-self: flex-start; }
+  .ff .vn-seg { align-self: flex-start; }
+  .ff-cams { list-style: none; margin: 0; padding: 4px 0; border: 1px solid var(--line-100); border-radius: var(--radius-md); max-height: 236px; overflow: auto; }
+  .ff-cams li { display: flex; align-items: center; gap: var(--space-2); padding: 0 4px 0 10px; min-height: 36px; }
+  .ff .ff-cams label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 6px 0; font-weight: 400; cursor: pointer; }
+  .ff-cams label span { overflow-wrap: anywhere; min-width: 0; }
+  .ff-cams small { display: block; font-size: 12px; line-height: 16px; color: var(--ink-muted); }
+  .ff input[type='checkbox'] { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--brand-fill); }
+  .ff input[type='range'] { width: 100%; accent-color: var(--brand-fill); }
+  .ff-check { display: flex; align-items: center; gap: 10px; font-size: 13px; cursor: pointer; }
+  .ff-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .ff-chip { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line-100); background: var(--bg-200); color: var(--ink); border-radius: 99px; padding: 3px 11px; font: inherit; font-size: 13px; line-height: 20px; cursor: pointer; }
+  .ff-chip:hover { border-color: var(--brand); }
+  .ff-chip[aria-pressed='true'] { background: var(--brand-soft); border-color: var(--brand); color: var(--brand); }
+  .ff-chip :global(svg) { width: 14px; height: 14px; }
+  .ff-note { display: flex; align-items: center; gap: 10px; margin: 0; padding: 10px 12px; border-radius: var(--radius-md); background: var(--bg-200); font-size: 13px; line-height: 19px; }
+  .ff-note :global(svg) { width: 18px; height: 18px; flex: none; color: var(--ink-muted); }
+</style>
