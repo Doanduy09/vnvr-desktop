@@ -4,7 +4,7 @@ import type { AIDetector, AIModule, AICloudService, Device, FlowCam, FlowCfg, Fl
 import { t } from '../i18n.svelte.ts';
 import { moduleLabel } from '../modules.ts';
 import { classLabel, ruleTypeLabel } from '../event-labels.ts';
-import { SHAPES, isFirst, nodeOf, portsOf, startOf, type Graph } from './graph.ts';
+import { mainPort, SHAPES, isFirst, nodeOf, portsOf, startOf, type Graph } from './graph.ts';
 import Play from '@lucide/svelte/icons/play';
 import User from '@lucide/svelte/icons/user';
 import Car from '@lucide/svelte/icons/car';
@@ -374,6 +374,8 @@ export function problemText(g: Graph, p: FlowProblem, d: FlowData): string {
       return t('{name}: not joined to the scenario', { name });
     case 'zone_many_cameras':
       return t('{name}: a zone belongs to one camera. Choose one camera, or the whole picture', { name });
+    case 'event_off':
+      return t('{name}: switched off, so nothing can start the scenario', { name });
     case 'no_action':
       return t('Nothing is done yet: add a block of “Do something”');
     case 'open_branch':
@@ -438,6 +440,7 @@ export function story(g: Graph, d: FlowData): Line[] {
     if (before.has(n.id)) return [];
     const seen = new Set(before).add(n.id), first = isFirst(g, n.id), ps = portsOf(g, n);
     if (n.type === 'end') return [{ text: t('End', { context: 'scenario' }), quiet: true }];
+    if (n.off) return first ? [] : next(n.id, mainPort(g, n) ?? '', seen);
     if (ps.length > 1 || first)
       return ps.map((p) => {
         const sub = next(n.id, p, seen);

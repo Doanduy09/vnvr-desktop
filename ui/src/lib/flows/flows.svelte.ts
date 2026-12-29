@@ -1,13 +1,33 @@
 // The scenarios on screen: the saved ones, what blocks may refer to, and the
 // one being edited, which stays when the user looks at another page.
-import type { Flow, FlowCfg, FlowNode, FlowNodeType, FlowRun, FlowState, FlowStep } from '../../core/types.ts';
+import type { Flow, FlowCam, FlowCfg, FlowNode, FlowNodeType, FlowRun, FlowState, FlowStep } from '../../core/types.ts';
 import { app } from '../app.svelte.ts';
 import { errorText } from '../errors.ts';
 import { areasOf } from '../zones.ts';
+import { classesOf } from '../ai-models.ts';
 import { camKey, defaultsOf, noData, type FlowData } from './blocks.ts';
 import { MAX_NODES, SHAPES, insertInto, newId, nodeOf, prune, startOf, type Spot } from './graph.ts';
 
 export const CHAT_NAMES = 'ui.chatNames';
+
+/** A run started from the editor, as it goes. */
+export interface Live {
+  /** 'sim' only shows the way; 'real' does the work. */
+  kind: 'real' | 'sim';
+  /** 0 until the core said it. */
+  run: number;
+  state: 'running' | 'ok' | 'failed' | 'stopped';
+  /** Blocks at work now. */
+  now: string[];
+  ms: number;
+  /** Why it did not begin. */
+  error?: string;
+}
+/** What a camera's AI does, for the Start block. */
+export interface CamAI {
+  enabled: boolean;
+  finds: string[];
+}
 
 class Flows {
   list = $state.raw<FlowState[]>([]);
@@ -30,6 +50,9 @@ class Flows {
   /** A run shown on the drawing. */
   steps = $state.raw<FlowStep[] | null>(null);
   runId = $state<number | null>(null);
+  live = $state.raw<Live | null>(null);
+  /** The AI of the cameras of the scenario, by camKey. */
+  ai = $state.raw<Record<string, CamAI>>({});
 
   readonly dirty = $derived(!!this.flow && this.key() !== this.saved);
 
@@ -80,12 +103,81 @@ class Flows {
     };
   }
 
-  /** The areas drawn on the camera of a scenario that has only one. */
+  /** The AI and the areas of the cameras of the scenario. */
   async loadZones(): Promise<void> {
-    const cams = this.flow && startOf(this.flow).cfg.cams;
-    if (cams?.length !== 1 || !app.core) return;
-    const c = cams[0]!, s = await app.core.getAISettings(c.device, c.channel).catch(() => null);
-    if (s) this.data = { ...this.data, zones: { ...this.data.zones, [camKey(c)]: areasOf(s.config.zones) } };
+    const core = app.core, cams = [...((this.flow && startOf(this.flow).cfg.cams) ?? [])];
+    if (!core || !cams.length) return;
+    const l = await Promise.all(cams.map((c) => core.getAISettings(c.device, c.channel).catch(() => null)));
+    const zones = { ...this.data.zones }, ai = { ...this.ai };
+    cams.forEach((c, i) => {
+      const s = l[i];
+      if (!s) return;
+      const { config } = s, all = this.data.detectors.length ? classesOf(config.models ?? [], this.data.active, this.data.detectors) : (s.classes ?? []);
+      zones[camKey(c)] = areasOf(config.zones);
+      ai[camKey(c)] = { enabled: s.enabled, finds: [...(config.kinds.length ? config.kinds : all)] };
+    });
+    this.data = { ...this.data, zones };
+    this.ai = ai;
+  }
+
+  // ---- running it by hand ----
+
+  private turn = 0;
+  private begin(kind: Live['kind']): number {
+    this.stopLive();
+    this.steps = [];
+    this.runId = null;
+    this.sel = this.wire = null;
+    this.live = { kind, run: 0, state: 'running', now: [], ms: 0 };
+    return ++this.turn;
+  }
+  /** Runs what is on the drawing once, for real. */
+  async run(event: string, cam: FlowCam | undefined, plate: string, accept: boolean): Promise<void> {
+    const core = app.core, f = this.flow;
+    if (!core || !f) return;
+    const me = this.begin('real'), id = f.id || 'new', at = Date.now();
+    const mine = () => this.turn === me && this.live?.state === 'running';
+    const off = core.onFlowProgress((p) => {
+      if (this.turn !== me || !this.live) return off();
+      if (!p.test || p.flow !== id || (this.live.run && p.run !== this.live.run) || !mine()) return;
+      let { now } = this.live;
+      if (p.step) {
+        this.steps = [...(this.steps ?? []), p.step];
+        now = now.filter((x) => x !== p.node);
+      } else if (p.node) now = [...now, p.node];
+      this.live = { ...this.live, run: p.run, now, ms: Date.now() - at };
+      if (!p.end) return;
+      off();
+      this.live = { ...this.live, now: [], state: !p.done ? 'stopped' : this.steps?.some((s) => s.error) ? 'failed' : 'ok' };
+    });
+    try {
+      const run = await core.runFlow($state.snapshot({ ...f, name: f.name.trim() || 'Test' }) as Flow, event, cam, plate, accept);
+      if (this.turn === me && this.live && !this.live.run) this.live = { ...this.live, run };
+      else if (this.turn !== me) void core.stopFlow(run).catch(() => {});
+    } catch (e) {
+      off();
+      if (this.turn === me && this.live) this.live = { ...this.live, state: 'failed', error: errorText(e) };
+    }
+  }
+  /** Shows the way of a run block by block; nothing is done. */
+  async simulate(way: readonly FlowStep[]): Promise<void> {
+    const me = this.begin('sim'), at = Date.now();
+    for (const s of way) {
+      if (this.turn !== me || !this.live) return;
+      this.live = { ...this.live, now: [s.node] };
+      await new Promise((r) => setTimeout(r, 420));
+      if (this.turn !== me || !this.live) return;
+      this.steps = [...(this.steps ?? []), s];
+    }
+    if (this.live) this.live = { ...this.live, now: [], state: 'ok', ms: Date.now() - at };
+  }
+  /** Ends the run on screen; what it already did stays done. */
+  stopLive(): void {
+    const l = this.live;
+    if (l?.state !== 'running') return;
+    this.turn++;
+    if (l.run) void app.core?.stopFlow(l.run).catch(() => {});
+    this.live = { ...l, now: [], state: 'stopped' };
   }
 
   async nameChat(id: string, name: string): Promise<void> {
@@ -121,7 +213,15 @@ class Flows {
     this.saved = this.key();
     void this.load();
   }
+  /** Moves blocks for the app's own reasons: not a change to save. */
+  settle(move: () => void): void {
+    const clean = !!this.flow?.id && this.key() === this.saved;
+    move();
+    if (clean) this.saved = this.key();
+  }
   clearRun(): void {
+    this.stopLive();
+    this.live = null;
     this.steps = null;
     this.runId = null;
   }
@@ -176,6 +276,15 @@ class Flows {
     else this.auto = false;
     if (!('at' in where)) this.auto = true;
     if (type !== 'end') this.select(n.id);
+  }
+
+  /** The switch on a block. */
+  flip(id: string): void {
+    const n = this.flow && nodeOf(this.flow, id);
+    if (!n) return;
+    this.push();
+    if (n.off) delete n.off;
+    else n.off = true;
   }
 
   /** Changes a field of the chosen block. Typing is one step to undo. */

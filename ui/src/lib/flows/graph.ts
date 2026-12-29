@@ -230,6 +230,17 @@ export function tidy(g: Graph, h: HeightOf): void {
   }
 }
 
+/** Makes room below a block that grew over the one it leads to. */
+export function spread(g: Graph, h: HeightOf): void {
+  for (const n of [...g.nodes].sort((a, b) => a.y - b.y))
+    for (const e of from(g, n.id)) {
+      const to = nodeOf(g, e.to)!, need = n.y + h(n) + 30 - to.y;
+      if (to.y <= n.y || need <= 0 || Math.abs(to.x - n.x) >= (widthOf(to) + widthOf(n)) / 2) continue;
+      const y = to.y;
+      for (const x of g.nodes) if (x.y >= y) x.y += need;
+    }
+}
+
 export type Curve = [Point, Point, Point, Point];
 export function portPos(g: Graph, n: FlowNode, port: string, h: HeightOf): Point {
   const ps = portsOf(g, n), i = Math.max(0, ps.indexOf(port)), w = widthOf(n);
@@ -317,7 +328,9 @@ export function problems(g: Graph): FlowProblem[] {
   walk(s.id);
   const cams = s.cfg.cams?.length ?? 0;
   if (!cams) res.push({ node: s.id, code: 'no_camera' });
-  if (!from(g, s.id).length) res.push({ node: s.id, code: 'no_event' });
+  const firsts = from(g, s.id).map((e) => nodeOf(g, e.to)!);
+  if (!firsts.length) res.push({ node: s.id, code: 'no_event' });
+  else if (firsts.every((n) => n.off)) res.push({ node: firsts[0]!.id, code: 'event_off' });
   let acts = false;
   for (const n of g.nodes) {
     if (n.type === 'start') continue;
@@ -326,21 +339,24 @@ export function problems(g: Graph): FlowProblem[] {
       res.push({ node: n.id, code: 'unreachable' });
       continue;
     }
-    acts ||= !!b.action;
+    acts ||= !!b.action && !n.off;
     const first = isFirst(g, n.id);
     if (first && !b.event) res.push({ node: n.id, code: 'not_an_event' });
     if (b.event && (!b.check || first) && g.edges.some((e) => e.to === n.id && e.from !== s.id)) res.push({ node: n.id, code: 'event_inside' });
     const k = missingField(n);
-    if (k) res.push({ node: n.id, code: 'empty', field: k });
-    if (n.cfg.zone && cams > 1 && (n.type === 'see' || n.type === 'behave')) res.push({ node: n.id, code: 'zone_many_cameras', field: 'zone' });
+    if (k && !n.off) res.push({ node: n.id, code: 'empty', field: k });
+    if (!n.off && n.cfg.zone && cams > 1 && (n.type === 'see' || n.type === 'behave')) res.push({ node: n.id, code: 'zone_many_cameras', field: 'zone' });
     for (const p of portsOf(g, n)) if (!from(g, n.id, p).length) res.push({ node: n.id, code: 'open_branch', port: p, warning: true });
   }
   if (!acts) res.push({ code: 'no_action' });
   return res;
 }
 
+/** The block works with the licence plate. */
+export const usesPlate = (n: FlowNode) => !n.off && (n.type === 'plate' || n.type === 'list' || (!!SHAPES[n.type].action && !!n.cfg.text?.includes('{plate}')));
+
 /** Where blocks of a scenario send things outside this computer. */
-export const sendsOf = (g: Graph) => g.nodes.filter((n) => n.type === 'ask' || n.type === 'zalo' || n.type === 'tele' || n.type === 'hook' || (n.type === 'speak' && n.cfg.where === 'remote'));
+export const sendsOf = (g: Graph) => g.nodes.filter((n) => !n.off && (n.type === 'ask' || n.type === 'zalo' || n.type === 'tele' || n.type === 'hook' || (n.type === 'speak' && n.cfg.where === 'remote')));
 
 /** A scenario written as a tree: [type, cfg, what follows]. */
 export type Tree = [FlowNodeType, FlowCfg?, (Tree | Tree[] | Record<string, Tree | Tree[]>)?];

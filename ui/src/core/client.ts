@@ -3,6 +3,8 @@
 
 import {
   type Flow,
+  type FlowCam,
+  type FlowProgress,
   type FlowRun,
   type FlowsList,
   type FlowState,
@@ -922,6 +924,18 @@ export class CoreClient {
   /** Reads a sentence aloud on the computer VNVR runs on. */
   async speakTest(text: string, volume: number): Promise<void> {
     await this.call('flows.speak', { text, volume });
+  }
+  /** Runs it once now, for real, on or off; accept: the user agreed to what it sends out. The id of the run. */
+  async runFlow(flow: Flow, event: string, cam: FlowCam | undefined, plate: string, accept: boolean): Promise<number> {
+    return (await this.call('flows.run', { flow, event, cam, plate, accept })).run;
+  }
+  async stopFlow(run: number): Promise<void> {
+    await this.call('flows.stop', { run });
+  }
+  onFlowProgress(fn: (p: FlowProgress) => void): () => void {
+    return this.transport.subscribe((n) => {
+      if (n.method === 'flows.progress') fn(n.params);
+    });
   }
   /** A scenario ran or changed; its id. */
   onFlows(fn: (id: string) => void): () => void {

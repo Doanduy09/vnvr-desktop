@@ -2,12 +2,14 @@ package flows
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 )
 
 const (
@@ -18,6 +20,12 @@ const (
 	// faceBefore: a face told apart this long before a run still counts (the
 	// face may be known a moment before the event arrives).
 	faceBefore = 5 * time.Second
+	// A block that needs the plate waits this long for one: for a vehicle
+	// that came into view, and for anything else.
+	plateWait, plateWaitOther = 15 * time.Second, 5 * time.Second
+	// plateSettle is how long a first reading may still get better.
+	plateSettle = 1500 * time.Millisecond
+	keepPlates  = 2 * time.Minute
 	// KeepRuns is how many runs of a flow are remembered.
 	KeepRuns = 50
 )
@@ -38,6 +46,18 @@ type Event struct {
 
 	node string // Clock and held See: only this block of flow
 	flow string
+}
+
+// PlateSeen is what is read so far of the plate of vehicle Key on a camera.
+type PlateSeen struct {
+	Cam  Cam
+	Key  uint64
+	At   time.Time
+	Text string
+	// Final: the vehicle has left, nothing better comes.
+	Final bool
+
+	first time.Time
 }
 
 // FaceSeen is what is known of a face on a camera: Person is an enrolled id
@@ -66,6 +86,10 @@ type Deps interface {
 	Picture(ctx context.Context, c Cam) ([]byte, error)
 	// Ask returns Yes, No or Unsure and the AI's reason.
 	Ask(ctx context.Context, service, question string, jpg []byte) (answer, reason string, err error)
+	// ReadsPlates reports whether the camera reads licence plates.
+	ReadsPlates(ctx context.Context, c Cam) bool
+	// Word stands in a text for a value nobody knows: Plate or Face.
+	Word(ctx context.Context, what string) string
 	Listed(ctx context.Context, plate, group string) (bool, error)
 	Chat(ctx context.Context, provider string, chats []string, m Message) error
 	Notice(ctx context.Context, m Message, loud bool) error
@@ -82,7 +106,8 @@ type Step struct {
 	Port  string `json:"port,omitempty"`
 	Note  string `json:"note,omitempty"` // the AI's reason, who, which plate
 	Error string `json:"error,omitempty"`
-	Ms    int64  `json:"ms"` // since the run began
+	Skip  bool   `json:"skip,omitempty"` // the block is switched off
+	Ms    int64  `json:"ms"`             // since the run began
 }
 
 // Run is one time a flow ran.
@@ -93,6 +118,21 @@ type Run struct {
 	Cam   Cam       `json:"cam"`
 	Steps []Step    `json:"steps"`
 	Done  bool      `json:"done"`
+	// Test: the user ran it by hand.
+	Test bool `json:"test,omitempty"`
+}
+
+// Progress is a run under way: Node begins, Node ended as Step says, or
+// (End) the run is over.
+type Progress struct {
+	Run  int64  `json:"run"`
+	Flow string `json:"flow"`
+	Cam  Cam    `json:"cam"`
+	Test bool   `json:"test,omitempty"`
+	Node string `json:"node,omitempty"`
+	Step *Step  `json:"step,omitempty"`
+	End  bool   `json:"end,omitempty"`
+	Done bool   `json:"done,omitempty"` // with End: it was not stopped
 }
 
 // Options of an Engine.
@@ -101,9 +141,11 @@ type Options struct {
 	// Paused stops new runs (AI is paused, or the app is away).
 	Paused func() bool
 	// OnRun is called with every finished run.
-	OnRun  func(Run)
-	Logger *slog.Logger
-	Now    func() time.Time
+	OnRun func(Run)
+	// OnProgress is called as blocks begin and end, from several goroutines.
+	OnProgress func(Progress)
+	Logger     *slog.Logger
+	Now        func() time.Time
 }
 
 type runKey struct {
@@ -138,8 +180,10 @@ type Engine struct {
 	seen    map[seenKey]*appearance
 	faces   []FaceSeen
 	faceNew chan struct{} // closed and replaced when a face arrives
+	plates  []PlateSeen
 	clocks  map[string]time.Time
 	nextID  int64
+	stops   map[int64]context.CancelFunc // runs under way
 }
 
 // New makes an engine; Close it.
@@ -154,7 +198,7 @@ func New(o Options) *Engine {
 		o.Paused = func() bool { return false }
 	}
 	e := &Engine{o: o, slots: make(chan struct{}, maxRunning), last: map[runKey]time.Time{}, active: map[runKey]int{},
-		queued: map[runKey]*Event{}, seen: map[seenKey]*appearance{}, faceNew: make(chan struct{}), clocks: map[string]time.Time{}}
+		queued: map[runKey]*Event{}, seen: map[seenKey]*appearance{}, faceNew: make(chan struct{}), clocks: map[string]time.Time{}, stops: map[int64]context.CancelFunc{}}
 	e.ctx, e.stop = context.WithCancel(context.Background())
 	return e
 }
@@ -266,6 +310,96 @@ func (e *Engine) Face(s FaceSeen) {
 	e.faceNew = make(chan struct{})
 }
 
+// Plate says what is read of a vehicle's plate, again and again while it is
+// in view.
+func (e *Engine) Plate(p PlateSeen) {
+	if p.Text == "" {
+		return
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if len(e.flows) == 0 && len(e.stops) == 0 {
+		return
+	}
+	p.first = p.At
+	old := e.o.Now().Add(-keepPlates)
+	e.plates = slices.DeleteFunc(e.plates, func(x PlateSeen) bool {
+		same := x.Cam == p.Cam && x.Key == p.Key
+		if same {
+			p.first = x.first
+		}
+		return same || x.At.Before(old)
+	})
+	e.plates = append(e.plates, p)
+}
+
+// waitPlate is the plate of the vehicle of ev, or one in view beside
+// something else; "" when none is read in time.
+func (e *Engine) waitPlate(ctx context.Context, ev Event) string {
+	vehicle := ev.Type == See && vehicleClass(ev.Class)
+	wait := plateWaitOther
+	if vehicle {
+		wait = plateWait
+	}
+	end := e.o.Now().Add(wait)
+	t := time.NewTicker(250 * time.Millisecond)
+	defer t.Stop()
+	for {
+		now := e.o.Now()
+		late := !now.Before(end) || ctx.Err() != nil
+		text := ""
+		e.mu.Lock()
+		for _, p := range e.plates {
+			if p.Cam != ev.Cam || p.At.Before(ev.At.Add(-faceBefore)) {
+				continue
+			}
+			// Read long before: a parked vehicle, not the one that came.
+			came := !p.first.Before(ev.At.Add(-faceBefore))
+			if came && (p.Final || late || now.Sub(p.first) >= plateSettle) {
+				text = p.Text
+				break
+			}
+			if late && !vehicle {
+				text = p.Text
+			}
+		}
+		e.mu.Unlock()
+		if text != "" || late {
+			return text
+		}
+		select {
+		case <-t.C:
+		case <-ctx.Done():
+		}
+	}
+}
+
+func vehicleClass(c string) bool {
+	return oneOf(c, "vehicle", "bicycle", "car", "motorbike", "motorcycle", "bus", "truck")
+}
+
+// spelled is a plate as it should be read aloud: sign by sign, the part
+// before the number first.
+func spelled(plate string) string {
+	var l []string
+	for _, r := range plate {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			l = append(l, string(r))
+		}
+	}
+	for i := 1; i < len(l); i++ {
+		if unicode.IsLetter([]rune(l[i])[0]) && i+1 < len(l)-2 {
+			// "51A 12345", "59X1 23456"
+			if len(l)-i-1 > 5 {
+				i++
+			}
+			l[i] += ","
+			break
+		}
+	}
+	return strings.Join(l, " ")
+}
+
 // Tick does what depends on time passing. Start calls it every second.
 func (e *Engine) Tick() {
 	e.mu.Lock()
@@ -278,7 +412,7 @@ func (e *Engine) Tick() {
 		f := &e.flows[i]
 		s := f.start()
 		for _, n := range f.next(s.ID, Out) {
-			if n.Type != Clock {
+			if n.Type != Clock || n.Off {
 				continue
 			}
 			k := f.ID + "/" + n.ID
@@ -303,7 +437,7 @@ func (e *Engine) appeared(a *appearance) {
 		f := &e.flows[i]
 		for _, n := range f.next(f.start().ID, Out) {
 			k := f.ID + "/" + n.ID
-			if n.Type != See || a.fired[k] || !n.sees(a.ev) || now.Sub(a.ev.At) < time.Duration(n.Cfg.Hold)*time.Second {
+			if n.Type != See || n.Off || a.fired[k] || !n.sees(a.ev) || now.Sub(a.ev.At) < time.Duration(n.Cfg.Hold)*time.Second {
 				continue
 			}
 			a.fired[k] = true
@@ -320,7 +454,7 @@ func (n *Node) sees(ev Event) bool {
 
 // starts reports whether ev is what block n waits for.
 func (n *Node) starts(ev Event) bool {
-	if n.Type != ev.Type || ev.node != "" && ev.node != n.ID {
+	if n.Off || n.Type != ev.Type || ev.node != "" && ev.node != n.ID {
 		return false
 	}
 	switch n.Type {
@@ -374,16 +508,32 @@ func (e *Engine) launch(f Flow, node string, ev Event) {
 		return
 	}
 	k := runKey{f.ID, ev.Cam}
-	now := e.o.Now()
-	e.last[k] = now
+	e.last[k] = e.o.Now()
 	e.active[k]++
+	e.begin(f, node, ev, false, func() {
+		if e.active[k]--; e.active[k] <= 0 {
+			delete(e.active, k)
+			if q := e.queued[k]; q != nil {
+				delete(e.queued, k)
+				e.observe(*q)
+			}
+		}
+	})
+}
+
+// begin runs f from node. It needs e.mu, and calls after with e.mu held.
+func (e *Engine) begin(f Flow, node string, ev Event, test bool, after func()) int64 {
+	now := e.o.Now()
 	e.waiting++
 	e.nextID++
 	r := &runner{e: e, f: f, ev: ev, began: now, visited: map[string]bool{},
-		run: Run{ID: now.UnixMilli()*1000 + e.nextID%1000, Flow: f.ID, At: now, Cam: ev.Cam, Steps: []Step{}}}
+		run: Run{ID: now.UnixMilli()*1000 + e.nextID%1000, Flow: f.ID, At: now, Cam: ev.Cam, Steps: []Step{}, Test: test}}
+	ctx, cancel := context.WithCancel(e.ctx)
+	e.stops[r.run.ID] = cancel
 	e.wg.Add(1)
 	go func() {
 		defer e.wg.Done()
+		defer cancel()
 		select {
 		case e.slots <- struct{}{}:
 		case <-e.ctx.Done():
@@ -392,23 +542,49 @@ func (e *Engine) launch(f Flow, node string, ev Event) {
 		e.mu.Lock()
 		e.waiting--
 		e.mu.Unlock()
-		ctx, cancel := context.WithTimeout(e.ctx, runTimeout)
+		ctx, end := context.WithTimeout(ctx, runTimeout)
 		r.do(ctx, node)
-		cancel()
+		end()
 		<-e.slots
-		if e.o.OnRun != nil && e.ctx.Err() == nil {
-			e.o.OnRun(r.run)
+		if e.ctx.Err() == nil {
+			if e.o.OnRun != nil {
+				e.o.OnRun(r.run)
+			}
+			r.tell(Progress{End: true, Done: r.run.Done})
 		}
 		e.mu.Lock()
 		defer e.mu.Unlock()
-		if e.active[k]--; e.active[k] <= 0 {
-			delete(e.active, k)
-			if q := e.queued[k]; q != nil {
-				delete(e.queued, k)
-				e.observe(*q)
-			}
-		}
+		delete(e.stops, r.run.ID)
+		after()
 	}()
+	return r.run.ID
+}
+
+// ErrBusy: too many runs at once.
+var ErrBusy = errors.New("too many scenarios are running")
+
+// Test runs f now as if its block node had just seen something on c, whether
+// f is on or not. What its blocks do is real.
+func (e *Engine) Test(f Flow, node string, c Cam, plate string) (int64, error) {
+	n := f.node(node)
+	if n == nil || n.Off || !f.first(node) || !slices.Contains(f.start().Cfg.Cams, c) {
+		return 0, bad("test")
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.waiting >= maxWaiting || e.ctx.Err() != nil {
+		return 0, ErrBusy
+	}
+	return e.begin(f, node, Event{Type: n.Type, Cam: c, At: e.o.Now(), Class: n.Cfg.Class, Rule: n.Cfg.Rule, Kind: n.Cfg.Kind, Plate: plate}, true, func() {}), nil
+}
+
+// Stop ends a run under way; what it already did stays done.
+func (e *Engine) Stop(id int64) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if stop := e.stops[id]; stop != nil {
+		stop()
+	}
 }
 
 // ---- one run ----
@@ -423,6 +599,20 @@ type runner struct {
 	visited map[string]bool
 	run     Run
 	wg      sync.WaitGroup
+
+	plateOnce sync.Once
+	plateText string
+}
+
+// plate of the event, waiting for the camera to read it when needed.
+func (r *runner) plate(ctx context.Context) string {
+	r.plateOnce.Do(func() {
+		r.plateText = r.ev.Plate
+		if r.plateText == "" && r.ev.Type != Clock && r.e.o.Deps.ReadsPlates(ctx, r.ev.Cam) {
+			r.plateText = r.e.waitPlate(ctx, r.ev)
+		}
+	})
+	return r.plateText
 }
 
 // state is what the blocks before found out. Each branch has its own copy.
@@ -438,6 +628,13 @@ func (r *runner) do(ctx context.Context, first string) {
 	r.run.Done = ctx.Err() == nil
 }
 
+func (r *runner) tell(p Progress) {
+	if r.e.o.OnProgress != nil {
+		p.Run, p.Flow, p.Cam, p.Test = r.run.ID, r.run.Flow, r.run.Cam, r.run.Test
+		r.e.o.OnProgress(p)
+	}
+}
+
 // walk runs n and what follows. A block two branches lead to runs once, for
 // the first to arrive.
 func (r *runner) walk(ctx context.Context, n *Node, st state, first bool) {
@@ -449,9 +646,12 @@ func (r *runner) walk(ctx context.Context, n *Node, st state, first bool) {
 	if been || ctx.Err() != nil {
 		return
 	}
+	r.tell(Progress{Node: n.ID})
 	step := Step{Node: n.ID, Port: Yes}
 	if first {
 		step.Note = r.ev.Plate
+	} else if n.Off {
+		step.Port, step.Skip = r.f.main(n), true
 	} else {
 		var err error
 		step.Port, step.Note, err = r.block(ctx, n, &st)
@@ -464,6 +664,7 @@ func (r *runner) walk(ctx context.Context, n *Node, st state, first bool) {
 	r.mu.Lock()
 	r.run.Steps = append(r.run.Steps, step)
 	r.mu.Unlock()
+	r.tell(Progress{Node: n.ID, Step: &step})
 	for _, m := range r.f.next(n.ID, step.Port) {
 		r.wg.Add(1)
 		go r.walk(ctx, m, st, false)
@@ -487,11 +688,12 @@ func (r *runner) block(ctx context.Context, n *Node, st *state) (port, note stri
 	case Hours:
 		return yn(within(c.From, c.To, r.e.o.Now())), "", nil
 	case List:
-		if r.ev.Plate == "" {
+		p := r.plate(ctx)
+		if p == "" {
 			return No, "", nil
 		}
-		ok, err := d.Listed(ctx, r.ev.Plate, c.Group)
-		return yn(ok), r.ev.Plate, err
+		ok, err := d.Listed(ctx, p, c.Group)
+		return yn(ok), p, err
 	case Face:
 		s := r.e.waitFace(ctx, r.ev, c)
 		if s.Result == Known {
@@ -529,16 +731,30 @@ func (r *runner) block(ctx context.Context, n *Node, st *state) (port, note stri
 		}
 		return Out, "", err
 	case Zalo, Tele, Notice, Hook, Mark, Speak:
-		return Out, "", r.act(ctx, n, st)
+		note := ""
+		if n.UsesPlate() {
+			note = r.plate(ctx)
+		}
+		return Out, note, r.act(ctx, n, st, note)
 	}
 	return "", "", nil // End
 }
 
-func (r *runner) act(ctx context.Context, n *Node, st *state) error {
+func (r *runner) act(ctx context.Context, n *Node, st *state, plate string) error {
 	d, c := r.e.o.Deps, n.Cfg
 	m := Message{Flow: r.f, Cam: r.ev.Cam, Camera: d.CameraName(ctx, r.ev.Cam), At: r.ev.At}
+	person := st.person
+	if n.Type == Speak {
+		plate = spelled(plate)
+	}
+	if plate == "" && n.UsesPlate() {
+		plate = d.Word(ctx, Plate)
+	}
+	if person == "" && strings.Contains(c.Text, "{person}") {
+		person = d.Word(ctx, Face)
+	}
 	m.Text = strings.TrimSpace(strings.NewReplacer("{camera}", m.Camera, "{time}", r.ev.At.Local().Format("15:04"),
-		"{person}", st.person, "{plate}", r.ev.Plate, "{answer}", st.answer).Replace(c.Text))
+		"{person}", person, "{plate}", plate, "{answer}", st.answer).Replace(c.Text))
 	if c.Picture || oneOf(n.Type, Hook, Mark) {
 		// Without a picture the message still goes.
 		m.Picture, _ = r.picture(ctx, st)
@@ -620,7 +836,7 @@ func (e *Engine) waitFace(ctx context.Context, ev Event, c Cfg) FaceSeen {
 // (empty: the first), taking at each branching block the output in answers
 // (missing: its first).
 func Try(f Flow, event string, answers map[string]string) []Step {
-	level := f.next(f.start().ID, Out)
+	level := slices.DeleteFunc(f.next(f.start().ID, Out), func(n *Node) bool { return n.Off })
 	if i := slices.IndexFunc(level, func(n *Node) bool { return n.ID == event }); i >= 0 {
 		level = level[i:]
 	}
@@ -636,7 +852,9 @@ func Try(f Flow, event string, answers map[string]string) []Step {
 			s := Step{Node: n.ID, Ms: int64(len(out))}
 			if ports := f.ports(n); len(ports) > 0 {
 				s.Port = ports[0]
-				if a := answers[n.ID]; slices.Contains(ports, a) {
+				if n.Off {
+					s.Port, s.Skip = f.main(n), true
+				} else if a := answers[n.ID]; slices.Contains(ports, a) {
 					s.Port = a
 				}
 			}

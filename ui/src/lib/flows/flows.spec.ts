@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { AIChannelConfig, Flow, FlowNeed } from '../../core/types.ts';
 import { defaultsOf, noData, shown, stored, story, thingsOf, type FlowData } from './blocks.ts';
 import { flows } from './flows.svelte.ts';
-import { closeBranches, connect, insertInto, isFirst, newId, nodeOf, portsOf, problems, ranEdges, removeNode, sendsOf, startOf, tidy, widthOf } from './graph.ts';
+import { closeBranches, connect, insertInto, isFirst, newId, nodeOf, portsOf, problems, ranEdges, removeNode, sendsOf, spread, startOf, tidy, widthOf } from './graph.ts';
 import { patchFor } from './needs.ts';
 import { blankFlow, templates } from './templates.ts';
 
@@ -148,5 +148,44 @@ describe('editor', () => {
     const f = flows.fill(templates()[4]!.make());
     expect(byType(f, 'ask').cfg.service).toBe('s9');
     expect(defaultsOf('ask').service).toBe('');
+  });
+});
+
+describe('switches and runs', () => {
+  const made = () => {
+    const f = templates()[0]!.make();
+    startOf(f).cfg.cams = [{ device: 'a', channel: 1 }];
+    for (const n of f.nodes) if (n.type === 'ask') n.cfg.service = 's1';
+    return f;
+  };
+  it('a block that is off needs nothing and sends nothing', () => {
+    const f = made(), ask = byType(f, 'ask');
+    delete ask.cfg.question;
+    expect(errors(f)).toEqual(['empty:question']);
+    ask.off = true;
+    expect(errors(f)).toEqual([]);
+    expect(sendsOf(f)).not.toContain(ask);
+    for (const n of f.nodes) if (isFirst(f, n.id)) n.off = true;
+    expect(errors(f)).toContain('event_off');
+  });
+  it('grown blocks push the ones below down, once', () => {
+    const f = made();
+    tidy(f, h);
+    const before = f.nodes.map((n) => n.y);
+    spread(f, h);
+    expect(f.nodes.map((n) => n.y)).toEqual(before);
+    const tall = (n: { type: string }) => (n.type === 'start' ? 140 : 64);
+    spread(f, tall as typeof h);
+    for (const e of f.edges.filter((x) => x.from === startOf(f).id)) expect(nodeOf(f, e.to)!.y).toBe(170);
+  });
+  it('flips a block, and undo takes it back', () => {
+    const f = made();
+    flows.open(f);
+    const id = byType(f, 'ask').id;
+    flows.flip(id);
+    expect(nodeOf(flows.flow!, id)!.off).toBe(true);
+    flows.undo();
+    expect(nodeOf(flows.flow!, id)!.off).toBeUndefined();
+    flows.close();
   });
 });

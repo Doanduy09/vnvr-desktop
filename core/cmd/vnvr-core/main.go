@@ -361,7 +361,7 @@ func run(ctx context.Context, c config, log *slog.Logger) error {
 			bin = ai.DefaultBinary()
 		}
 		opts := ai.Options{Binary: bin, Store: st, Streams: a.AIStreams(), EventDir: deps.EventDir, Notify: a.NotifyEvent, Logger: log, OnChange: a.NotifyAIStatus,
-			Objects: a.RecordObject, Violation: a.RecordViolation, People: a.People, Person: a.RecordPerson, Away: a.Away, Tracks: a.LiveTracks, Appear: a.FlowAppear}
+			Objects: a.RecordObject, Violation: a.RecordViolation, People: a.People, Person: a.RecordPerson, Away: a.Away, Tracks: a.LiveTracks, Appear: a.FlowAppear, Plates: a.FlowTracks}
 		// A server has no app window to be closed: its AI always runs.
 		if c.Web.Addr == "" {
 			a.SetLocalClients(srv.LocalClients)

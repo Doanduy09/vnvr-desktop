@@ -30,13 +30,18 @@ Kịch bản là một bản vẽ: Bắt đầu, một sự kiện, rồi các k
 
 Câu chữ dùng được `{camera}`, `{time}`, `{person}`, `{plate}`, `{answer}`.
 
-Kịch bản chưa xong vẫn lưu được nhưng không bật được. `problems` có `{node?, code, field?, port?, warning?}`: `no_camera`, `no_event`, `not_an_event`, `event_inside`, `unreachable`, `empty`, `zone_many_cameras` (chọn vùng thì chỉ được một camera), `no_action`, `open_branch` (chỉ cảnh báo).
+Khi luồng không bắt đầu bằng sự kiện `plate`, khối `list` và câu có `{plate}` sẽ chờ camera đọc biển số: tối đa 15 giây sau khi xe vào hình, 5 giây với sự kiện khác (không chờ với `clock`). Biển của xe đỗ sẵn không bị nhận nhầm là xe vừa đến. Khi đó `needs` có thêm `plates`. Biển số hoặc người không rõ được ghi là “chưa đọc được biển số” hoặc “người chưa nhận ra”. `speak` đọc biển số từng ký tự.
+
+Khối có thể có `off: true` (trừ Bắt đầu và Kết thúc). Khối sự kiện đang tắt thì không kích hoạt gì. Khối khác bị bỏ qua: luồng đi tiếp theo đầu ra thứ nhất (`face`: `stranger`, `list`: `no`), và bước đó có `skip: true`. Khối đang tắt không tính vào `needs` và `sends`.
+
+Kịch bản chưa xong vẫn lưu được nhưng không bật được. `problems` có `{node?, code, field?, port?, warning?}`: `no_camera`, `no_event`, `not_an_event`, `event_inside`, `unreachable`, `empty`, `zone_many_cameras` (chọn vùng thì chỉ được một camera), `event_off` (mọi khối có thể kích hoạt đều đang tắt), `no_action`, `open_branch` (chỉ cảnh báo).
 
 ## Khi chạy
 
 - Cùng lúc 16 lượt chạy và 64 lượt chờ; sự kiện đến thêm bị bỏ. Mỗi lượt tối đa 5 phút.
 - `busy` quyết định sự kiện mới trên cùng camera lúc đang chạy: bỏ qua, chờ, hoặc chạy song song.
-- AI đang tạm dừng thì không kịch bản nào bắt đầu.
+- AI đang tạm dừng thì không kịch bản nào bắt đầu, trừ `flows.run`.
+- Kết quả phát hiện lấy từ cài đặt AI của chính camera, kịch bản không thêm bộ phát hiện riêng. Cảnh báo của camera và kịch bản cùng làm việc trên một lần phát hiện.
 - Hành động lỗi được ghi vào lịch sử; các khối sau vẫn chạy.
 - `needs` cho biết camera còn thiếu gì: `ai`, `model`, `kind`, `rule`, `plates`, `people`, `camera`, hoặc `module` (đang tắt cho cả máy, không có `cam`).
 
@@ -49,9 +54,11 @@ Kịch bản chưa xong vẫn lưu được nhưng không bật được. `probl
 | `flows.turn` | `{id, on, accept?}` |
 | `flows.remove` / `flows.runs` | `{id}` / `{id}` → `{runs}`, mới nhất trước |
 | `flows.try` | `{flow, event?, answers?}` → `{steps}`: đi thử theo bản vẽ, không làm gì thật |
+| `flows.run` | `{flow, event?, cam?, plate?, accept?}` → `{run}`: chạy một lần ngay, như thể `event` vừa xảy ra trên `cam`, dù kịch bản bật hay tắt, đã lưu hay chưa. Các khối làm việc thật |
+| `flows.stop` | `{run}`; việc đã làm thì không hoàn lại |
 | `flows.speak` | `{text, volume}`: đọc ngay trên máy này |
 
-Kịch bản đang bật mà gửi gì ra ngoài (`sends`: `ask`, `zalo`, `tele`, `hook`, `speak`) thì phải có `accept: true`, nếu không trả `1200`. Dịch vụ đang được kịch bản dùng thì không xoá được. Thông báo `flows.changed {id}`.
+Kịch bản đang bật mà gửi gì ra ngoài (`sends`: `ask`, `zalo`, `tele`, `hook`, `speak`) thì phải có `accept: true`, nếu không trả `1200`. Dịch vụ đang được kịch bản dùng thì không xoá được. Thông báo: `flows.changed {id}`, và `flows.progress {run, flow, cam, test?, node?, step?, end?, done?}` khi một khối bắt đầu (`node`), xong (`node`, `step`) và khi cả lượt kết thúc (`end`).
 
 ## Mã hoá
 

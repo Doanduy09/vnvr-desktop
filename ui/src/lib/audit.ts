@@ -87,6 +87,8 @@ export function auditKindLabel(kind: string): string {
       return t('Old entries deleted');
     case 'ai.search':
       return t('Recordings searched with AI');
+    case 'flows.test':
+      return t('Scenario run by hand');
     case 'flows.change':
       return t('Scenario changed');
     case 'ai.people':

@@ -1069,6 +1069,8 @@ export interface Methods {
   'flows.runs': [{ id: string }, { runs: FlowRun[] }];
   'flows.try': [{ flow: Flow; event?: string; answers?: Record<string, string> }, { steps: FlowStep[] }];
   'flows.speak': [{ text: string; volume: number }, Record<string, never>];
+  'flows.run': [{ flow: Flow; event?: string; cam?: FlowCam; plate?: string; accept?: boolean }, { run: number }];
+  'flows.stop': [{ run: number }, Record<string, never>];
   'ai.vehicles.list': [{ query?: string }, { vehicles: FleetVehicle[] }];
   'ai.vehicles.set': [{ vehicles: Omit<FleetVehicle, 'id' | 'created'>[] }, { added: number; updated: number }];
   'ai.vehicles.delete': [{ id: number }, Record<string, never>];
@@ -1356,6 +1358,7 @@ export interface Notifications {
   'ai.plates.changed': Record<string, never>;
   'ai.people.changed': Record<string, never>;
   'flows.changed': { id: string };
+  'flows.progress': FlowProgress;
   'backup.status': BackupInfo;
   'backup.signInFailed': { kind: BackupDriveKind; error: string };
   'tools.speed': ToolsSpeedState;
@@ -1402,6 +1405,7 @@ export type Notification =
   | { method: 'ai.plates.changed'; params: Record<string, never> }
   | { method: 'ai.people.changed'; params: Record<string, never> }
   | { method: 'flows.changed'; params: { id: string } }
+  | { method: 'flows.progress'; params: FlowProgress }
   | { method: 'handover.receive.changed'; params: Record<string, never> };
 
 /** Error codes. `message` is always an English sentence usable as a t() key. */
@@ -2732,6 +2736,8 @@ export interface FlowNode {
   x: number;
   y: number;
   cfg: FlowCfg;
+  /** Switched off by the user: an event starts nothing, another block is passed over. */
+  off?: boolean;
 }
 export interface FlowEdge {
   id: string;
@@ -2751,7 +2757,7 @@ export interface Flow {
 }
 export interface FlowProblem {
   node?: string;
-  code: 'no_camera' | 'no_event' | 'not_an_event' | 'event_inside' | 'unreachable' | 'empty' | 'zone_many_cameras' | 'no_action' | 'open_branch';
+  code: 'no_camera' | 'no_event' | 'not_an_event' | 'event_inside' | 'unreachable' | 'empty' | 'zone_many_cameras' | 'event_off' | 'no_action' | 'open_branch';
   field?: string;
   port?: string;
   warning?: boolean;
@@ -2769,6 +2775,8 @@ export interface FlowStep {
   port?: string;
   note?: string;
   error?: string;
+  /** The block is switched off. */
+  skip?: boolean;
   /** Since the run began. */
   ms: number;
 }
@@ -2779,6 +2787,19 @@ export interface FlowRun {
   cam: FlowCam;
   steps: FlowStep[];
   done: boolean;
+  /** Run by hand. */
+  test?: boolean;
+}
+/** A run under way: node begins, step ended, or (end) all is over; done: it was not stopped. */
+export interface FlowProgress {
+  run: number;
+  flow: string;
+  cam: FlowCam;
+  test?: boolean;
+  node?: string;
+  step?: FlowStep;
+  end?: boolean;
+  done?: boolean;
 }
 export interface FlowState extends Flow {
   problems: FlowProblem[];

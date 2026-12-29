@@ -1,15 +1,17 @@
 <script lang="ts">
   // One scenario: blocks on the left, the drawing, and what is chosen on the right.
-  import type { FlowNode, FlowRun, FlowState, FlowStep } from '../../core/index.ts';
+  import { untrack } from 'svelte';
+  import type { FlowCam, FlowNode, FlowRun, FlowState, FlowStep } from '../../core/index.ts';
   import { t, currentLanguage } from '../../lib/i18n.svelte.ts';
   import { app } from '../../lib/app.svelte.ts';
   import { aiErrorText } from '../../lib/ai-text.ts';
   import { clockLabel, dayLabel } from '../../lib/dates.ts';
   import { toast } from '../../lib/toast.svelte.ts';
   import { flows, didActions } from '../../lib/flows/flows.svelte.ts';
-  import { isFirst, nextSpot, nodeOf, portsOf, problems, sendsOf, startOf, type Spot } from '../../lib/flows/graph.ts';
-  import { answered, camName, iconOf, phrase, portText, problemText, story, titleOf, toneOf, type Line } from '../../lib/flows/blocks.ts';
+  import { isFirst, nextSpot, nodeOf, portsOf, problems, sendsOf, startOf, usesPlate, type Spot } from '../../lib/flows/graph.ts';
+  import { answered, camKey, camName, iconOf, phrase, portText, problemText, story, titleOf, toneOf, type Line } from '../../lib/flows/blocks.ts';
   import Dialog from '../Dialog.svelte';
+  import AIChannelDialog from '../AIChannelDialog.svelte';
   import FlowBlockForm from './FlowBlockForm.svelte';
   import FlowCanvas from './FlowCanvas.svelte';
   import FlowIcon from './FlowIcon.svelte';
@@ -18,6 +20,7 @@
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import Undo from '@lucide/svelte/icons/undo-2';
   import Redo from '@lucide/svelte/icons/redo-2';
+  import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import Play from '@lucide/svelte/icons/play';
   import Save from '@lucide/svelte/icons/save';
   import Plus from '@lucide/svelte/icons/plus';
@@ -25,6 +28,7 @@
   import Copy from '@lucide/svelte/icons/copy';
   import Trash from '@lucide/svelte/icons/trash';
   import Flag from '@lucide/svelte/icons/flag';
+  import CirclePause from '@lucide/svelte/icons/circle-pause';
   import CircleCheck from '@lucide/svelte/icons/circle-check';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 
@@ -61,7 +65,7 @@
   // ---- saving ----
   let busy = $state(false);
   let error = $state('');
-  let go = $state.raw<{ flow: FlowState; mode: 'on' | 'save' | 'fix' } | null>(null);
+  let go = $state.raw<{ flow: FlowState; mode: 'on' | 'save' | 'fix' | 'run' } | null>(null);
   let stopping = $state(false);
   let leaving = $state(false);
   let after: (() => void) | null = null;
@@ -136,27 +140,74 @@
   }
 
   // ---- trying ----
-  const firsts = $derived(f.edges.filter((e) => e.from === startOf(f).id).map((e) => nodeOf(f, e.to)!));
+  const firsts = $derived(f.edges.filter((e) => e.from === startOf(f).id).map((e) => nodeOf(f, e.to)!).filter((n) => !n.off));
   let event = $state('');
   let answers = $state<Record<string, string>>({});
+  /** 'real' does the work once; 'sim' only shows the way. */
+  let mode = $state<'real' | 'sim'>('real');
+  let camPick = $state('');
+  let plate = $state('51A12345');
+  const cams = $derived(startOf(f).cfg.cams ?? []);
+  const runCam = $derived<FlowCam | undefined>(cams.find((c) => camKey(c) === camPick) ?? cams[0]);
   let tried = $state.raw<FlowStep[]>([]);
   let tryError = $state('');
   const from = $derived(firsts.some((n) => n.id === event) ? event : (firsts[0]?.id ?? ''));
   let seq = 0;
   $effect(() => {
-    if (flows.tab !== 'try' || !from || !app.core) return;
+    if (flows.tab !== 'try' || mode !== 'sim' || !from || !app.core) return;
     const n = ++seq;
     app.core.tryFlow($state.snapshot(f), from, $state.snapshot(answers)).then(
       (l) => {
         if (n !== seq || flows.tab !== 'try') return;
         tried = l;
-        flows.steps = l;
-        flows.runId = null;
+        // A changed answer shows its way at once; Run plays it.
+        if (!untrack(() => flows.live)) {
+          flows.steps = l;
+          flows.runId = null;
+        }
         tryError = '';
       },
       (e) => (tryError = aiErrorText(e)),
     );
   });
+
+  function tryIt(k: 'real' | 'sim' = mode) {
+    if (errors.length) {
+      toast(t('Fix what is marked first, then try it.'), { kind: 'danger' });
+      return summary();
+    }
+    if (k === 'real' && sendsOf(f).length) return void (go = { flow: { ...copy(true), problems: [], needs: [], sends: [] }, mode: 'run' });
+    void begin(k, false);
+  }
+  async function begin(k: 'real' | 'sim', accept: boolean) {
+    go = null;
+    if (!app.core || !from) return;
+    flows.clearRun();
+    mode = k;
+    flows.tab = 'try';
+    if (k === 'real') return flows.run(from, runCam, f.nodes.some(usesPlate) ? plate.trim() : '', accept);
+    try {
+      await flows.simulate(await app.core.tryFlow($state.snapshot(f), from, $state.snapshot(answers)));
+    } catch (e) {
+      tryError = aiErrorText(e);
+    }
+  }
+  function setMode(k: 'real' | 'sim') {
+    flows.clearRun();
+    mode = k;
+  }
+
+  // ---- the cameras' own AI ----
+  let aiCam = $state.raw<FlowCam | null>(null);
+  async function resume() {
+    try {
+      await app.core!.aiPause(false);
+      toast(t('Monitoring is running again.'));
+      await flows.load();
+    } catch (e) {
+      error = aiErrorText(e);
+    }
+  }
 
   // ---- past runs ----
   let runs = $state.raw<FlowRun[] | null>(null);
@@ -179,7 +230,7 @@
     flows.tab = k;
   }
   const result = (r: FlowRun) => {
-    if (!r.done) return t('Running');
+    if (!r.done) return t('Stopped');
     const l = didActions(f, r).map((n) => phrase(n, d));
     return l.length ? l.join('; ') : t('Nothing had to be done');
   };
@@ -201,8 +252,8 @@
       {#if n}
         <li>
           <FlowIcon icon={iconOf(n)} tone={toneOf(n.type)} small />
-          <div><b>{s.port && portsOf(f, n).length > 1 ? answered(n, s.port, isFirst(f, n.id), d) : titleOf(n, isFirst(f, n.id), d)}</b>
-            {#if s.note}<span>{s.note}</span>{/if}{#if s.error}<span class="bad">{t(s.error)}</span>{/if}</div>
+          <div><b>{s.port && !s.skip && portsOf(f, n).length > 1 ? answered(n, s.port, isFirst(f, n.id), d) : titleOf(n, isFirst(f, n.id), d)}</b>
+            {#if s.skip}<span>{t('Off: passed over')}</span>{/if}{#if s.note}<span>{s.note}</span>{/if}{#if s.error}<span class="bad">{t(s.error)}</span>{/if}</div>
           {#if times}<time>{secs(s.ms)}</time>{/if}
         </li>
       {/if}
@@ -218,18 +269,19 @@
     <button class="vn-btn vn-btn--ghost vn-btn--icon" disabled={!flows.future.length} aria-label={t('Redo')} title={t('Redo')} onclick={() => flows.redo()}><Redo /></button>
     <span class="bar__gap"></span>
     <button class="bar__state" class:bar__state--bad={errors.length} onclick={summary}>{#if errors.length}<TriangleAlert />{t('{count, plural, one {# thing to fix} other {# things to fix}}', { count: errors.length })}{:else}<CircleCheck />{t('Ready to run')}{/if}</button>
-    <button class="vn-btn" disabled={!firsts.length} aria-pressed={flows.tab === 'try'} onclick={() => { tab('try'); sheet = 'insp'; }}><Play />{t('Try it')}</button>
+    <button class="vn-btn" disabled={!firsts.length || flows.live?.state === 'running'} onclick={() => tryIt()}>{#if flows.live?.state === 'running'}<LoaderCircle class="app-spin" />{:else}<Play />{/if}{t('Try it')}</button>
     <button class="vn-btn vn-btn--primary" disabled={busy || (!flows.dirty && !!f.id)} onclick={() => void save()}><Save />{!flows.dirty && f.id ? t('Saved') : t('Save')}</button>
-    <label class="vn-switch"><input type="checkbox" role="switch" checked={f.on} disabled={busy} onclick={(e) => { e.preventDefault(); void toggle(); }} /><span class="vn-switch__track"></span>{f.on ? t('On') : t('Off')}</label>
+    <label class="vn-switch bar__on"><input type="checkbox" role="switch" checked={f.on} disabled={busy} onclick={(e) => { e.preventDefault(); void toggle(); }} /><span class="vn-switch__track"></span><span>{f.on ? t('Scenario is on') : t('Scenario is off')}</span></label>
   </header>
   {#if error}<div class="vn-banner vn-banner--danger ed__error" role="alert"><TriangleAlert /><div>{error}</div><button class="vn-btn vn-btn--ghost vn-btn--icon" aria-label={t('Close')} onclick={() => (error = '')}><X /></button></div>{/if}
+  {#if flows.paused}<div class="vn-banner vn-banner--warn ed__error"><CirclePause /><div>{t('AI monitoring is paused, so no scenario starts by itself.')}</div><button class="vn-btn" onclick={() => void resume()}><Play />{t('Resume')}</button></div>{/if}
   <div class="ed__body">
     <aside class="pal" aria-label={t('Blocks')}>
       <div class="pal__head"><h3>{t('Blocks')}</h3><button class="vn-btn vn-btn--ghost vn-btn--icon only-sm" aria-label={t('Close')} onclick={() => (sheet = '')}><X /></button></div>
       <p class="pal__hint">{t('Drag onto a wire or the ground, or click to add below.')}</p>
       <FlowPalette ondown={(p, e) => canvas?.take(p, e)} onpick={(p) => canvas?.addSmart(p)} />
     </aside>
-    <FlowCanvas bind:this={canvas} onpicker={open} />
+    <FlowCanvas bind:this={canvas} onpicker={open} onrerun={() => tryIt(flows.live?.kind)} />
     <button class="vn-btn vn-btn--primary add-sm only-sm" onclick={() => (sheet = 'pal')}><Plus />{t('Add a block')}</button>
     <aside class="insp" aria-label={t('Details')}>
       <div class="vn-tabs" role="tablist">
@@ -240,15 +292,32 @@
       </div>
       <div class="insp__body">
         {#if flows.tab === 'try'}
-          <p class="muted">{t('Choose what each block finds and see which way it goes. Nothing is sent, played or saved.')}</p>
+          <div class="vn-seg" role="group" aria-label={t('Try it')}>
+            <button aria-pressed={mode === 'real'} onclick={() => setMode('real')}>{t('Run for real')}</button>
+            <button aria-pressed={mode === 'sim'} onclick={() => setMode('sim')}>{t('Simulate')}</button>
+          </div>
+          <p class="muted">{mode === 'real' ? t('As if the camera had just seen it: every block does its work once, the speaker plays and messages are sent. The scenario need not be on.') : t('Choose what each block finds and see which way it goes. Nothing is sent, played or saved.')}</p>
           {#if firsts.length > 1}
             <div class="vn-field"><label for="flow-try">{t('Starts with')}</label>
               <select id="flow-try" class="vn-input" value={from} onchange={(e) => (event = e.currentTarget.value)}>{#each firsts as n (n.id)}<option value={n.id}>{titleOf(n, true, d)}</option>{/each}</select></div>
           {/if}
           {#if tryError}<div class="vn-banner vn-banner--danger" role="alert"><div>{tryError}</div></div>{/if}
+          {#if mode === 'real'}
+            {#if cams.length > 1}
+              <div class="vn-field"><label for="flow-try-cam">{t('Camera')}</label>
+                <select id="flow-try-cam" class="vn-input" value={runCam ? camKey(runCam) : ''} onchange={(e) => (camPick = e.currentTarget.value)}>{#each cams as c (camKey(c))}<option value={camKey(c)}>{camName(d, c)}</option>{/each}</select></div>
+            {/if}
+            {#if f.nodes.some(usesPlate)}
+              <div class="vn-field"><label for="flow-try-plate">{t('Plate')}</label><input id="flow-try-plate" class="vn-input" maxlength="20" bind:value={plate} /><span class="vn-field__help">{t('Stands for the plate the camera would read.')}</span></div>
+            {/if}
+          {/if}
+          <button class="vn-btn vn-btn--primary" disabled={flows.live?.state === 'running'} onclick={() => tryIt()}>{#if flows.live?.state === 'running'}<LoaderCircle class="app-spin" />{t('Running')}{:else}<Play />{mode === 'real' ? t('Run once') : t('Play the simulation')}{/if}</button>
+          {#if mode === 'real'}
+            {#if flows.steps?.length}<h4>{t('What it did')}</h4>{@render log(flows.steps, true)}{/if}
+          {:else}
           {#each tried as s (s.node)}
             {@const n = nodeOf(f, s.node)}
-            {#if n && portsOf(f, n).length > 1}
+            {#if n && !n.off && portsOf(f, n).length > 1}
               <div class="ask"><b>{titleOf(n, isFirst(f, n.id), d)}</b>
                 <div class="vn-seg" role="group" aria-label={titleOf(n, false, d)}>
                   {#each portsOf(f, n) as p (p)}<button aria-pressed={s.port === p} onclick={() => (answers = { ...answers, [n.id]: p })}>{portText(n, p)}</button>{/each}
@@ -257,6 +326,7 @@
           {/each}
           <h4>{t('It would go this way')}</h4>
           {@render log(tried, false)}
+          {/if}
         {:else if flows.tab === 'runs'}
           {#if !f.id || runs?.length === 0}
             <p class="muted">{t('It has not run yet. Runs appear here, newest first, and stay for looking back.')}</p>
@@ -265,7 +335,7 @@
             {#each runs as r (r.id)}
               <div class="run" class:run--sel={flows.runId === r.id}>
                 <button aria-pressed={flows.runId === r.id} onclick={() => show(r)}>
-                  <b>{clockLabel(r.at, currentLanguage(), true)} · {dayLabel(r.at, currentLanguage())}</b><span>{camName(d, r.cam)}</span><span>{result(r)}</span>
+                  <b>{clockLabel(r.at, currentLanguage(), true)} · {dayLabel(r.at, currentLanguage())}{#if r.test}{' '}<span class="vn-badge">{t('Test run')}</span>{/if}</b><span>{camName(d, r.cam)}</span><span>{result(r)}</span>
                   {#if failed(r)}<span class="bad">{t('{count, plural, one {# block failed} other {# blocks failed}}', { count: failed(r) })}</span>{/if}
                 </button>
                 {#if flows.runId === r.id}{@render log(r.steps, true)}{/if}
@@ -274,10 +344,13 @@
           {/if}
         {:else if node}
           <div class="head"><FlowIcon icon={iconOf(node)} tone={toneOf(node.type)} /><h3>{titleOf(node, isFirst(f, node.id), d)}</h3></div>
+          {#if node.type !== 'start' && node.type !== 'end'}
+            <label class="vn-switch use"><span><b>{t('Use this block')}</b><small>{!node.off ? t('Does its work when a run gets here') : isFirst(f, node.id) ? t('Off: does not start it') : t('Off: passed over')}</small></span><input type="checkbox" role="switch" aria-label={t('Use this block')} checked={!node.off} onchange={() => flows.flip(node.id)} /><span class="vn-switch__track"></span></label>
+          {/if}
           {#each mine as p (p.code + (p.port ?? '') + (p.field ?? ''))}
             <div class="vn-banner vn-banner--warn"><TriangleAlert /><div>{problemText(f, p, d)}</div></div>
           {/each}
-          {#key node.id}<FlowBlockForm {node} />{/key}
+          {#key node.id}<FlowBlockForm {node} onai={(c) => (aiCam = c)} />{/key}
           {#if node.type !== 'start'}
             <div class="foot">
               {#if node.type !== 'end'}<button class="vn-btn" disabled={flows.full} onclick={() => duplicate(node)}><Copy />{t('Duplicate')}</button>{/if}
@@ -304,7 +377,8 @@
 <Dialog open={!!spot} title={t('Choose a block')} onclose={() => (spot = null)}>
   {#if spot}<FlowPalette {place} onpick={add} />{/if}
 </Dialog>
-<FlowTurnOn {go} onclose={() => { go = null; after = null; }} ondone={done} />
+<FlowTurnOn {go} onclose={() => { go = null; after = null; }} ondone={done} onrun={() => void begin('real', true)} onsim={() => void begin('sim', false)} />
+{#if aiCam}<AIChannelDialog open deviceId={aiCam.device} channel={aiCam.channel} onclose={() => (aiCam = null)} onsaved={() => void flows.loadZones()} />{/if}
 
 <Dialog open={stopping} size="sm" title={t('Save and turn it off?')} onclose={() => { stopping = false; after = null; }}>
   <p>{t('This scenario is on, but something in it still has to be fixed. Saved like this it is turned off, and does nothing until you turn it on again.')}</p>
@@ -331,7 +405,12 @@
   .bar__state:hover { background: var(--bg-200); }
   .bar__state--bad { color: var(--warn); }
   .bar__state :global(svg) { width: 16px; height: 16px; }
-  .bar .vn-switch { margin-left: var(--space-2); font-weight: 600; gap: var(--space-2); min-width: 72px; }
+  .bar__on { margin-left: var(--space-2); gap: var(--space-2); font-weight: 600; white-space: nowrap; }
+  .use { justify-content: space-between; padding: 10px 12px; border: 1px solid var(--line-100); border-radius: var(--radius-md); }
+  .use > span:first-child { min-width: 0; }
+  .use b, .use small { display: block; font-size: 13px; line-height: 18px; }
+  .use b { font-weight: 600; }
+  .use small { color: var(--ink-muted); }
   .ed__error { align-items: center; margin: var(--space-2) var(--space-4); }
   .ed__error div { flex: 1; }
   .ed__body { flex: 1; min-height: 0; display: flex; position: relative; }
@@ -347,6 +426,7 @@
   .insp__body { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-4); }
   .insp .vn-field label { font-size: 13px; font-weight: 600; }
   .insp .vn-seg { align-self: flex-start; }
+  .insp__body > .vn-btn { align-self: flex-start; }
   .muted { margin: 0; font-size: 13px; line-height: 19px; color: var(--ink-muted); }
   .head { display: flex; align-items: center; gap: var(--space-3); }
   .head h3 { overflow-wrap: anywhere; }

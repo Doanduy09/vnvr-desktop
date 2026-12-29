@@ -70,7 +70,7 @@ func (a *App) StartFlows(ctx context.Context, say *speech.Speaker) (stop func())
 	} else if err != nil && !errors.Is(err, store.ErrNotFound) {
 		a.log.Error("flows: saved scenarios cannot be read", "err", err)
 	}
-	h.eng = flows.New(flows.Options{Deps: flowDeps{h}, OnRun: h.ran, Logger: a.log, Paused: func() bool {
+	h.eng = flows.New(flows.Options{Deps: flowDeps{h}, OnRun: h.ran, OnProgress: func(p flows.Progress) { a.notify(rpc.NotifyFlowsProgress, p) }, Logger: a.log, Paused: func() bool {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
 		return ai.Paused(ctx, a.d.Store) || a.Away()
@@ -89,6 +89,8 @@ func (a *App) registerFlows(s *rpc.Server) {
 	s.Handle(rpc.MethodFlowsRuns, a.flowsRuns)
 	s.Handle(rpc.MethodFlowsTry, a.flowsTry)
 	s.Handle(rpc.MethodFlowsSpeak, a.flowsSpeak)
+	s.Handle(rpc.MethodFlowsRun, a.flowsRun)
+	s.Handle(rpc.MethodFlowsStop, a.flowsStop)
 }
 
 // ---- what happens, told to the engine ----
@@ -207,7 +209,21 @@ func (h *flowHost) fresh(e model.Event) bool {
 
 func (a *App) flowPlate(deviceID string, channel int, msg proto.Message) {
 	if h := a.flows.Load(); h != nil && msg.Plate != "" {
+		h.eng.Plate(flows.PlateSeen{Cam: flows.Cam{Device: deviceID, Channel: channel}, Key: msg.Key, At: msg.End, Text: msg.Plate, Final: true})
 		h.eng.Observe(flows.Event{Type: flows.Plate, Cam: flows.Cam{Device: deviceID, Channel: channel}, At: msg.End, Plate: msg.Plate, Picture: msg.Vehicle()})
+	}
+}
+
+// FlowTracks is ai.Options.Plates: plates read of vehicles still in view.
+func (a *App) FlowTracks(deviceID string, channel int, msg proto.Message) {
+	h := a.flows.Load()
+	if h == nil {
+		return
+	}
+	for _, b := range msg.Boxes {
+		if b.Plate != "" {
+			h.eng.Plate(flows.PlateSeen{Cam: flows.Cam{Device: deviceID, Channel: channel}, Key: b.ID, At: msg.Start, Text: b.Plate})
+		}
 	}
 }
 
@@ -261,6 +277,24 @@ func (d flowDeps) Ask(ctx context.Context, service, question string, jpg []byte)
 		return flows.No, x.Reason, err
 	}
 	return flows.Unsure, x.Reason, err
+}
+
+func (d flowDeps) ReadsPlates(ctx context.Context, c flows.Cam) bool {
+	cs, err := ai.GetSettings(ctx, d.h.a.d.Store, c.Device, c.Channel)
+	return err == nil && cs.Enabled && cs.Plates
+}
+
+func (d flowDeps) Word(ctx context.Context, what string) string {
+	vi := d.h.a.speechLanguage(ctx) == "vi"
+	switch {
+	case what == flows.Plate && vi:
+		return "chưa đọc được biển số"
+	case what == flows.Plate:
+		return "plate not read"
+	case vi:
+		return "người chưa nhận ra"
+	}
+	return "somebody not recognised"
 }
 
 func (d flowDeps) Listed(ctx context.Context, plate, group string) (bool, error) {
@@ -387,6 +421,9 @@ func flowSends(f flows.Flow) []string {
 	out := []string{}
 	for _, n := range f.Nodes {
 		t := n.Type
+		if n.Off {
+			continue
+		}
 		if (t == flows.Ask || t == flows.Zalo || t == flows.Tele || t == flows.Hook || t == flows.Speak && n.Cfg.Where == flows.OnRemote) && !slices.Contains(out, t) {
 			out = append(out, t)
 		}
@@ -406,6 +443,8 @@ func finds(classes []string, class string) bool {
 // flowNeeds lists what the cameras of f lack.
 func (a *App) flowNeeds(ctx context.Context, f flows.Flow) []rpc.FlowNeed {
 	out := []rpc.FlowNeed{}
+	// A block switched off needs nothing.
+	f.Nodes = slices.DeleteFunc(slices.Clone(f.Nodes), func(n flows.Node) bool { return n.Off })
 	var cams []flows.Cam
 	for _, n := range f.Nodes {
 		if n.Type == flows.Start {
@@ -470,7 +509,12 @@ func (a *App) flowNeeds(ctx context.Context, f flows.Flow) []rpc.FlowNeed {
 					need.What = "people"
 				}
 			default:
-				continue
+				if !n.UsesPlate() {
+					continue
+				}
+				if !cs.Plates {
+					need.What = "plates"
+				}
 			}
 			if !cs.Enabled && !off {
 				off = true
@@ -664,6 +708,62 @@ func (a *App) flowsTry(_ context.Context, _ *rpc.Session, raw json.RawMessage) (
 		return nil, invalid("Invalid parameters")
 	}
 	return rpc.FlowsTryResult{Steps: flows.Try(p.Flow, p.Event, p.Answers)}, nil
+}
+
+func (a *App) flowsRun(ctx context.Context, x *rpc.Session, raw json.RawMessage) (any, error) {
+	var p rpc.FlowsRunParams
+	h, err := a.needFlows(raw, &p)
+	if err != nil {
+		return nil, err
+	}
+	f := p.Flow
+	if f.ID == "" {
+		f.ID = "new"
+	}
+	if f.Normalize() != nil || len(p.Plate) > 20 {
+		return nil, invalid("Invalid parameters")
+	}
+	f.On = true
+	if !f.Ready() {
+		return nil, invalid("Finish the scenario before running it.")
+	}
+	if err := a.allowFlow(x, rpc.MethodFlowsRun, f, p.Accept); err != nil {
+		return nil, err
+	}
+	var c flows.Cam
+	for _, n := range f.Nodes {
+		if n.Type == flows.Start {
+			c = n.Cfg.Cams[0]
+			for _, e := range f.Edges {
+				if p.Event == "" && e.From == n.ID {
+					if i := slices.IndexFunc(f.Nodes, func(n flows.Node) bool { return n.ID == e.To }); !f.Nodes[i].Off {
+						p.Event = e.To
+					}
+				}
+			}
+		}
+	}
+	if p.Cam != nil {
+		c = *p.Cam
+	}
+	id, err := h.eng.Test(f, p.Event, c, p.Plate)
+	if errors.Is(err, flows.ErrBusy) {
+		return nil, invalid("Too many scenarios are running. Try again in a moment.")
+	} else if err != nil {
+		return nil, invalid("Invalid parameters")
+	}
+	a.audit(ctx, x, "flows.test", f.Name, map[string]any{"sends": flowSends(f)})
+	return rpc.FlowsRunResult{Run: id}, nil
+}
+
+func (a *App) flowsStop(_ context.Context, _ *rpc.Session, raw json.RawMessage) (any, error) {
+	var p rpc.FlowsStopParams
+	h, err := a.needFlows(raw, &p)
+	if err != nil {
+		return nil, err
+	}
+	h.eng.Stop(p.Run)
+	return struct{}{}, nil
 }
 
 func (a *App) flowsSpeak(ctx context.Context, _ *rpc.Session, raw json.RawMessage) (any, error) {

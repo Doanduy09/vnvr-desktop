@@ -33,6 +33,8 @@ func (f *fake) Picture(context.Context, Cam) ([]byte, error) {
 func (f *fake) Ask(_ context.Context, _, _ string, jpg []byte) (string, string, error) {
 	return f.answer, "because", f.askErr
 }
+func (f *fake) ReadsPlates(context.Context, Cam) bool   { return true }
+func (f *fake) Word(_ context.Context, w string) string { return "no " + w }
 func (f *fake) Listed(_ context.Context, plate, _ string) (bool, error) {
 	return plate == "51A12345", nil
 }
@@ -312,4 +314,151 @@ func TestTry(t *testing.T) {
 	if got := path(map[string]string{"h": No}); got != "p.yes h.no e. " {
 		t.Error(got)
 	}
+}
+
+// A test runs a flow that is off, for real, tells each block as it goes, and
+// can be stopped.
+func TestTest(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		d := &fake{hold: time.Hour}
+		var mu sync.Mutex
+		var said []string
+		var runs []Run
+		e := New(Options{Deps: d, Paused: func() bool { return true }, OnRun: func(r Run) { runs = append(runs, r) }, OnProgress: func(p Progress) {
+			mu.Lock()
+			defer mu.Unlock()
+			switch {
+			case p.End:
+				said = append(said, "end")
+			case p.Step != nil:
+				said = append(said, p.Node+"!")
+			default:
+				said = append(said, p.Node)
+			}
+		}})
+		defer e.Close()
+		f := Flow{ID: "f", Name: "F", Nodes: []Node{n("s", Start, Cfg{Cams: []Cam{cam}}), n("p", See, Cfg{Class: "person"}), n("k", Speak, Cfg{Text: "Hi"})}, Edges: wires("s.out>p p.yes>k")}
+		if err := f.Normalize(); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.Test(f, "k", cam, ""); err == nil {
+			t.Error("began at a block that is no event")
+		}
+		if _, err := e.Test(f, "p", Cam{"other", 1}, ""); err == nil {
+			t.Error("ran on a camera it does not have")
+		}
+		if _, err := e.Test(f, "p", cam, ""); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		if got := strings.Join(said, " "); got != "p p! k k! end" {
+			t.Error(got)
+		}
+		if got := d.list(); len(got) != 1 || got[0] != "speak:computer:Hi" || !runs[0].Test || !runs[0].Done {
+			t.Errorf("%v %+v", got, runs)
+		}
+		f.Nodes[2] = n("k", Face, Cfg{Wait: 100})
+		f.Edges = wires("s.out>p p.yes>k")
+		id, _ := e.Test(f, "p", cam, "")
+		synctest.Wait()
+		e.Stop(id)
+		synctest.Wait()
+		if len(runs) != 2 || runs[1].Done {
+			t.Errorf("not stopped: %+v", runs)
+		}
+	})
+}
+
+// Blocks switched off: an event starts nothing, the rest is passed over.
+func TestOff(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		d := &fake{}
+		var last Run
+		e := New(Options{Deps: d, OnRun: func(r Run) { last = r }})
+		defer e.Close()
+		f := Flow{ID: "f", Name: "F", On: true, Nodes: []Node{n("s", Start, Cfg{Cams: []Cam{cam}}), n("p", See, Cfg{Class: "person"}), n("c", See, Cfg{Class: "car"}),
+			n("a", Face, Cfg{}), n("k", Speak, Cfg{}), n("m", Mark, Cfg{Label: "M"}), n("x", Mark, Cfg{Label: "known"})},
+			Edges: wires("s.out>p s.out>c p.yes>a c.yes>a a.stranger>k a.known>x k.out>m")}
+		f.Nodes[1].Off, f.Nodes[3].Off, f.Nodes[4].Off = true, true, true
+		if err := f.Normalize(); err != nil {
+			t.Fatal(err)
+		}
+		if !f.Ready() { // the speaker has no words, but is off
+			t.Fatal(f.Problems())
+		}
+		e.Set([]Flow{f})
+		e.Appear("1", Event{Cam: cam, At: time.Now(), Class: "person"})
+		synctest.Wait()
+		if len(d.list()) != 0 {
+			t.Error("started by a block that is off")
+		}
+		e.Appear("2", Event{Cam: cam, At: time.Now(), Class: "car"})
+		synctest.Wait()
+		if got := d.list(); got[len(got)-1] != "mark:M" || slices.Contains(got, "mark:known") {
+			t.Error(got)
+		}
+		if len(last.Steps) != 4 || !last.Steps[1].Skip || !last.Steps[2].Skip || last.Steps[3].Skip {
+			t.Errorf("%+v", last.Steps)
+		}
+		if s := Try(f, "p", nil); len(s) != 4 || s[0].Node != "c" || s[1].Port != Stranger || !s[1].Skip {
+			t.Errorf("%+v", s)
+		}
+		f.Nodes[2].Off = true
+		if f.Ready() {
+			t.Error("ready with nothing to start it")
+		}
+	})
+}
+
+// {plate} is filled in whatever began the run: read while the vehicle is in
+// view, given up on in time, and never that of a parked one.
+func TestPlateWait(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		d := &fake{}
+		e := New(Options{Deps: d})
+		defer e.Close()
+		f := Flow{ID: "f", Name: "F", On: true, Nodes: []Node{n("s", Start, Cfg{Cams: []Cam{cam}}), n("v", See, Cfg{Class: "vehicle"}), n("p", See, Cfg{Class: "person"}),
+			n("k", Speak, Cfg{Text: "Xe {plate}"})}, Edges: wires("s.out>v s.out>p v.yes>k p.yes>k")}
+		if err := f.Normalize(); err != nil {
+			t.Fatal(err)
+		}
+		e.Set([]Flow{f})
+		last := func() string {
+			synctest.Wait()
+			l := d.list()
+			if len(l) == 0 {
+				return ""
+			}
+			return l[len(l)-1]
+		}
+		e.Plate(PlateSeen{Cam: cam, Key: 1, At: time.Now(), Text: "30A11111"}) // parked
+		time.Sleep(time.Minute)
+		began := time.Now()
+		e.Plate(PlateSeen{Cam: cam, Key: 1, At: began, Text: "30A11111"})
+		e.Appear("1", Event{Cam: cam, At: began, Class: "vehicle"})
+		time.Sleep(2 * time.Second)
+		e.Plate(PlateSeen{Cam: cam, Key: 2, At: time.Now(), Text: "51A12346"})
+		time.Sleep(time.Second)
+		e.Plate(PlateSeen{Cam: cam, Key: 2, At: time.Now(), Text: "51A12345"})
+		if last() != "" {
+			t.Error("did not let it settle")
+		}
+		time.Sleep(time.Second)
+		if got := last(); got != "speak:computer:Xe 5 1 A, 1 2 3 4 5" {
+			t.Error(got)
+		}
+		time.Sleep(10 * time.Minute)
+		e.Appear("2", Event{Cam: cam, At: time.Now(), Class: "vehicle"})
+		time.Sleep(16 * time.Second)
+		if got := last(); got != "speak:computer:Xe no plate" {
+			t.Error(got)
+		}
+		time.Sleep(time.Minute)
+		e.Appear("3", Event{Cam: cam, At: time.Now(), Class: "person"})
+		e.Plate(PlateSeen{Cam: cam, Key: 9, At: time.Now(), Text: "59X123456", Final: true})
+		time.Sleep(time.Second)
+		if got := last(); got != "speak:computer:Xe 5 9 X 1, 2 3 4 5 6" {
+			t.Error(got)
+		}
+	})
 }

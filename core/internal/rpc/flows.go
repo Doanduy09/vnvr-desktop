@@ -13,9 +13,14 @@ const (
 	MethodFlowsRuns   = "flows.runs"
 	MethodFlowsTry    = "flows.try"
 	MethodFlowsSpeak  = "flows.speak"
+	MethodFlowsRun    = "flows.run"
+	MethodFlowsStop   = "flows.stop"
 
 	// NotifyFlows carries FlowsChanged after a run or a change.
 	NotifyFlows = "flows.changed"
+	// NotifyFlowsProgress carries a flows.Progress for each block that begins
+	// or ends, and one when the run is over.
+	NotifyFlowsProgress = "flows.progress"
 )
 
 // FlowNeed is something a camera lacks for a scenario to work there.
@@ -86,6 +91,27 @@ type FlowsTryResult struct {
 type FlowsSpeakParams struct {
 	Text   string `json:"text"`
 	Volume int    `json:"volume"`
+}
+
+// FlowsRunParams runs a scenario once, now, on or off, saved or not: Event
+// (a block right after Start; default the first) counts as having happened on
+// Cam (default the first camera). Its blocks do their work for real, so Accept
+// is needed when something leaves this computer. A flow with no id reports
+// its progress as "new".
+type FlowsRunParams struct {
+	Flow   flows.Flow `json:"flow"`
+	Event  string     `json:"event,omitempty"`
+	Cam    *flows.Cam `json:"cam,omitempty"`
+	Plate  string     `json:"plate,omitempty"`
+	Accept bool       `json:"accept,omitempty"`
+}
+
+type FlowsRunResult struct {
+	Run int64 `json:"run"`
+}
+
+type FlowsStopParams struct {
+	Run int64 `json:"run"`
 }
 
 type FlowsChanged struct {

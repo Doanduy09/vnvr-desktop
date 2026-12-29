@@ -134,6 +134,14 @@ type Node struct {
 	X    float64 `json:"x"`
 	Y    float64 `json:"y"`
 	Cfg  Cfg     `json:"cfg"`
+	// Off: the user switched the block off. An event block then starts
+	// nothing; any other is passed over, along its main output.
+	Off bool `json:"off,omitempty"`
+}
+
+// UsesPlate reports whether the block works with the licence plate.
+func (n *Node) UsesPlate() bool {
+	return n.Type == List || blocks[n.Type].action && strings.Contains(n.Cfg.Text, "{plate}")
 }
 
 // Edge joins an output of a block to another block.
@@ -158,6 +166,7 @@ type Flow struct {
 type block struct {
 	event, check, action bool
 	ports                []string
+	main                 string // the output a block switched off goes on from; default the first
 }
 
 var blocks = map[string]block{
@@ -167,9 +176,9 @@ var blocks = map[string]block{
 	Plate:  {event: true, ports: []string{Yes}},
 	Device: {event: true, ports: []string{Yes}},
 	Clock:  {event: true, ports: []string{Yes}},
-	Face:   {check: true, ports: []string{Known, Stranger, Unsure}},
+	Face:   {check: true, ports: []string{Known, Stranger, Unsure}, main: Stranger},
 	Ask:    {check: true, ports: []string{Yes, No, Unsure}},
-	List:   {check: true, ports: []string{Yes, No}},
+	List:   {check: true, ports: []string{Yes, No}, main: No},
 	Hours:  {check: true, ports: []string{Yes, No}},
 	Snap:   {ports: []string{Out}},
 	Zalo:   {action: true, ports: []string{Out}},
@@ -225,6 +234,17 @@ func (f *Flow) ports(n *Node) []string {
 	return blocks[n.Type].ports
 }
 
+// main output of n.
+func (f *Flow) main(n *Node) string {
+	if m := blocks[n.Type].main; m != "" {
+		return m
+	}
+	if ps := f.ports(n); len(ps) > 0 {
+		return ps[0]
+	}
+	return ""
+}
+
 func bad(format string, a ...any) error {
 	return fmt.Errorf("%w: "+format, append([]any{ErrInvalid}, a...)...)
 }
@@ -256,6 +276,9 @@ func (f *Flow) Normalize() error {
 		ids[n.ID] = true
 		if n.Type == Start {
 			starts++
+		}
+		if n.Type == Start || n.Type == End {
+			n.Off = false
 		}
 		if err := n.Cfg.check(n.Type); err != nil {
 			return err
@@ -389,6 +412,7 @@ const (
 	Unreachable  = "unreachable"
 	Empty        = "empty" // Field is required
 	ZoneManyCams = "zone_many_cameras"
+	EventOff     = "event_off" // every block that could start it is off
 	NoAction     = "no_action"
 	OpenBranch   = "open_branch" // a warning
 )
@@ -434,8 +458,10 @@ func (f *Flow) Problems() []Problem {
 	if len(s.Cfg.Cams) == 0 {
 		out = append(out, Problem{Node: s.ID, Code: NoCamera})
 	}
-	if len(f.next(s.ID, Out)) == 0 {
+	if l := f.next(s.ID, Out); len(l) == 0 {
 		out = append(out, Problem{Node: s.ID, Code: NoEvent})
+	} else if !slices.ContainsFunc(l, func(n *Node) bool { return !n.Off }) {
+		out = append(out, Problem{Node: l[0].ID, Code: EventOff})
 	}
 	acts := false
 	for i := range f.Nodes {
@@ -448,7 +474,7 @@ func (f *Flow) Problems() []Problem {
 			out = append(out, Problem{Node: n.ID, Code: Unreachable})
 			continue
 		}
-		acts = acts || b.action
+		acts = acts || b.action && !n.Off
 		first := f.first(n.ID)
 		if first && !b.event {
 			out = append(out, Problem{Node: n.ID, Code: NotAnEvent})
@@ -458,10 +484,10 @@ func (f *Flow) Problems() []Problem {
 		if inside && b.event && (!b.check || first) {
 			out = append(out, Problem{Node: n.ID, Code: EventInside})
 		}
-		if k := n.Cfg.missing(n.Type); k != "" {
+		if k := n.Cfg.missing(n.Type); k != "" && !n.Off {
 			out = append(out, Problem{Node: n.ID, Code: Empty, Field: k})
 		}
-		if n.Cfg.Zone != "" && len(s.Cfg.Cams) > 1 && oneOf(n.Type, See, Behave) {
+		if !n.Off && n.Cfg.Zone != "" && len(s.Cfg.Cams) > 1 && oneOf(n.Type, See, Behave) {
 			out = append(out, Problem{Node: n.ID, Code: ZoneManyCams, Field: "zone"})
 		}
 		for _, p := range f.ports(n) {

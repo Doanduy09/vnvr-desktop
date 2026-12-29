@@ -96,6 +96,9 @@ type Options struct {
 	// Tracks, when set, gets what is in view on a watched channel (Watch),
 	// every analysed frame.
 	Tracks func(deviceID string, channel int, msg proto.Message)
+	// Plates, when set, gets the same of every channel, when a plate is read
+	// in it.
+	Plates func(deviceID string, channel int, msg proto.Message)
 	Logger *slog.Logger
 	// FPS is how many frames per second are analysed (5). Channels with a
 	// counting line get at least CountFPS.
@@ -929,7 +932,7 @@ func (m *Manager) session(ctx context.Context, k chanKey, f *feeder) error {
 	if len(zone.Lines(cs.Zones)) > 0 {
 		fps = max(fps, m.o.CountFPS)
 	}
-	hello := proto.Hello{V: proto.Version, Token: m.token, Channel: name, FPS: fps, Clock: clock, Format: m.o.Format, Filter: cs.Filter(), Rules: cs.activeRules(), Plates: cs.Plates, People: people, Tracks: m.o.Tracks != nil,
+	hello := proto.Hello{V: proto.Version, Token: m.token, Channel: name, FPS: fps, Clock: clock, Format: m.o.Format, Filter: cs.Filter(), Rules: cs.activeRules(), Plates: cs.Plates, People: people, Tracks: m.o.Tracks != nil || m.o.Plates != nil,
 		Models: f.res.uses, Scoped: len(cs.Models) > 0, Large: cs.Detail}
 	if err := json.NewEncoder(conn).Encode(hello); err != nil {
 		return err
@@ -1065,6 +1068,9 @@ func (c *channelEvents) handle(msg proto.Message) {
 			}
 		})
 	case proto.TypeTracks:
+		if m.o.Plates != nil && slices.ContainsFunc(msg.Boxes, func(b proto.TrackBox) bool { return b.Plate != "" }) {
+			m.o.Plates(c.k.device, c.k.channel, msg)
+		}
 		if m.o.Tracks != nil && m.watched(c.k) {
 			m.o.Tracks(c.k.device, c.k.channel, msg)
 		}

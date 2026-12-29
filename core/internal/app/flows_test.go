@@ -164,6 +164,16 @@ func TestFlows(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantCode(t, call(c, rpc.MethodFlowsTurn, rpc.FlowsTurnParams{ID: st.ID, On: true}, nil), rpc.CodeInvalid)
+	// Run by hand while off.
+	wantCode(t, call(c, rpc.MethodFlowsRun, rpc.FlowsRunParams{Flow: f}, nil), rpc.CodeInvalid) // not accepted
+	quiet := flows.Flow{ID: st.ID, Name: "Stranger", Nodes: []flows.Node{f.Nodes[0], f.Nodes[1], {ID: "m", Type: flows.Mark, Cfg: flows.Cfg{Label: "By hand"}}},
+		Edges: []flows.Edge{{ID: "1", From: "s", Port: "out", To: "p"}, {ID: "2", From: "p", Port: "yes", To: "m"}}}
+	if err := call(c, rpc.MethodFlowsRun, rpc.FlowsRunParams{Flow: quiet}, nil); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "a run by hand", func() bool {
+		return call(c, rpc.MethodFlowsRuns, rpc.FlowID{ID: st.ID}, &runs) == nil && len(runs.Runs) == 2 && runs.Runs[0].Test && len(runs.Runs[0].Steps) == 2
+	})
 	wantCode(t, call(c, rpc.MethodFlowsSpeak, rpc.FlowsSpeakParams{Text: "x", Volume: 50}, nil), rpc.CodeUnsupported)
 	if err := call(c, rpc.MethodFlowsRemove, rpc.FlowID{ID: st.ID}, nil); err != nil {
 		t.Fatal(err)

@@ -1,7 +1,7 @@
 // Scenarios of the mock core (docs/reference/scenarios.md): kept in memory,
 // with the checks and answers of the core.
 
-import { build, isFirst, nodeOf, portsOf, problems, sendsOf, startOf, tidy } from '../../lib/flows/graph.ts';
+import { build, isFirst, mainPort, nodeOf, portsOf, problems, sendsOf, startOf, tidy, usesPlate } from '../../lib/flows/graph.ts';
 import { defaultsOf } from '../../lib/flows/blocks.ts';
 import { templates } from '../../lib/flows/templates.ts';
 import { t } from '../../lib/i18n.svelte.ts';
@@ -61,11 +61,40 @@ export class MockFlows {
       },
       'flows.runs': (p: { id: string }) => ({ runs: structuredClone(this.runs.get(p.id) ?? []) }),
       'flows.try': (p: { flow: Flow; event: string; answers: Record<string, string> }) => ({ steps: walk(p.flow, p.event, p.answers ?? {}) }),
+      'flows.run': (p: { flow: Flow; event: string; cam?: FlowRun['cam']; accept?: boolean }) => {
+        const f = structuredClone(p.flow), run = ++this.runSeq, cam = p.cam ?? startOf(f).cfg.cams![0]!;
+        this.allow({ ...f, on: true }, p.accept);
+        void this.play(f, run, cam, walk(f, p.event, {}));
+        return { run };
+      },
+      'flows.stop': (p: { run: number }) => {
+        this.stopped.add(p.run);
+        return {};
+      },
       'flows.speak': async () => {
         await d.slow(900);
         return {};
       },
     };
+  }
+
+  private runSeq = 100;
+  private stopped = new Set<number>();
+  private async play(f: Flow, run: number, cam: FlowRun['cam'], way: FlowStep[]): Promise<void> {
+    const at = Date.now(), steps: FlowStep[] = [], base = { run, flow: f.id || 'new', cam, test: true };
+    for (const s of way) {
+      const type = nodeOf(f, s.node)!.type;
+      this.d.emit({ method: 'flows.progress', params: { ...base, node: s.node } });
+      await this.d.slow(type === 'ask' ? 1600 : type === 'speak' ? 1400 : 350);
+      if (this.stopped.has(run)) break;
+      const step = { ...s, ms: Date.now() - at };
+      steps.push(step);
+      this.d.emit({ method: 'flows.progress', params: { ...base, node: s.node, step } });
+    }
+    const done = !this.stopped.has(run);
+    if (f.id) this.runs.set(f.id, [{ id: run, flow: f.id, at: new Date(at).toISOString(), cam, steps, done, test: true }, ...(this.runs.get(f.id) ?? [])]);
+    this.d.emit({ method: 'flows.progress', params: { ...base, end: true, done } });
+    if (f.id) this.d.emit({ method: 'flows.changed', params: { id: f.id } });
   }
 
   private find(id: string): Flow {
@@ -90,12 +119,13 @@ export class MockFlows {
       const finds = list.filter((x) => models.includes(x.id)).flatMap((x) => x.classes);
       const has = (l: string[], cls: string) => (cls === 'vehicle' ? l.some((x) => VEHICLES.includes(x)) : l.includes(cls));
       for (const n of f.nodes) {
+        if (n.off) continue;
         const add = (what: FlowNeed['what'], more: Partial<FlowNeed> = {}) => res.push({ cam, node: n.id, what, ...more });
-        if (['see', 'behave', 'plate', 'face'].includes(n.type) && !this.d.enabled(cam.device, cam.channel) && !res.some((x) => x.what === 'ai' && x.cam === cam)) add('ai');
+        if ((['see', 'behave', 'face'].includes(n.type) || usesPlate(n)) && !this.d.enabled(cam.device, cam.channel) && !res.some((x) => x.what === 'ai' && x.cam === cam)) add('ai');
         const cls = n.cfg.class ?? '';
         if (n.type === 'see' && !has(finds, cls)) add('model', { class: cls });
         else if (n.type === 'see' && c.kinds.length && !has(c.kinds, cls)) add('kind', { class: cls });
-        if (n.type === 'plate' && !c.plates) add('plates');
+        if (usesPlate(n) && !c.plates) add('plates');
         if (n.type === 'face' && !c.people) add('people');
         if (n.type === 'behave' && !c.rules?.some((r) => r.type === n.cfg.rule)) add('rule', { rule: n.cfg.rule });
       }
@@ -135,7 +165,7 @@ export class MockFlows {
 /** The way a run takes, as Try of the core. */
 function walk(f: Flow, event: string, answers: Record<string, string>): FlowStep[] {
   const next = (id: string, port: string) => f.edges.filter((e) => e.from === id && e.port === port).map((e) => nodeOf(f, e.to)!);
-  let level = next(startOf(f).id, 'out');
+  let level = next(startOf(f).id, 'out').filter((n) => !n.off);
   level = [level.find((n) => n.id === event) ?? level[0]!].filter(Boolean);
   const seen = new Set<string>(), out: FlowStep[] = [];
   while (level.length) {
@@ -144,8 +174,8 @@ function walk(f: Flow, event: string, answers: Record<string, string>): FlowStep
       if (seen.has(n.id)) continue;
       seen.add(n.id);
       const ports = isFirst(f, n.id) || n.type !== 'start' ? portsOf(f, n) : [];
-      const port = ports.includes(answers[n.id] ?? '') ? answers[n.id]! : ports[0];
-      out.push({ node: n.id, port, ms: out.length });
+      const port = n.off ? mainPort(f, n) : ports.includes(answers[n.id] ?? '') ? answers[n.id]! : ports[0];
+      out.push({ node: n.id, port, ms: out.length, ...(n.off ? { skip: true } : {}) });
       if (port) more.push(...next(n.id, port));
     }
     level = more;

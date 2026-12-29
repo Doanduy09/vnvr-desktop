@@ -30,13 +30,18 @@ A scenario is a drawing: Start, one event, then checks that branch and actions. 
 
 Texts may hold `{camera}`, `{time}`, `{person}`, `{plate}`, `{answer}`.
 
-An unfinished scenario can be saved but not turned on. `problems` has `{node?, code, field?, port?, warning?}`: `no_camera`, `no_event`, `not_an_event`, `event_inside`, `unreachable`, `empty`, `zone_many_cameras` (a zone needs a single camera), `no_action`, `open_branch` (a warning).
+When the run did not begin with a `plate` event, `list` and a text with `{plate}` wait for the camera to read a plate: up to 15 s after a vehicle came into view, 5 s after anything else (not after `clock`). The plate of a vehicle parked there before is not taken for one that came. `needs` then includes `plates`. A plate or person nobody knows is written as “plate not read” or “somebody not recognised”. `speak` reads a plate sign by sign.
+
+A node may have `off: true` (not Start and End). An event block then starts nothing. Any other block is passed over: the run goes on along its first output (`face`: `stranger`, `list`: `no`), and the step has `skip: true`. Blocks that are off count in neither `needs` nor `sends`.
+
+An unfinished scenario can be saved but not turned on. `problems` has `{node?, code, field?, port?, warning?}`: `no_camera`, `no_event`, `not_an_event`, `event_inside`, `unreachable`, `empty`, `zone_many_cameras` (a zone needs a single camera), `event_off` (every block that could start it is off), `no_action`, `open_branch` (a warning).
 
 ## Running
 
 - 16 runs at once and 64 waiting; more events are dropped. A run lasts at most 5 minutes.
 - `busy` says what a new event on the same camera does during a run: skip, wait, or run too.
-- Nothing starts while AI is paused.
+- Nothing starts while AI is paused, except `flows.run`.
+- Detections come from the camera's own AI settings: a scenario adds no detector. The camera's alerts and the scenario both act on the same detection.
 - A failed action is written in the history; the blocks after it still run.
 - `needs` tells what cameras lack: `ai`, `model`, `kind`, `rule`, `plates`, `people`, `camera`, or `module` (switched off for the whole computer, no `cam`).
 
@@ -49,9 +54,11 @@ An unfinished scenario can be saved but not turned on. `problems` has `{node?, c
 | `flows.turn` | `{id, on, accept?}` |
 | `flows.remove` / `flows.runs` | `{id}` / `{id}` → `{runs}`, newest first |
 | `flows.try` | `{flow, event?, answers?}` → `{steps}`: walks the drawing and does nothing |
+| `flows.run` | `{flow, event?, cam?, plate?, accept?}` → `{run}`: runs it once now as if `event` had just happened on `cam`, on or off, saved or not. The blocks do their work for real |
+| `flows.stop` | `{run}`; what was already done stays done |
 | `flows.speak` | `{text, volume}`: read it now on this computer |
 
-`accept: true` is required when a scenario that is on sends something out (`sends`: `ask`, `zalo`, `tele`, `hook`, `speak`), else `1200`. A service a scenario asks cannot be removed. Notification `flows.changed {id}`.
+`accept: true` is required when a scenario that is on sends something out (`sends`: `ask`, `zalo`, `tele`, `hook`, `speak`), else `1200`. A service a scenario asks cannot be removed. Notifications: `flows.changed {id}`, and `flows.progress {run, flow, cam, test?, node?, step?, end?, done?}` when a block begins (`node`), ends (`node`, `step`) and when the run is over (`end`).
 
 ## Encryption
 

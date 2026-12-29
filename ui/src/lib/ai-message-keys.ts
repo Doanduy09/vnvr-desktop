@@ -98,6 +98,8 @@ export function aiMessageKeys(): string[] {
     t('A scenario still uses this service. Change the scenario first.'),
     t('Scenarios are not available'),
     t('Finish the scenario before turning it on.'),
+    t('Finish the scenario before running it.'),
+    t('Too many scenarios are running. Try again in a moment.'),
     t('Confirm what this scenario sends out of this computer.'),
     t('The address must start with http:// or https://.'),
     t('This scenario no longer exists.'),

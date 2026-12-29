@@ -10,6 +10,7 @@
   import { camKey, chatName, deviceKindLabel, everyText, fieldLabel, portLabel, shown, stored, thingLabel, thingsOf, tokens } from '../../lib/flows/blocks.ts';
   import Check from '@lucide/svelte/icons/check';
   import Plus from '@lucide/svelte/icons/plus';
+  import Settings2 from '@lucide/svelte/icons/settings-2';
   import Pencil from '@lucide/svelte/icons/pencil';
   import ShieldCheck from '@lucide/svelte/icons/shield-check';
   import CloudUpload from '@lucide/svelte/icons/cloud-upload';
@@ -18,8 +19,10 @@
 
   interface Props {
     node: FlowNode;
+    /** Opens the AI settings of a camera. */
+    onai: (c: FlowCam) => void;
   }
-  let { node }: Props = $props();
+  let { node, onai }: Props = $props();
   const c = $derived(node.cfg);
   const d = $derived(flows.data);
   const set = flows.set.bind(flows);
@@ -31,6 +34,12 @@
   const things = $derived(thingsOf(d));
   const RULES = ['loiter', 'line_cross', 'crowd', 'parked'];
 
+  /** What a camera's AI looks for, in words. */
+  const findsText = (l: readonly string[]) => {
+    const others = l.filter((x) => x !== 'person' && !WHEELS.includes(x));
+    return [...(l.includes('person') ? ['person'] : []), ...(l.some((x) => WHEELS.includes(x)) ? ['vehicle'] : []), ...others].slice(0, 5).map(thingLabel).join(', ');
+  };
+  const WHEELS = ['vehicle', 'bicycle', 'car', 'motorbike', 'motorcycle', 'bus', 'truck'];
   let q = $state('');
   const listed = $derived(allCams.filter((x) => !q.trim() || `${x.name} ${x.dev}`.toLowerCase().includes(q.trim().toLowerCase())));
   const same = (a: FlowCam, b: FlowCam) => a.device === b.device && a.channel === b.channel;
@@ -88,6 +97,7 @@
     <div class="ff-chips" role="group" aria-label={t('Fill in when it runs')}>
       {#each tokens() as [k, l] (k)}<button type="button" class="ff-chip" onclick={() => addToken(k, l)}><Plus />{l}</button>{/each}
     </div>
+    {#if c.text?.includes('{plate}')}{@render help(t('The camera must read plates. This block waits up to 15 seconds for the plate of the vehicle; when none is read, the message says so.'))}{/if}
   </div>
 {/snippet}
 {#snippet zone()}
@@ -118,6 +128,19 @@
         </ul>
       {/if}
     </div>
+    {#if cams.length}
+      <div class="vn-field">
+        <span class="ff-label">{t('AI monitoring of these cameras')}</span>
+        <ul class="ff-cams">
+          {#each cams as x (camKey(x))}
+            {@const ai = flows.ai[camKey(x)]}
+            <li class="ff-ai"><span><b>{allCams.find((y) => same(x, y.cam))?.name ?? x.device}</b><small class:ff-warn={ai && !ai.enabled}>{!ai ? t('Loading…') : ai.enabled ? t('Detects: {things}', { things: findsText(ai.finds) }) : t('AI is off')}</small></span>
+              <button type="button" class="vn-btn vn-btn--ghost vn-btn--icon" aria-label={t('AI settings')} title={t('AI settings')} onclick={() => onai(x)}><Settings2 /></button></li>
+          {/each}
+        </ul>
+        {@render help(t('Monitoring says what the camera sees; the scenario does what comes next. Turning the scenario on also switches on what a camera lacks.'))}
+      </div>
+    {/if}
     <div class="vn-field">
       <span class="ff-label">{t('When')}</span>
       <div class="vn-seg" role="group" aria-label={t('When')}>
@@ -263,6 +286,10 @@
   .ff-cams li { display: flex; align-items: center; gap: var(--space-2); padding: 0 4px 0 10px; min-height: 36px; }
   .ff .ff-cams label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 6px 0; font-weight: 400; cursor: pointer; }
   .ff-cams label span { overflow-wrap: anywhere; min-width: 0; }
+  .ff-cams .ff-ai { min-height: 48px; }
+  .ff-ai > span { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 13px; line-height: 18px; }
+  .ff-ai b { font-weight: 600; }
+  .ff-cams small.ff-warn { color: var(--warn); }
   .ff-cams small { display: block; font-size: 12px; line-height: 16px; color: var(--ink-muted); }
   .ff input[type='checkbox'] { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--brand-fill); }
   .ff input[type='range'] { width: 100%; accent-color: var(--brand-fill); }

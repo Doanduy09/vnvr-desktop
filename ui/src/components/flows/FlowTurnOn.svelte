@@ -16,11 +16,15 @@
 
   interface Props {
     /** 'on': turn it on; 'save': keep a changed one working; 'fix': only what the cameras lack. */
-    go: { flow: FlowState; mode: 'on' | 'save' | 'fix' } | null;
+    go: { flow: FlowState; mode: 'on' | 'save' | 'fix' | 'run' } | null;
     onclose: () => void;
     ondone: (s: FlowState) => void;
+    /** 'run' was agreed to. */
+    onrun?: () => void;
+    /** Only show the way instead. */
+    onsim?: () => void;
   }
-  let { go, onclose, ondone }: Props = $props();
+  let { go, onclose, ondone, onrun, onsim }: Props = $props();
 
   let busy = $state(false);
   let error = $state('');
@@ -31,7 +35,7 @@
   const d = $derived(flows.data);
   const f = $derived(go?.flow);
   const cams = $derived(f ? (startOf(f).cfg.cams ?? []) : []);
-  const acts = $derived(f ? [...new Set(f.nodes.filter((n) => SHAPES[n.type].action).map((n) => phrase(n, d)))] : []);
+  const acts = $derived(f ? [...new Set(f.nodes.filter((n) => SHAPES[n.type].action && !n.off).map((n) => phrase(n, d)))] : []);
   const out = $derived.by(() => {
     if (!f) return [];
     const l = sendsOf(f).filter((n) => !noChat(n, d)).map((n) => {
@@ -64,12 +68,13 @@
     return [...m.values()];
   };
   /** Chats a message has nobody to go to. */
-  const alone = $derived(f ? [...new Set(f.nodes.map((n) => noChat(n, d)).filter(Boolean))] : []);
-  const asks = $derived(!!f?.nodes.some((n) => n.type === 'ask'));
+  const alone = $derived(f ? [...new Set(f.nodes.filter((n) => !n.off).map((n) => noChat(n, d)).filter(Boolean))] : []);
+  const asks = $derived(!!f?.nodes.some((n) => n.type === 'ask' && !n.off));
 
   async function yes() {
     const core = app.core;
     if (!core || !go) return;
+    if (go.mode === 'run') return onrun?.();
     busy = true;
     error = '';
     try {
@@ -89,12 +94,12 @@
   }
 </script>
 
-<Dialog open={!!go} title={go?.mode === 'on' ? t('Turn on “{name}”?', { name: f?.name ?? '' }) : go?.mode === 'save' ? t('Save “{name}” and keep it on?', { name: f?.name ?? '' }) : t('Set up the cameras for “{name}”?', { name: f?.name ?? '' })} onclose={() => busy || onclose()}>
+<Dialog open={!!go} title={go?.mode === 'run' ? t('Run “{name}” once, for real?', { name: f?.name ?? '' }) : go?.mode === 'on' ? t('Turn on “{name}”?', { name: f?.name ?? '' }) : go?.mode === 'save' ? t('Save “{name}” and keep it on?', { name: f?.name ?? '' }) : t('Set up the cameras for “{name}”?', { name: f?.name ?? '' })} onclose={() => busy || onclose()}>
   {#if f}
     <div class="go">
       {#if go?.mode !== 'fix'}
         <section>
-          <h4>{t('VNVR will do this by itself, without asking again')}</h4>
+          <h4>{go?.mode === 'run' ? t('This happens now, if the run gets to it') : t('VNVR will do this by itself, without asking again')}</h4>
           <ul>{#each acts as a (a)}<li>{a.charAt(0).toLocaleUpperCase() + a.slice(1)}</li>{/each}</ul>
           <p>{t('Cameras: {names}', { names: cams.map((c) => camName(d, c)).join(', ') })}</p>
         </section>
@@ -128,7 +133,8 @@
   {/if}
   {#snippet footer()}
     <button class="vn-btn" disabled={busy} onclick={onclose}>{t('Cancel')}</button>
-    <button class="vn-btn vn-btn--primary" disabled={busy || (go?.mode === 'fix' && !auto.length)} onclick={() => void yes()}>{go?.mode === 'on' ? t('Turn on') : go?.mode === 'save' ? t('Save') : t('Set up')}</button>
+    {#if go?.mode === 'run'}<button class="vn-btn" onclick={() => onsim?.()}>{t('Only simulate')}</button>{/if}
+    <button class="vn-btn vn-btn--primary" disabled={busy || (go?.mode === 'fix' && !auto.length)} onclick={() => void yes()}>{go?.mode === 'run' ? t('Run now') : go?.mode === 'on' ? t('Turn on') : go?.mode === 'save' ? t('Save') : t('Set up')}</button>
   {/snippet}
 </Dialog>
 

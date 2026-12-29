@@ -24,6 +24,7 @@
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import ScanSearch from '@lucide/svelte/icons/scan-search';
   import BellRing from '@lucide/svelte/icons/bell-ring';
+  import Workflow from '@lucide/svelte/icons/workflow';
   import Spline from '@lucide/svelte/icons/spline';
 
   interface Props {
@@ -72,6 +73,8 @@
   let asking = $state<{ check: AICloudCheck | null; preset: Preset | null } | null>(null);
   /** The question to go on with once a service was added. */
   let pending: { preset: Preset | null } | null = null;
+  /** Scenarios with this camera. */
+  let used = $state.raw<{ name: string; on: boolean }[]>([]);
   let savedZones = $state<AIChannelConfig['zones']>([]);
   /** Turning plate reading on asks first: it costs much more CPU. */
   let confirmPlates = $state(false);
@@ -130,6 +133,8 @@
     }, () => {});
     void read();
     const timer = setInterval(() => void read(), 10_000);
+    used = [];
+    core.flows().then((r) => { if (!gone) used = r.flows.filter((f) => f.nodes.some((n) => n.type === 'start' && n.cfg.cams?.some((c) => c.device === deviceId && c.channel === channel))).map(({ name, on }) => ({ name, on })); }, () => {});
     core.aiRuleTypes().then((x) => { if (!gone) ruleTypes = x; }, () => {});
     return () => { gone = true; clearInterval(timer); };
   });
@@ -291,6 +296,16 @@
         </label>
       </section>
 
+      {#if used.length}
+        <section class="app-aich__alert">
+          <Workflow />
+          <div>
+            <b>{t('Scenarios that use this camera')}</b>
+            <span>{used.map((x) => (x.on ? x.name : t('{name} (off)', { name: x.name }))).join(', ')}</span>
+            <span>{enabled ? t('They start from what is detected here. Take a thing away and they no longer see it.') : t('With detection off, they start only from camera reports and timers.')}</span>
+          </div>
+        </section>
+      {/if}
       <p class="app-aich__note">{t('Alerts are set on each kind of monitoring, under Vehicle management and People.')}</p>
       {:else if tab === 'zones'}
       <section class="app-aich__set">
