@@ -99,7 +99,7 @@
   {#if device}
     <form id="edit-device-form" class="vn-col" onsubmit={review} novalidate>
       <dl class="app-cfg__target">
-        <div class="vn-kv"><dt>{t('Type')}</dt><dd>{kind === 'rtsp' ? t('RTSP stream address') : VENDOR_LABELS[device.info.vendor]}{device.info.model ? ` · ${device.info.model}` : ''}</dd></div>
+        <div class="vn-kv"><dt>{t('Type')}</dt><dd>{kind === 'rtsp' ? t('RTSP stream address') : t(VENDOR_LABELS[device.info.vendor])}{device.info.model ? ` · ${device.info.model}` : ''}</dd></div>
         <div class="vn-kv"><dt>{t('Cameras')}</dt><dd>{device.channels.length}</dd></div>
       </dl>
       <div class="vn-grid app-edit__grid">
@@ -120,7 +120,7 @@
             <input id="edit-serial" class="vn-input vn-input--mono" bind:value={form.serial} aria-invalid={!!errors.serial} aria-describedby="edit-serial-help" autocomplete="off" spellcheck="false" />
             <span class="vn-field__help" id="edit-serial-help">{fieldError('serial') || t(cloudProvider(device.link)?.via ?? 'Via vendor cloud')}</span>
           </div>
-        {:else}
+        {:else if kind === 'direct'}
           <div class="vn-field" class:vn-field--error={errors.host}>
             <label for="edit-host">{t('IP address or host name')}</label>
             <input id="edit-host" class="vn-input vn-input--mono" bind:value={form.host} aria-invalid={!!errors.host} aria-describedby="edit-host-help" autocomplete="off" spellcheck="false" />
@@ -132,6 +132,7 @@
             <span class="vn-field__help" id="edit-port-help">{fieldError('port') || t('Leave empty for the default.')}</span>
           </div>
         {/if}
+        {#if kind !== 'attached'}
         <div class="vn-field">
           <label for="edit-user">{t('User name')}</label>
           <input id="edit-user" class="vn-input" bind:value={form.username} placeholder={t('Unchanged')} autocomplete="off" spellcheck="false" />
@@ -141,6 +142,7 @@
           <input id="edit-password" class="vn-input" type="password" bind:value={form.password} placeholder={t('Unchanged')} autocomplete="new-password" aria-describedby="edit-password-help" />
           <span class="vn-field__help" id="edit-password-help">{t('Only to change the login VNVR uses. This does not change the password on the device.')}</span>
         </div>
+        {/if}
         {#if camera && !device.remote}
           <div class="vn-field" style:grid-column="span 2">
             <label for="edit-group">{t('Camera group')}</label>

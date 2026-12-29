@@ -63,9 +63,11 @@ Trạng thái ô: **Đang kết nối…**, **Đang kết nối lại…** (VNVR
 - Cửa sổ phụ chỉ để xem: không có âm thanh, chụp ảnh, ghi clip hay khung nhận diện AI. Những việc đó làm ở cửa sổ chính.
 - Mở cả hai cửa sổ cùng xem thì máy phải giải mã video nhiều hơn.
 
-## CPU và RAM đang dùng
+## CPU, RAM và GPU đang dùng
 
-Cuối thanh bên trái hiện phần **CPU** và **RAM** mà VNVR đang dùng. Bấm vào để xem từng phần: **Cửa sổ ứng dụng**, **Dịch vụ VNVR**, **Xử lý video và AI** và **Tổng**. CPU tính theo phần trăm của cả máy; không tính các ứng dụng khác.
+Cuối thanh bên trái có các vạch nhỏ như vạch âm lượng, cho biết VNVR đang dùng bao nhiêu **CPU**, **RAM** và **GPU** của máy. Vạch càng cao là dùng càng nhiều: màu vàng từ 70%, màu đỏ từ 90%. Số ở trên mỗi vạch là mức đang dùng (G là GB). Bấm vào để xem từng phần: **Cửa sổ ứng dụng**, **Dịch vụ VNVR**, **Xử lý video và AI** và **Tổng**. CPU tính theo phần trăm của cả máy; không tính các ứng dụng khác.
+
+Vạch **GPU** chỉ hiện khi máy có card hoặc chip đồ họa. Trên Windows, đây là phần trăm của bộ phận bận nhất trong card đồ họa, ví dụ 3D hoặc giải mã video. Trên máy Mac, đây là phần trăm của chip đồ họa, không gồm AI chạy trên Apple Neural Engine và phần giải mã video. Không thấy GPU nghĩa là máy không cho biết số này.
 
 ## Âm thanh và đàm thoại hai chiều
 

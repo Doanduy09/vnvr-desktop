@@ -1,6 +1,6 @@
 # Thêm thiết bị
 
-Mở **Thêm thiết bị** từ trình thiết lập, từ trang trống, từ nút **+** trên danh sách thiết bị ở trang Trực tiếp, hoặc **Cài đặt › Thiết bị**. Có ba thẻ.
+Mở **Thêm thiết bị** từ trình thiết lập, từ trang trống, từ nút **+** trên danh sách thiết bị ở trang Trực tiếp, hoặc **Cài đặt › Thiết bị**. Có bốn thẻ.
 
 Thêm một **đầu ghi (NVR)** là có ngay mọi kênh của nó. Camera lẻ cũng thêm được theo cách tương tự.
 
@@ -67,6 +67,32 @@ Dùng khi đầu ghi **không ở trong mạng này** nhưng đang bật **P2P c
 Nhập **Số serial** (trên nhãn thiết bị, hoặc trong menu của nó ở mục thông tin hệ thống), **Tên đăng nhập** và **Mật khẩu**.
 
 **Về bảo mật:** thiết bị đã bật P2P thì luôn giữ kết nối tới máy chủ của hãng và có thể được tiếp cận từ internet bằng số serial và mật khẩu. VNVR dùng chính kết nối đó: máy chủ của hãng chỉ giúp hai bên tìm nhau, còn video đi thẳng từ thiết bị tới máy tính này. Đây là lựa chọn của bạn; VNVR không ép tắt. Nếu muốn thiết bị không ra internet, hãy tắt P2P trên thiết bị và dùng [Hub của VNVR](hub.md) để xem từ xa.
+
+## Webcam/Thiết bị ghi hình
+
+Dùng khi camera **cắm thẳng vào máy tính này**, không qua mạng. VNVR nhận mọi thiết bị mà Windows hoặc macOS coi là camera:
+
+- webcam gắn sẵn hoặc cắm USB;
+- máy ảnh có chế độ USB Streaming (như Sony ZV-E10): bật chế độ đó trên máy ảnh rồi cắm cáp USB;
+- máy ảnh, máy quay hoặc thiết bị khác có cổng HDMI, qua một đầu thu HDMI cắm USB.
+
+1. Mở thẻ **Webcam/Thiết bị ghi hình**.
+2. Chọn thiết bị. Vừa cắm mà chưa thấy thì bấm **Tìm lại**.
+3. Đặt **Tên** nếu muốn.
+4. Bấm **Thêm thiết bị**. Nếu hệ điều hành hỏi có cho VNVR dùng camera không, chọn **Cho phép**.
+
+Sau khi thêm, thiết bị dùng như mọi camera khác: xem trực tiếp, ghi hình, AI, sự kiện và xem từ xa qua Hub.
+
+Cần biết trước:
+
+- Chỉ có hình, **không có tiếng**. Hình khoảng 1280×720.
+- VNVR chỉ xem và ghi được khi máy tính đang bật và không ngủ.
+- Ai mở được VNVR này, kể cả điện thoại và máy tính đã ghép, đều xem được hình.
+- Trên Windows, thường chỉ một phần mềm dùng được camera tại một thời điểm. Nếu VNVR báo thiết bị đang bận, hãy đóng ứng dụng họp hoặc livestream đang dùng nó.
+- Máy ảnh chạy nhiều giờ nên cắm nguồn và tắt chế độ tự ngủ.
+- VNVR Server trên Linux chưa dùng được webcam và thiết bị ghi hình.
+
+Muốn dùng điện thoại, xem [Dùng điện thoại làm camera](phone-camera.md).
 
 ## Mật khẩu được lưu ở đâu
 

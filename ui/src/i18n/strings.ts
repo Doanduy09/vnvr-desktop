@@ -29,6 +29,21 @@ export const seedStrings = () => [
   t('Could not connect to the device through P2P. Try again, or from another network.'),
   t('The camera only accepts SHA-256 sign-in for video, which VNVR cannot play yet. In the camera\'s settings, set RTSP authentication to MD5 (digest), then try again.'),
   t('The camera did not answer. It checks the password before it connects: check the user name and password (the safety code on the label, unless you changed it), and that the camera is online.'),
+  // Why a recording folder was refused (lib/errors.ts)
+  t('The folder with this recording is not connected.'),
+  t('The network folder refused the user name or password.'),
+  t('The folder does not answer. Check that the NAS is on and connected to the network.'),
+  t('This folder cannot be used for recordings. Choose another folder.'),
+  t('The VNVR service cannot see this drive letter. For a network drive, type its address, such as \\\\server\\camera.'),
+  // A camera of this computer (lib/errors.ts)
+  t('Add a camera of this computer in the VNVR app on this computer.'),
+  t('This camera is not connected to this computer.'),
+  t("The system does not let VNVR use this camera. Allow VNVR in the system's privacy settings for the camera, then try again."),
+  t('Another app is using this camera. Close it, then try again.'),
+  t('The phone is not sending. Open VNVR on the phone and turn on its camera there.'),
+  t('Phone'),
+  t('Capture device'),
+  t('This camera gives no picture. Unplug it, plug it in again, then try again.'),
   // Receiving a handover (lib/errors.ts)
   t('This is not a VNVR receive code'),
   t('This code or package is from a newer VNVR. Update the app.'),

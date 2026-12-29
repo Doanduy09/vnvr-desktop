@@ -1,6 +1,6 @@
 # Adding devices
 
-Open **Add device** from setup, from an empty page, from the **+** on the device list of the Live page, or from **Settings › Devices**. It has three tabs.
+Open **Add device** from setup, from an empty page, from the **+** on the device list of the Live page, or from **Settings › Devices**. It has four tabs.
 
 Adding a **recorder (NVR)** brings in all of its channels at once. Single cameras are added the same way.
 
@@ -67,6 +67,32 @@ Use this when the recorder is **not on this network** but has the **vendor P2P**
 Enter the **Serial number** (on the device label, or in its menu under system info), the **User name** and the **Password**.
 
 **Security:** a device with P2P turned on stays connected to the vendor's servers and can be reached from the internet with its serial number and password. VNVR uses that same connection: the vendor servers only help the two sides find each other, and video goes straight from the device to this computer. This is your choice; VNVR does not force you to turn it off. If you want the device to stay off the internet, turn off P2P on the device and use the [VNVR Hub](hub.md) to watch remotely instead.
+
+## Webcam/Capture device
+
+Use this when the camera is **plugged into this computer**, not on the network. VNVR takes every device Windows or macOS sees as a camera:
+
+- a built-in or USB webcam;
+- a camera with a USB Streaming mode (such as a Sony ZV-E10): turn that mode on in the camera, then connect the USB cable;
+- a camera, camcorder or other device with an HDMI output, through an HDMI capture card on USB.
+
+1. Open the **Webcam/Capture device** tab.
+2. Choose the device. If you have just plugged it in and it is not listed, click **Look again**.
+3. Give it a **Name** if you like.
+4. Click **Add device**. If the system asks whether VNVR may use the camera, choose **Allow**.
+
+Once added it works like any other camera: live view, recording, AI, events and remote viewing through the Hub.
+
+Good to know:
+
+- Picture only, **no sound**. The picture is about 1280×720.
+- VNVR can watch and record only while the computer is on and awake.
+- Everyone who can open this VNVR, including paired phones and computers, can watch it.
+- On Windows usually only one program can use a camera at a time. If VNVR says the device is busy, close the meeting or streaming app that is using it.
+- For hours of use, plug a camera into power and turn off its auto sleep.
+- VNVR Server on Linux cannot use webcams and capture devices yet.
+
+To use a phone, see [Use a phone as a camera](phone-camera.md).
 
 ## Where passwords are kept
 

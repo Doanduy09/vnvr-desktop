@@ -17,6 +17,25 @@ const CLOUD_MESSAGES = new Set([
 // The core's other sentences that say more than their code does.
 const RTSP_DIGEST = 'The camera only accepts SHA-256 sign-in for video, which VNVR cannot play yet. In the camera\'s settings, set RTSP authentication to MD5 (digest), then try again.';
 
+// Why a recording folder was refused (core app/recording.go).
+const FOLDER_MESSAGES = new Set([
+  'The folder with this recording is not connected.',
+  'The network folder refused the user name or password.',
+  'The folder does not answer. Check that the NAS is on and connected to the network.',
+  'This folder cannot be used for recordings. Choose another folder.',
+  'The VNVR service cannot see this drive letter. For a network drive, type its address, such as \\\\server\\camera.',
+]);
+
+// A camera of this computer (core app/webcams.go).
+const WEBCAM_MESSAGES = new Set([
+  'Add a camera of this computer in the VNVR app on this computer.',
+  'This camera is not connected to this computer.',
+  "The system does not let VNVR use this camera. Allow VNVR in the system's privacy settings for the camera, then try again.",
+  'Another app is using this camera. Close it, then try again.',
+  'The phone is not sending. Open VNVR on the phone and turn on its camera there.',
+  'This camera gives no picture. Unplug it, plug it in again, then try again.',
+]);
+
 // The shell's messages (src-tauri core_link.rs) when the core was reached but
 // did not answer: the service is running, so "check that it is running" would
 // mislead (a device call through vendor P2P can be slow over the internet).
@@ -49,7 +68,7 @@ const HANDOVER_MESSAGES = new Set([
 
 export function errorText(e: unknown): string {
   const err = RpcError.from(e);
-  if (HANDOVER_MESSAGES.has(err.message)) return t(err.message);
+  if (HANDOVER_MESSAGES.has(err.message) || FOLDER_MESSAGES.has(err.message) || WEBCAM_MESSAGES.has(err.message)) return t(err.message);
   switch (err.code) {
     case ErrorCode.CoreUnavailable:
       return unavailableText(err);

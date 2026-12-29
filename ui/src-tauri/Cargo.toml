@@ -30,6 +30,10 @@ sysinfo = { version = "0.37", default-features = false, features = ["system"] }
 # kill(2) with SIGTERM for the bundled core the shell starts on macOS.
 libc = "0.2"
 
+[target.'cfg(windows)'.dependencies]
+# GPU use (usage_gpu.rs); Tauri already builds it.
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_NetworkManagement_WNet", "Win32_System_Performance"] }
+
 [target.'cfg(target_os = "macos")'.dependencies]
 # The clipboard's picture (clipboard.rs); both are already built for Tauri.
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSPasteboard", "NSPrintInfo", "NSPrintOperation", "NSSharingService", "NSResponder", "NSView", "NSWindow", "NSPrintPanel"] }

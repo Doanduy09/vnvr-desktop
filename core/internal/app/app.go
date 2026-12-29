@@ -27,11 +27,13 @@ import (
 	"github.com/vnvr-app/vnvr-desktop/core/internal/link"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/model"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/notify"
+	"github.com/vnvr-app/vnvr-desktop/core/internal/phonecam"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/rpc"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/rtspscale"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/store"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/stream"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/vault"
+	"github.com/vnvr-app/vnvr-desktop/core/internal/webcam"
 )
 
 // ScanFunc runs a discovery scan for at most timeout. discovery.Scan is
@@ -89,6 +91,10 @@ type Deps struct {
 	// through (link/dahuap2p, …). Nil or empty: devices.add accepts only
 	// host and port, and devices with a link are unreachable.
 	Links *link.Registry
+	// Webcams are the cameras of this computer; nil where unsupported.
+	Webcams Webcams
+	// Phones are the paired phones used as cameras; nil: not available.
+	Phones *phonecam.Phones
 
 	// IdleTimeout is how long a stream nobody watches stays in go2rtc (30 s).
 	IdleTimeout time.Duration
@@ -138,6 +144,7 @@ type Deps struct {
 
 // App holds the handlers' state.
 type App struct {
+	phones    phoneFeeds
 	visitSent visitAlertState
 	presence  appPresence
 	// localClients counts apps connected on this computer; nil in tests.
@@ -323,6 +330,10 @@ func (a *App) Register(s *rpc.Server) {
 	a.srv = s
 	s.Handle(rpc.MethodDevicesList, a.devicesList)
 	s.Handle(rpc.MethodDevicesAdd, a.devicesAdd)
+	s.Handle(rpc.MethodWebcamsList, a.webcamsList)
+	s.Handle(rpc.MethodPhonecamOpen, a.phonecamOpen)
+	s.Handle(rpc.MethodPhonecamData, a.phonecamData)
+	s.Handle(rpc.MethodPhonecamClose, a.phonecamClose)
 	s.Handle(rpc.MethodDevicesRemove, a.devicesRemove)
 	s.Handle(rpc.MethodDevicesRefresh, a.devicesRefresh)
 	s.Handle(rpc.MethodDevicesChannelsSet, a.devicesChannelsSet)
@@ -448,6 +459,16 @@ func mapErr(err error) error {
 		return errUnreachable
 	case errors.Is(err, drivers.ErrUnsupported):
 		return errUnsupported
+	case errors.Is(err, phonecam.ErrAway):
+		return errPhoneAway
+	case errors.Is(err, webcam.ErrMissing):
+		return errWebcamMissing
+	case errors.Is(err, webcam.ErrDenied):
+		return errWebcamDenied
+	case errors.Is(err, webcam.ErrBusy):
+		return errWebcamBusy
+	case errors.Is(err, webcam.ErrFailed):
+		return errWebcamFailed
 	case errors.Is(err, drivers.ErrNoChannel):
 		return errChannelNotFound
 	case errors.Is(err, store.ErrNotFound):
@@ -508,7 +529,7 @@ func (a *App) putCreds(id string, c model.Credentials) error {
 // no host and every driver call fails as unreachable.
 func (a *App) target(d *model.Device, c model.Credentials) drivers.Target {
 	if d.Link == model.LinkDirect {
-		return drivers.Target{Host: d.Host, Port: d.Port, Creds: c, RTSPURL: d.RTSPURL}
+		return drivers.Target{Host: d.Host, Port: d.Port, Creds: c, RTSPURL: d.RTSPURL, Attached: attachedID(d)}
 	}
 	p, ok := a.d.Links.Get(d.Link)
 	if !ok {

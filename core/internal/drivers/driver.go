@@ -24,6 +24,9 @@ type Target struct {
 	Client *http.Client // nil means a default client with a 5 s timeout
 	// RTSPURL is used by the rtsp driver only.
 	RTSPURL string
+	// Attached is the id of a camera of this computer, or of the paired phone
+	// (webcam and phone drivers only).
+	Attached string
 	// RTSPPort overrides the vendor's default RTSP port (0 means the default).
 	// Set when the device is reached through a tunnel, e.g. vendor P2P, where
 	// RTSP is served on a loopback port. Only the dahua driver honours it so far.
@@ -50,6 +53,12 @@ type Driver interface {
 	LiveSource(t Target, channel int, kind model.StreamKind) (string, error)
 	// Snapshot returns a JPEG of the channel.
 	Snapshot(ctx context.Context, t Target, channel int) ([]byte, error)
+}
+
+// Tester is a driver whose Probe does not show that the camera gives a
+// picture. Test does, before the camera is added.
+type Tester interface {
+	Test(ctx context.Context, t Target) error
 }
 
 // Errors every driver maps its failures to, so the UI can show the right message.

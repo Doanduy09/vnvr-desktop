@@ -1,5 +1,7 @@
 <script lang="ts">
   import BulkAddress from './BulkAddress.svelte';
+  import WebcamPicker from './WebcamPicker.svelte';
+  import { isWeb } from '../core/platform.ts';
   import DeviceBatch from './DeviceBatch.svelte';
   import { batchable, foundKey, type BatchState } from '../lib/device-batch.ts';
   // Add a recorder or camera: pick one found by discovery.scan, enter it by
@@ -24,8 +26,9 @@
   import ClipboardPaste from '@lucide/svelte/icons/clipboard-paste';
   import { deviceFromQr, qrFromImage, type QrDevice } from '../lib/qr.ts';
 
-  type Tab = 'scan' | 'manual' | 'cloud';
-  const TABS: Tab[] = ['scan', 'manual', 'cloud'];
+  type Tab = 'scan' | 'manual' | 'cloud' | 'webcam';
+  // A browser elsewhere may not turn on the cameras of the computer VNVR runs on.
+  const TABS: Tab[] = isWeb ? ['scan', 'manual', 'cloud'] : ['scan', 'manual', 'cloud', 'webcam'];
   let tab = $state<Tab>('scan');
   let form = $state<DeviceForm>(emptyForm());
   let errors = $state<FormErrors>({});
@@ -35,6 +38,8 @@
   /** How the form was filled, for that report. */
   let source: 'scan' | 'manual' | 'qr' = 'manual';
   let busy = $state(false);
+  /** The camera of this computer picked on the last tab. */
+  let webcam = $state('');
 
   let scanning = $state(false);
   let scanned = $state(false);
@@ -84,6 +89,7 @@
       ticked = [];
       states = {};
       batchOpen = false;
+      webcam = '';
       qrError = '';
       qrDone = '';
       const pick = app.addDevicePick;
@@ -130,13 +136,17 @@
   async function submit(e: SubmitEvent) {
     e.preventDefault();
     const cloud = tab === 'cloud';
-    errors = cloud ? validateCloud(form, provider) : validate(form);
+    const local = tab === 'webcam';
+    if (local && !webcam) return;
+    errors = local ? {} : cloud ? validateCloud(form, provider) : validate(form);
     submitError = '';
     if (Object.keys(errors).length || (cloud && duplicate)) return;
     busy = true;
     try {
       reportable = false;
-      const added = await app.core!.addDevice({ ...(cloud ? toCloudParams(form, provider) : toParams(form)), source });
+      const added = await app.core!.addDevice(local
+        ? { vendor: 'webcam', serial: webcam, host: '', username: '', password: '', name: form.name.trim(), groupId: form.groupId }
+        : { ...(cloud ? toCloudParams(form, provider) : toParams(form)), source });
       await app.reloadDevices();
       app.addDeviceOpen = false;
       toast(t('{name} added: {count, plural, one {# camera} other {# cameras}}.', { name: added.name, count: added.channels.length }));
@@ -144,9 +154,9 @@
       submitError = deviceErrorText(err, !cloud && form.vendor === 'rtsp');
       // Refused before the device was asked (bad details, already added): nothing to report.
       const { code } = RpcError.from(err);
-      const hint = !cloud && code === ErrorCode.Unreachable ? unreachableHint(form) : undefined;
+      const hint = !cloud && !local && code === ErrorCode.Unreachable ? unreachableHint(form) : undefined;
       if (hint) submitError = t(hint);
-      reportable = code !== ErrorCode.Invalid && code !== ErrorCode.CoreUnavailable;
+      reportable = !local && code !== ErrorCode.Invalid && code !== ErrorCode.CoreUnavailable;
     } finally {
       busy = false;
     }
@@ -293,12 +303,13 @@
   </div>
 {/snippet}
 
-<Dialog open={app.addDeviceOpen} title={t('Add device')} onclose={() => (app.addDeviceOpen = false)}>
+<Dialog open={app.addDeviceOpen} size="lg" title={t('Add device')} onclose={() => (app.addDeviceOpen = false)}>
   {#snippet tabs()}
     <div class="vn-tabs" role="tablist" aria-label={t('How to add')}>
       <button id="tab-scan" role="tab" aria-selected={tab === 'scan'} aria-controls="panel-scan" tabindex={tab === 'scan' ? 0 : -1} onclick={() => selectTab('scan')} onkeydown={onTabKey}>{t('Scan network')}</button>
       <button id="tab-manual" role="tab" aria-selected={tab === 'manual'} aria-controls="panel-manual" tabindex={tab === 'manual' ? 0 : -1} onclick={() => selectTab('manual')} onkeydown={onTabKey}>{t('Enter manually')}</button>
       <button id="tab-cloud" role="tab" aria-selected={tab === 'cloud'} aria-controls="panel-cloud" tabindex={tab === 'cloud' ? 0 : -1} onclick={() => selectTab('cloud')} onkeydown={onTabKey}>{t('Via vendor cloud (P2P)')}</button>
+      {#if !isWeb}<button id="tab-webcam" role="tab" aria-selected={tab === 'webcam'} aria-controls="panel-webcam" tabindex={tab === 'webcam' ? 0 : -1} onclick={() => selectTab('webcam')} onkeydown={onTabKey}>{t('Webcam/Capture device')}</button>{/if}
     </div>
   {/snippet}
 
@@ -370,6 +381,15 @@
           {/each}
         </div>
       {/if}
+    </div>
+  {:else if tab === 'webcam'}
+    <div id="panel-webcam" role="tabpanel" aria-labelledby="tab-webcam">
+    <form id="add-device-form" class="vn-col" onsubmit={submit} novalidate>
+      {#if submitError}
+        {@render failure()}
+      {/if}
+      <WebcamPicker bind:chosen={webcam} bind:name={form.name} bind:groupId={form.groupId} disabled={busy} />
+    </form>
     </div>
   {:else if tab === 'cloud'}
     <div id="panel-cloud" role="tabpanel" aria-labelledby="tab-cloud">
@@ -444,7 +464,7 @@
           </select>
         </div>
         {#if form.vendor === 'rtsp'}
-          <div class="vn-field" class:vn-field--error={errors.rtspUrl} style:grid-column="span 2">
+          <div class="vn-field" class:vn-field--error={errors.rtspUrl} style:grid-column="1 / -1">
             <label for="dev-rtsp">{t('Stream address')}</label>
             <input id="dev-rtsp" class="vn-input vn-input--mono" placeholder={brand?.rtsp ? brandRtsp(brand, '') : 'rtsp://192.168.1.64:554/stream1'} bind:value={form.rtspUrl} oninput={onRtspInput} aria-invalid={!!errors.rtspUrl} aria-describedby="dev-rtsp-help" autocomplete="off" spellcheck="false" />
             <span class="vn-field__help" id="dev-rtsp-help">{fieldError('rtspUrl') || t('Enter the user name and password below, not in the address.')}</span>
@@ -471,12 +491,12 @@
           <PasswordInput id="dev-password" bind:value={form.password} autocomplete="new-password" aria-describedby="dev-password-help" />
           <span class="vn-field__help" id="dev-password-help">{t('Stored encrypted by the VNVR service on this computer.')}</span>
         </div>
-        <div class="vn-field">
+        <div class="vn-field" style:grid-column={form.vendor === 'rtsp' || app.groups.length ? undefined : '1 / -1'}>
           <label for="dev-name">{t('Name')}</label>
           <input id="dev-name" class="vn-input" placeholder={t('Optional')} bind:value={form.name} />
         </div>
         {#if app.groups.length}
-          <div class="vn-field" style:grid-column="span 2">
+          <div class="vn-field" style:grid-column={form.vendor === 'rtsp' ? '1 / -1' : 'span 2'}>
             <label for="dev-group">{t('Camera group')}</label>
             <select id="dev-group" class="vn-input" bind:value={form.groupId} aria-describedby="dev-group-help">
               <option value="">{t('None, on its own')}</option>
@@ -499,8 +519,8 @@
     <button class="vn-btn vn-btn--ghost vn-btn--lg app-receive" onclick={() => app.openReceive()}><PackageOpen />{t('Receive handover')}</button>
     <button class="vn-btn vn-btn--ghost vn-btn--lg" onclick={() => (app.addDeviceOpen = false)}>{t('Cancel')}</button>
     {#if tab !== 'scan'}
-      <button class="vn-btn vn-btn--primary vn-btn--lg" type="submit" form="add-device-form" disabled={busy}>
-        {#if busy}<LoaderCircle class="app-spin" />{tab === 'cloud' ? t('Connecting through P2P…') : t('Connecting…')}{:else}{t('Add device')}{/if}
+      <button class="vn-btn vn-btn--primary vn-btn--lg" type="submit" form="add-device-form" disabled={busy || (tab === 'webcam' && !webcam)}>
+        {#if busy}<LoaderCircle class="app-spin" />{tab === 'cloud' ? t('Connecting through P2P…') : tab === 'webcam' ? t('Opening the camera…') : t('Connecting…')}{:else}{t('Add device')}{/if}
       </button>
     {:else if chosen.length && !bulk}
       <button class="vn-btn vn-btn--primary vn-btn--lg" onclick={() => (batchOpen = true)}>{t('{count, plural, one {Add # device} other {Add # devices}}', { count: chosen.length })}</button>

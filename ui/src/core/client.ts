@@ -65,6 +65,10 @@ import {
   type LocalRecordingPatch,
   type PictureKind,
   type RecordingConfig,
+  type RecordingConfigPatch,
+  type RecordingFolderCheck,
+  type RecordingLogin,
+  type WebcamList,
   type StorageInfo,
   type StreamKind,
   type AISearchParams,
@@ -240,6 +244,10 @@ export class CoreClient {
 
   async removeGroup(groupId: string): Promise<void> {
     await this.call('groups.remove', { groupId });
+  }
+
+  webcams(): Promise<WebcamList> {
+    return this.call('webcams.list', {});
   }
 
   async addDevice(p: AddDeviceParams): Promise<Device> {
@@ -967,8 +975,13 @@ export class CoreClient {
     return this.call('recording.config.get', {});
   }
 
-  setRecordingConfig(p: { enabled?: boolean; dir?: string; retentionDays?: number; minFreePercent?: number }): Promise<RecordingConfig> {
+  setRecordingConfig(p: RecordingConfigPatch): Promise<RecordingConfig> {
     return this.call('recording.config.set', p);
+  }
+
+  /** Tries a folder for recordings (writes and deletes a test file); chooses nothing. */
+  checkRecordingFolder(dir: string, login?: RecordingLogin): Promise<RecordingFolderCheck> {
+    return this.call('recording.folder.check', login ? { dir, login } : { dir });
   }
 
   /** What pictures and recordings take; ask again while `measuring` or `clearing`. */

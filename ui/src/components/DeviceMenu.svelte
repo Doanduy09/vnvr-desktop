@@ -25,6 +25,7 @@
   import Minus from '@lucide/svelte/icons/minus';
   import ClipboardList from '@lucide/svelte/icons/clipboard-list';
   import QrCode from '@lucide/svelte/icons/qr-code';
+  import { isAttached } from '../lib/device-form.ts';
   import Pencil from '@lucide/svelte/icons/pencil';
   import ListChecks from '@lucide/svelte/icons/list-checks';
   import FolderPlus from '@lucide/svelte/icons/folder-plus';
@@ -48,7 +49,7 @@
   const menuDevice = $derived(menu?.camera ? app.device(menu.camera) : menu && !menuGroup ? app.device(menu.unit) : undefined);
   const menuKey = $derived(menuDevice && menu?.channel !== undefined ? keyOf(menuDevice.id, menu.channel) : menuDevice && menu?.camera ? camKey(menuDevice) : null);
   /** Network, time, video and password settings exist for devices this computer reaches itself. */
-  const configurable = (d: Device) => !d.remote && !d.link && d.info.vendor !== 'rtsp';
+  const configurable = (d: Device) => !d.remote && !d.link && d.info.vendor !== 'rtsp' && !isAttached(d.info.vendor);
 
   /** Opens the menu at the pointer, or under the button that was pressed. */
   export async function open(e: MouseEvent, m: MenuTarget) {

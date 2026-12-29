@@ -21,10 +21,15 @@ import (
 // generic line.
 const (
 	KindRecordingPaused = "recording.paused"
-	KindAIFailed        = "ai.failed"
-	KindRelayLost       = "relay.disconnected"
-	KindHubPairRequest  = "hub.pairRequest"
-	KindBackupFailed    = "backup.failed"
+	// KindRecordingOffline: the recording folder (a NAS) is not connected and
+	// the default one is used (params folder, fallback). KindRecordingOnline:
+	// it is connected again (params folder).
+	KindRecordingOffline = "recording.offline"
+	KindRecordingOnline  = "recording.online"
+	KindAIFailed         = "ai.failed"
+	KindRelayLost        = "relay.disconnected"
+	KindHubPairRequest   = "hub.pairRequest"
+	KindBackupFailed     = "backup.failed"
 	// KindPersonSeen: an enrolled person was recognised (params name,
 	// camera, deviceId, channel, at).
 	KindPersonSeen = "person.seen"

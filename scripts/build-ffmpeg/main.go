@@ -223,7 +223,8 @@ func run(root, tgt, archive string, jobs int, keep, player bool) error {
 // on fragmented MP4 from go2rtc (H.264 or H.265, sometimes MJPEG), and
 // `vnvr-ai -file x -realtime` also remuxes a file to fragmented MP4 with
 // -c copy -f mp4. The video lab (core/internal/ai/lab) also turns AV1 files
-// into H.264 with the encoder of the operating system. RTSP, HTTP and Matroska input are kept for reading a
+// into H.264 with the encoder of the operating system. vnvr-core reads this
+// computer's webcams (core/internal/webcam): avfoundation or dshow in, MPEG-TS out. RTSP, HTTP and Matroska input are kept for reading a
 // camera or a test file directly. Everything else stays off.
 func configureArgs(tgt string) ([]string, error) {
 	args := []string{
@@ -232,17 +233,16 @@ func configureArgs(tgt string) ([]string, error) {
 		"--disable-shared", "--enable-static",
 		"--disable-doc", "--disable-debug",
 		"--disable-ffplay", "--disable-ffprobe",
-		"--disable-avdevice",
 		"--enable-pic",
 		"--enable-protocol=file,pipe,http,tcp,udp,rtp",
 		"--enable-demuxer=mov,h264,hevc,mjpeg,matroska,rtsp,sdp",
 		"--enable-parser=h264,hevc,mjpeg,av1",
 		"--enable-libdav1d", "--pkg-config=pkg-config", "--pkg-config-flags=--static",
-		"--enable-decoder=h264,hevc,mjpeg,libdav1d",
+		"--enable-decoder=h264,hevc,mjpeg,rawvideo,libdav1d",
 		"--enable-bsf=h264_mp4toannexb,hevc_mp4toannexb,extract_extradata",
 		"--enable-filter=fps,scale,format,null,setpts,trim",
 		"--enable-encoder=ppm,rawvideo",
-		"--enable-muxer=image2pipe,rawvideo,mp4,mov",
+		"--enable-muxer=image2pipe,rawvideo,mp4,mov,mpegts",
 	}
 	switch tgt {
 	case "darwin_arm64", "darwin_amd64":
@@ -258,6 +258,7 @@ func configureArgs(tgt string) ([]string, error) {
 			"--enable-videotoolbox",
 			"--enable-hwaccel=h264_videotoolbox,hevc_videotoolbox",
 			"--enable-encoder=h264_videotoolbox",
+			"--enable-avdevice", "--enable-avfoundation", "--enable-indev=avfoundation",
 		)
 		if arch != hostArch() {
 			args = append(args, "--enable-cross-compile")
@@ -275,10 +276,12 @@ func configureArgs(tgt string) ([]string, error) {
 			"--enable-d3d11va", "--enable-dxva2",
 			"--enable-hwaccel=h264_d3d11va,h264_d3d11va2,hevc_d3d11va,hevc_d3d11va2,h264_dxva2,hevc_dxva2",
 			"--enable-mediafoundation", "--enable-encoder=h264_mf",
+			"--enable-avdevice", "--enable-indev=dshow",
 		)
 	case "linux_amd64", "linux_arm64":
 		// VNVR Server: decoding runs on the CPU, so no hardware library.
 		// Build in the oldest distribution to support (docs/release.md).
+		// No webcams either: there is no H.264 encoder to send them with.
 		if runtime.GOOS != "linux" {
 			return nil, fmt.Errorf("%s: build on Linux", tgt)
 		}
@@ -287,6 +290,7 @@ func configureArgs(tgt string) ([]string, error) {
 		if tgt != "linux_"+runtime.GOARCH {
 			args = append(args, "--enable-cross-compile", "--cross-prefix="+arch+"-linux-gnu-")
 		}
+		args = append(args, "--disable-avdevice")
 	default:
 		return nil, fmt.Errorf("unsupported target %q (darwin_arm64, darwin_amd64, windows_amd64, linux_amd64 or linux_arm64)", tgt)
 	}

@@ -4,5 +4,10 @@
 <dict>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>VNVR uses the microphone only while you talk to a camera.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>VNVR shows and records a camera of this computer only after you add it.</string>
+	<!-- An iPhone nearby then shows up as a camera of this Mac. -->
+	<key>NSCameraUseContinuityCameraDeviceType</key>
+	<true/>
 </dict>
 </plist>

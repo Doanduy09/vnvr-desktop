@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/vnvr-app/vnvr-desktop/core/internal/model"
@@ -13,12 +14,17 @@ import (
 	"github.com/vnvr-app/vnvr-desktop/core/internal/rpc"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/store"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/stream"
+	"github.com/vnvr-app/vnvr-desktop/core/internal/vault"
 )
 
 // Recorder is the part of recorder.Manager the handlers use.
 type Recorder interface {
 	GetConfig(ctx context.Context) (recorder.Config, error)
-	SetConfig(ctx context.Context, c recorder.Config) error
+	SetConfigLogin(ctx context.Context, c recorder.Config, login *recorder.Login) error
+	CheckFolder(ctx context.Context, dir string, login *recorder.Login) (recorder.FolderCheck, error)
+	DefaultDir() string
+	// Reachable reports whether a recording's folder is connected.
+	Reachable(ctx context.Context, path string) bool
 	GetChannel(ctx context.Context, deviceID string, channel int) (recorder.ChannelSettings, error)
 	SetChannel(ctx context.Context, deviceID string, channel int, cs recorder.ChannelSettings) error
 	Status(deviceID string, channel int) recorder.ChannelStatus
@@ -69,6 +75,7 @@ func (s recStreams) Record(ctx context.Context, name string, w io.Writer) (int64
 func (a *App) registerRecording(s *rpc.Server) {
 	s.Handle(rpc.MethodRecordingConfigGet, a.recordingConfigGet)
 	s.Handle(rpc.MethodRecordingConfigSet, a.recordingConfigSet)
+	s.Handle(rpc.MethodRecordingFolderCheck, a.recordingFolderCheck)
 	s.Handle(rpc.MethodRecordingSettingsGet, a.recordingSettingsGet)
 	s.Handle(rpc.MethodRecordingSettingsSet, a.recordingSettingsSet)
 	s.Handle(rpc.MethodRecordingList, a.recordingList)
@@ -76,6 +83,8 @@ func (a *App) registerRecording(s *rpc.Server) {
 }
 
 var errNoRecorder = rpc.NewError(rpc.CodeUnsupported, "Recording on this computer is not available")
+
+var errFolderOffline = rpc.NewError(rpc.CodeUnsupported, "The folder with this recording is not connected.")
 
 func (a *App) recordings() (store.Recordings, error) {
 	r, ok := a.d.Store.(store.Recordings)
@@ -107,8 +116,8 @@ func (a *App) recordingConfig(ctx context.Context) (rpc.RecordingConfig, error) 
 	}
 	return rpc.RecordingConfig{
 		Enabled: c.Enabled, KeepAwake: a.recAwake != nil && a.recAwake(), Background: bg,
-		Dir: c.Dir, RetentionDays: c.RetentionDays, MinFreePercent: c.MinFreePercent,
-		Free: d.Free, Total: d.Total, Used: d.Used, Paused: d.Paused, Channels: n,
+		Dir: c.Dir, DefaultDir: a.rec.DefaultDir(), RetentionDays: c.RetentionDays, MinFreePercent: c.MinFreePercent,
+		Free: d.Free, Total: d.Total, Used: d.Used, Paused: d.Paused, Offline: d.Offline, Fallback: d.Fallback, Network: d.Network, Channels: n,
 	}, nil
 }
 
@@ -146,11 +155,23 @@ func (a *App) recordingConfigSet(ctx context.Context, _ *rpc.Session, raw json.R
 	if c.RetentionDays < 0 || c.RetentionDays > 3650 || c.MinFreePercent < 5 || c.MinFreePercent > 90 {
 		return nil, invalid("Invalid parameters")
 	}
-	if err := a.rec.SetConfig(ctx, c); err != nil {
-		if errors.Is(err, recorder.ErrBadDir) {
-			return nil, invalid("This folder cannot be used for recordings. Choose another folder.")
-		}
+	login, err := shareLogin(p.Login)
+	if err != nil {
 		return nil, err
+	}
+	if err := a.rec.SetConfigLogin(ctx, c, login); err != nil {
+		return nil, a.folderErr(err)
+	}
+	switch {
+	case login != nil:
+		b, _ := json.Marshal(login)
+		if err := a.d.Vault.Put(RecordingLoginKey, b); err != nil {
+			return nil, err
+		}
+	case p.Dir != nil && !strings.HasPrefix(c.Dir, `\\`):
+		if err := a.d.Vault.Delete(RecordingLoginKey); err != nil && !errors.Is(err, vault.ErrNotFound) {
+			a.log.Warn("the old network folder's login was not deleted", "err", rpc.Redact(err.Error()))
+		}
 	}
 	if p.Enabled != nil {
 		a.syncBackground(ctx)
@@ -158,6 +179,70 @@ func (a *App) recordingConfigSet(ctx context.Context, _ *rpc.Session, raw json.R
 	a.rec.Changed()
 	a.log.Info("recording config changed", "enabled", c.Enabled, "retentionDays", c.RetentionDays, "minFreePercent", c.MinFreePercent)
 	return a.recordingConfig(ctx)
+}
+
+// RecordingLoginKey is where the login of the recording folder's network
+// share is kept.
+const RecordingLoginKey = "recording/share"
+
+// RecordingLogin gives the recorder that login.
+func RecordingLogin(v vault.Vault) func() *recorder.Login {
+	return func() *recorder.Login {
+		b, err := v.Get(RecordingLoginKey)
+		if err != nil {
+			return nil
+		}
+		var l recorder.Login
+		if json.Unmarshal(b, &l) != nil {
+			return nil
+		}
+		return &l
+	}
+}
+
+func shareLogin(l *rpc.RecordingLogin) (*recorder.Login, error) {
+	if l == nil {
+		return nil, nil
+	}
+	if l.Username == "" || len(l.Username) > 256 || len(l.Password) > 256 {
+		return nil, invalid("Invalid parameters")
+	}
+	return &recorder.Login{Username: l.Username, Password: l.Password}, nil
+}
+
+// folderErr words why a folder cannot be used.
+func (a *App) folderErr(err error) error {
+	switch {
+	case errors.Is(err, recorder.ErrLogin):
+		return invalid("The network folder refused the user name or password.")
+	case errors.Is(err, recorder.ErrOffline):
+		return invalid("The folder does not answer. Check that the NAS is on and connected to the network.")
+	case errors.Is(err, recorder.ErrMapped):
+		return invalid(`The VNVR service cannot see this drive letter. For a network drive, type its address, such as \\server\camera.`)
+	case errors.Is(err, recorder.ErrBadDir):
+		a.log.Info("recording folder refused", "err", rpc.Redact(err.Error()))
+		return invalid("This folder cannot be used for recordings. Choose another folder.")
+	}
+	return err
+}
+
+func (a *App) recordingFolderCheck(ctx context.Context, _ *rpc.Session, raw json.RawMessage) (any, error) {
+	if a.rec == nil {
+		return nil, errNoRecorder
+	}
+	var p rpc.RecordingFolderCheckParams
+	if err := rpc.DecodeParams(raw, &p); err != nil {
+		return nil, err
+	}
+	login, err := shareLogin(p.Login)
+	if err != nil {
+		return nil, err
+	}
+	c, err := a.rec.CheckFolder(ctx, p.Dir, login)
+	if err != nil {
+		return nil, a.folderErr(err)
+	}
+	return rpc.RecordingFolderCheck(c), nil
 }
 
 func (a *App) recordingResult(ctx context.Context, deviceID string, channel int) (rpc.RecordingSettings, error) {
@@ -307,6 +392,9 @@ func (a *App) recordingOpen(ctx context.Context, _ *rpc.Session, raw json.RawMes
 	fs, ok := a.d.Gateway.(stream.FileServer)
 	if !ok {
 		return nil, errNoRecorder
+	}
+	if !a.rec.Reachable(ctx, r.Path) {
+		return nil, errFolderOffline
 	}
 	u, err := fs.ServeFile(r.Path, time.Hour)
 	if err != nil {

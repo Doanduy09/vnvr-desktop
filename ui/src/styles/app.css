@@ -1137,20 +1137,29 @@ html[data-chrome] .app-setup__inner { padding-top: 48px; }
 
 /* CPU and RAM at the foot of the rail. */
 .app-usage { flex-shrink: 0; margin-bottom: var(--space-1); }
-/* A framed readout, not one more item of the menu; pressing it shows the parts. */
-.app-usage__btn { font: inherit; box-sizing: border-box; width: 62px; padding: 0 4px; border: 1px solid var(--line-100); border-radius: var(--radius-md); background: var(--bg-200); color: var(--ink); cursor: pointer; display: flex; flex-direction: column; align-items: stretch; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.app-usage__btn:hover, .app-usage__btn[aria-expanded="true"] { border-color: var(--ink-subtle); }
-.app-usage__stat { display: flex; flex-direction: column; align-items: center; padding: 5px 0; }
-.app-usage__stat + .app-usage__stat { border-top: 1px solid var(--line-100); }
-.app-usage__stat small { font-size: 10px; line-height: 13px; color: var(--ink-muted); }
-.app-usage__stat b { font-size: 12px; line-height: 15px; font-weight: 600; }
+/* Three level meters, like a volume display; pressing them shows the numbers. */
+.app-usage__btn { font: inherit; box-sizing: border-box; width: 66px; padding: 7px 0; border: 0; border-radius: 12px; background: var(--well); box-shadow: var(--well-shadow); color: var(--ink-muted); cursor: pointer; display: flex; justify-content: center; transition: background .15s, color .15s; }
+.app-usage__btn:hover, .app-usage__btn[aria-expanded="true"] { background: var(--well-hover); color: var(--ink); }
+.app-usage__stat { width: 21px; display: flex; flex-direction: column; align-items: center; gap: 4px; --level: var(--brand); }
+/* No graphics card to measure: two meters, a little further apart. */
+.app-usage__stat:nth-last-child(2):first-child { margin-right: 6px; }
+.app-usage__stat--warn { --level: var(--warn-dot); }
+.app-usage__stat--danger { --level: var(--danger); }
+.app-usage__stat b { font-size: 8px; line-height: 10px; font-weight: 600; letter-spacing: -.03em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.app-usage__stat b small { margin-left: .5px; font-size: 6px; opacity: .8; }
+.app-usage__stat svg { width: 12px; height: 12px; }
+.app-usage__head { display: inline-flex; align-items: center; gap: 4px; }
+.app-usage__head svg { width: 14px; height: 14px; }
+.app-usage__meter { position: relative; width: 8px; height: 23px; border-radius: 1px; overflow: hidden; background: color-mix(in srgb, var(--ink-subtle) 30%, transparent); -webkit-mask: repeating-linear-gradient(to top, #000 0 2px, transparent 2px 3px); mask: repeating-linear-gradient(to top, #000 0 2px, transparent 2px 3px); }
+.app-usage__meter i { position: absolute; left: 0; right: 0; bottom: 0; background: var(--level); transition: height .4s ease-out; }
+@media (prefers-reduced-motion: reduce) { .app-usage__meter i { transition: none; } }
 /* Low windows: tighten the rail so the readout does not push it into scrolling. */
 @media (max-height: 820px) {
   .app-rail { gap: 0; padding: var(--space-1) 0; }
   .app-rail__item { min-height: 44px; padding: 3px 2px; gap: 2px; }
-  .app-usage__stat { padding: 1px 0; }
+  .app-usage__btn { padding: 3px 0 2px; }
 }
-.app-usage__panel { position: fixed; z-index: 70; left: 80px; bottom: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); width: 320px; padding: var(--space-3); background: var(--bg-100); border: 1px solid var(--line-100); border-radius: var(--radius-lg); box-shadow: var(--shadow-overlay); color: var(--ink); font-size: 13px; }
+.app-usage__panel { position: fixed; z-index: 70; left: 80px; bottom: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); width: 360px; padding: var(--space-3); background: var(--bg-100); border: 1px solid var(--line-100); border-radius: var(--radius-lg); box-shadow: var(--shadow-overlay); color: var(--ink); font-size: 13px; }
 .app-usage__panel table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .app-usage__panel th, .app-usage__panel td { padding: 3px 0; text-align: right; font-weight: 400; }
 .app-usage__panel th:first-child { text-align: left; }

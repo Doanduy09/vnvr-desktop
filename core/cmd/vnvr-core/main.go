@@ -44,6 +44,7 @@ import (
 	"github.com/vnvr-app/vnvr-desktop/core/internal/backup"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/backup/remote"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/discovery"
+	"github.com/vnvr-app/vnvr-desktop/core/internal/drivers"
 	_ "github.com/vnvr-app/vnvr-desktop/core/internal/drivers/dahua"
 	_ "github.com/vnvr-app/vnvr-desktop/core/internal/drivers/hikvision"
 	_ "github.com/vnvr-app/vnvr-desktop/core/internal/drivers/onvif"
@@ -56,6 +57,7 @@ import (
 	"github.com/vnvr-app/vnvr-desktop/core/internal/model"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/notices"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/notify"
+	"github.com/vnvr-app/vnvr-desktop/core/internal/phonecam"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/pictures"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/recorder"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/rpc"
@@ -63,6 +65,7 @@ import (
 	"github.com/vnvr-app/vnvr-desktop/core/internal/store"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/stream"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/vault"
+	"github.com/vnvr-app/vnvr-desktop/core/internal/webcam"
 )
 
 // version is set at build time: -ldflags "-X main.version=0.1.0".
@@ -250,6 +253,20 @@ func run(ctx context.Context, c config, log *slog.Logger) error {
 			_ = gw.Shutdown(sctx)
 		}()
 		deps.Drivers = app.GlobalRegistry()
+		if cams, err := webcam.New(labFFmpeg(""), webcam.Options{Logger: log}); err != nil {
+			log.Warn("webcams are not available", "err", err)
+		} else if cams != nil {
+			defer cams.Close()
+			drivers.Register(webcam.Driver{S: cams})
+			deps.Webcams = cams
+		}
+		if phones, err := phonecam.New(webcam.Options{Logger: log}); err != nil {
+			log.Warn("phones cannot be used as cameras", "err", err)
+		} else {
+			defer phones.Close()
+			drivers.Register(phonecam.Driver{P: phones})
+			deps.Phones = phones
+		}
 		deps.Scan = func(ctx context.Context, d time.Duration) ([]model.Found, error) {
 			return discovery.Scan(ctx, discovery.Options{Timeout: d})
 		}
@@ -453,7 +470,7 @@ func run(ctx context.Context, c config, log *slog.Logger) error {
 
 	if sq, ok := any(st).(recorder.Store); ok {
 		awake := keepawake.New(log)
-		rec := recorder.New(recorder.Options{Store: sq, Streams: a.RecorderStreams(), DefaultDir: defaultRecordingDir(c.MediaDir), Logger: log, Awake: awake.Set})
+		rec := recorder.New(recorder.Options{Store: sq, Streams: a.RecorderStreams(), DefaultDir: defaultRecordingDir(c.MediaDir), Logger: log, Awake: awake.Set, Login: app.RecordingLogin(v)})
 		if err := rec.Start(ctx); err != nil {
 			return fmt.Errorf("start recorder: %w", err)
 		}
@@ -469,6 +486,31 @@ func run(ctx context.Context, c config, log *slog.Logger) error {
 				}
 				d, err := rec.Disk(ctx)
 				return err == nil && d.Paused, nil
+			},
+		})
+		away := "" // the folder last said to be away
+		conds = append(conds, &notices.Condition{
+			Key: notices.KindRecordingOffline, Kind: notices.KindRecordingOffline, Level: rpc.LevelWarn, Link: "settings/recording",
+			Check: func(ctx context.Context) (bool, map[string]string) {
+				c, err := rec.GetConfig(ctx)
+				if err != nil || !c.Enabled {
+					away = ""
+					return false, nil
+				}
+				d, err := rec.Disk(ctx)
+				if err != nil {
+					return away != "", map[string]string{"folder": c.Dir}
+				}
+				if d.Offline {
+					away = c.Dir
+				} else if away != "" {
+					if away == c.Dir {
+						inbox.Raise(store.Notice{Kind: notices.KindRecordingOnline, Level: rpc.LevelInfo, Link: "settings/recording",
+							Params: map[string]string{"folder": c.Dir}})
+					}
+					away = ""
+				}
+				return d.Offline, map[string]string{"folder": c.Dir, "fallback": d.Fallback}
 			},
 		})
 		a.SetRecordingHost(backgroundRunner(c), awake.On)

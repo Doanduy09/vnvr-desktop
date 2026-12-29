@@ -26,6 +26,8 @@
   --bg-100: #1b1c20;
   --bg-200: #25272c;
   --bg-300: #30323a;
+  --well: #151619;
+  --well-hover: #121316;
   --line-100: #2d2f35;
   --line-200: #6e737e;
   --ink: #f2f3f5;
@@ -65,6 +67,7 @@
   --on-video: #f5f6f8;
   --video-ring: #60a5fa;
   --focus: var(--brand);
+  --well-shadow: inset 0 1px 3px rgb(0 0 0 / .45), inset 0 0 1px rgb(0 0 0 / .5), 0 1px 0 rgb(255 255 255 / .045);
   --shadow-overlay: 0 12px 32px rgba(0,0,0,0.55);
 }
 
@@ -76,6 +79,8 @@
     --bg-100: #ffffff;
     --bg-200: #f4f5f7;
     --bg-300: #e4e6eb;
+    --well: #f3f4f7;
+    --well-hover: #eceef2;
     --line-100: #e2e4e9;
     --line-200: #7c828e;
     --ink: #14161a;
@@ -115,6 +120,7 @@
     --on-video: #f5f6f8;
     --video-ring: #60a5fa;
     --focus: var(--brand);
+    --well-shadow: inset 0 1px 3px rgb(20 22 26 / .1), inset 0 0 1px rgb(20 22 26 / .22), 0 1px 0 rgb(255 255 255 / .9);
     --shadow-overlay: 0 12px 32px rgba(15,20,25,0.16);
   }
 }
@@ -125,6 +131,8 @@
   --bg-100: #ffffff;
   --bg-200: #f4f5f7;
   --bg-300: #e4e6eb;
+  --well: #f3f4f7;
+  --well-hover: #eceef2;
   --line-100: #e2e4e9;
   --line-200: #7c828e;
   --ink: #14161a;
@@ -164,6 +172,7 @@
   --on-video: #f5f6f8;
   --video-ring: #60a5fa;
   --focus: var(--brand);
+  --well-shadow: inset 0 1px 3px rgb(20 22 26 / .1), inset 0 0 1px rgb(20 22 26 / .22), 0 1px 0 rgb(255 255 255 / .9);
   --shadow-overlay: 0 12px 32px rgba(15,20,25,0.16);
 }
 

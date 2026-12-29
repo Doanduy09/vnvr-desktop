@@ -71,6 +71,8 @@ Empty fields keep what the Hub has. Changing the **Address** asks for the passwo
 1. **Save** the changes.
 2. **Remove device**: deletes the device, its cameras and the saved login from the Hub, for everyone.
 
+To use the phone itself as a camera of the Hub, see [Use a phone as a camera](phone-camera.md).
+
 ## On the client
 
 Once paired, the Hub's cameras appear in the device list as "Via <Hub name>", and play in Live, Events, and Playback when the access allows. Camera passwords stay on the Hub computer only.

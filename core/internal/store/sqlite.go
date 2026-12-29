@@ -757,6 +757,10 @@ func (s *SQLite) ListRecordings(ctx context.Context, q RecordingQuery) ([]Record
 		where += " AND start_ms < ?"
 		args = append(args, q.To.UnixMilli())
 	}
+	if q.Under != "" {
+		where += " AND substr(path, 1, length(?)) = ?"
+		args = append(args, q.Under, q.Under)
+	}
 	order := "start_ms ASC, id ASC"
 	if q.OldestFirst {
 		order = "start_ms ASC, id ASC"
