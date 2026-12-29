@@ -6,7 +6,7 @@ Một chiếc điện thoại cũ có thể làm camera cho máy tính chạy VN
 
 - Máy tính đang bật [Hub](hub.md) và điện thoại đã ghép với Hub đó.
 - Điện thoại có vai trò **Chủ sở hữu** và được xem **tất cả camera** (sửa ở **Hub › Thiết bị đã ghép** trên máy tính).
-- VNVR bản mới trên cả máy tính và điện thoại.
+- VNVR 0.8.0 trở lên trên máy tính, và app điện thoại mới hơn 1.1.1. Bản 1.1.1 chưa có tính năng này.
 
 ## Bật camera
 
