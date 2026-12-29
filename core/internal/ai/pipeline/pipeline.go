@@ -369,6 +369,8 @@ func (e *Engine) message(u appear.Update) proto.Message {
 	if u.Picture != nil {
 		if b, err := e.Render(u.Picture); err == nil {
 			m.JPEG = b
+			w, h, s := float64(u.Picture.Frame.W), float64(u.Picture.Frame.H), u.Picture.Subject
+			m.Box = []float64{float64(s.X1) / w, float64(s.Y1) / h, float64(s.X2) / w, float64(s.Y2) / h}
 		}
 	}
 	return m

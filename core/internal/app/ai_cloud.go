@@ -34,6 +34,7 @@ func (a *App) StartCloudAI(ctx context.Context, client *ask.Client, tick time.Du
 			return a.cameraPicture(ctx, dev, ch)
 		},
 		Exists: exists,
+		Used:   a.flowUses,
 		Zone: func(ctx context.Context, dev string, ch int, id string) (zone.Zone, bool) {
 			cs, err := ai.GetSettings(ctx, a.d.Store, dev, ch)
 			if err == nil {

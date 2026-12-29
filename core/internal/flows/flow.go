@@ -1,0 +1,521 @@
+// Package flows runs the scenarios a user draws: an event on a camera, then
+// checks that branch, then actions. It knows nothing about cameras, bots or
+// models: those come in through Deps, events through Engine's methods.
+package flows
+
+import (
+	"errors"
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
+)
+
+// Limits.
+const (
+	MaxFlows = 50
+	MaxNodes = 60
+	MaxEdges = 120
+	MaxCams  = 64
+	MaxName  = 60
+	MaxText  = 1000
+)
+
+// ErrInvalid: the flow is not one the editor can make, and is not stored.
+var ErrInvalid = errors.New("invalid scenario")
+
+// Block types.
+const (
+	Start  = "start"
+	See    = "see"
+	Behave = "behave"
+	Plate  = "plate"
+	Device = "device"
+	Clock  = "clock"
+	Face   = "face"
+	Ask    = "ask"
+	List   = "list"
+	Hours  = "hours"
+	Snap   = "snap"
+	Zalo   = "zalo"
+	Tele   = "tele"
+	Notice = "notice"
+	Hook   = "hook"
+	Mark   = "mark"
+	Speak  = "speak"
+	End    = "end"
+)
+
+// Outputs of a block. Out is the only one of a block that does not branch.
+const (
+	Out      = "out"
+	Yes      = "yes"
+	No       = "no"
+	Unsure   = "unsure"
+	Known    = "known"
+	Stranger = "stranger"
+)
+
+// Values of Cfg.Busy.
+const (
+	BusySkip  = "skip"
+	BusyQueue = "queue"
+	BusyBoth  = "both"
+)
+
+// Values of Cfg.Kind on a Device block.
+const (
+	DeviceLoss   = "loss"
+	DeviceTamper = "tamper"
+	DeviceMotion = "motion"
+)
+
+// Values of Cfg.Where on a Speak block.
+const (
+	OnComputer = "computer" // the speakers of the computer VNVR runs on
+	OnRemote   = "remote"   // another system, called at Cfg.URL
+)
+
+// Cam is one channel of a device.
+type Cam struct {
+	Device  string `json:"device"`
+	Channel int    `json:"channel"`
+}
+
+// Cfg is the settings of a block; each type uses its own fields.
+type Cfg struct {
+	// Start.
+	Cams []Cam  `json:"cams,omitempty"`
+	Rest int    `json:"rest,omitempty"` // seconds between two runs on one camera
+	Busy string `json:"busy,omitempty"`
+	// Start (both empty: all day) and Hours: "HH:MM", local time.
+	From string `json:"from,omitempty"`
+	To   string `json:"to,omitempty"`
+	// See and Behave. Zone is a zone id of the camera.
+	Class string `json:"class,omitempty"`
+	Zone  string `json:"zone,omitempty"`
+	Hold  int    `json:"hold,omitempty"` // seconds in view
+	Rule  string `json:"rule,omitempty"`
+	// Device.
+	Kind string `json:"kind,omitempty"`
+	// Clock: seconds.
+	Every int `json:"every,omitempty"`
+	// Face: ids of enrolled people (empty: everybody saved), and how long to
+	// wait for a clear face, in seconds.
+	People []string `json:"people,omitempty"`
+	Wait   int      `json:"wait,omitempty"`
+	// Ask.
+	Service  string `json:"service,omitempty"`
+	Question string `json:"question,omitempty"`
+	Fail     string `json:"fail,omitempty"`
+	// List: a group of the vehicle list (empty: every listed vehicle).
+	Group string `json:"group,omitempty"`
+	// Snap: nil is the camera of the event. Object cuts to what was seen.
+	Cam    *Cam `json:"cam,omitempty"`
+	Object bool `json:"object,omitempty"`
+	// Zalo and Tele: chat ids (empty: every linked chat).
+	Chats   []string `json:"chats,omitempty"`
+	Text    string   `json:"text,omitempty"`
+	Picture bool     `json:"picture,omitempty"`
+	Loud    bool     `json:"loud,omitempty"`
+	URL     string   `json:"url,omitempty"`
+	Label   string   `json:"label,omitempty"`
+	// Speak: Text is read aloud.
+	Where  string `json:"where,omitempty"`
+	Volume int    `json:"volume,omitempty"` // percent
+}
+
+// Node is one block on the canvas.
+type Node struct {
+	ID   string  `json:"id"`
+	Type string  `json:"type"`
+	X    float64 `json:"x"`
+	Y    float64 `json:"y"`
+	Cfg  Cfg     `json:"cfg"`
+}
+
+// Edge joins an output of a block to another block.
+type Edge struct {
+	ID   string `json:"id"`
+	From string `json:"from"`
+	Port string `json:"port"`
+	To   string `json:"to"`
+}
+
+// Flow is one scenario.
+type Flow struct {
+	ID      string    `json:"id"`
+	Name    string    `json:"name"`
+	Icon    string    `json:"icon,omitempty"`
+	On      bool      `json:"on"`
+	Nodes   []Node    `json:"nodes"`
+	Edges   []Edge    `json:"edges"`
+	Updated time.Time `json:"updated,omitzero"`
+}
+
+type block struct {
+	event, check, action bool
+	ports                []string
+}
+
+var blocks = map[string]block{
+	Start:  {ports: []string{Out}},
+	See:    {event: true, check: true, ports: []string{Yes, No}},
+	Behave: {event: true, ports: []string{Yes}},
+	Plate:  {event: true, ports: []string{Yes}},
+	Device: {event: true, ports: []string{Yes}},
+	Clock:  {event: true, ports: []string{Yes}},
+	Face:   {check: true, ports: []string{Known, Stranger, Unsure}},
+	Ask:    {check: true, ports: []string{Yes, No, Unsure}},
+	List:   {check: true, ports: []string{Yes, No}},
+	Hours:  {check: true, ports: []string{Yes, No}},
+	Snap:   {ports: []string{Out}},
+	Zalo:   {action: true, ports: []string{Out}},
+	Tele:   {action: true, ports: []string{Out}},
+	Notice: {action: true, ports: []string{Out}},
+	Hook:   {action: true, ports: []string{Out}},
+	Mark:   {action: true, ports: []string{Out}},
+	Speak:  {action: true, ports: []string{Out}},
+	End:    {},
+}
+
+var idRE = regexp.MustCompile(`^[A-Za-z0-9_-]{1,40}$`)
+
+func (f *Flow) node(id string) *Node {
+	for i := range f.Nodes {
+		if f.Nodes[i].ID == id {
+			return &f.Nodes[i]
+		}
+	}
+	return nil
+}
+
+func (f *Flow) start() *Node {
+	for i := range f.Nodes {
+		if f.Nodes[i].Type == Start {
+			return &f.Nodes[i]
+		}
+	}
+	return nil
+}
+
+// next are the blocks wired to one output, in the order drawn.
+func (f *Flow) next(id, port string) []*Node {
+	var out []*Node
+	for _, e := range f.Edges {
+		if e.From == id && e.Port == port {
+			out = append(out, f.node(e.To))
+		}
+	}
+	return out
+}
+
+func (f *Flow) first(id string) bool {
+	s := f.start()
+	return slices.ContainsFunc(f.Edges, func(e Edge) bool { return e.From == s.ID && e.To == id })
+}
+
+// ports of n where it stands: See right after Start is the event itself.
+func (f *Flow) ports(n *Node) []string {
+	if n.Type == See && f.first(n.ID) {
+		return []string{Yes}
+	}
+	return blocks[n.Type].ports
+}
+
+func bad(format string, a ...any) error {
+	return fmt.Errorf("%w: "+format, append([]any{ErrInvalid}, a...)...)
+}
+
+// Normalize checks what must hold for any stored flow, finished or not:
+// known blocks, wires between real outputs, no loops, values in range.
+// Whether it can be turned on is Problems.
+func (f *Flow) Normalize() error {
+	f.Name = strings.TrimSpace(f.Name)
+	switch {
+	case !idRE.MatchString(f.ID):
+		return bad("id")
+	case f.Name == "" || utf8.RuneCountInString(f.Name) > MaxName:
+		return bad("name")
+	case len(f.Icon) > 40:
+		return bad("icon")
+	case len(f.Nodes) > MaxNodes || len(f.Edges) > MaxEdges:
+		return bad("too many blocks")
+	}
+	ids, starts := map[string]bool{}, 0
+	for i := range f.Nodes {
+		n := &f.Nodes[i]
+		if _, ok := blocks[n.Type]; !ok {
+			return bad("block type %q", n.Type)
+		}
+		if !idRE.MatchString(n.ID) || ids[n.ID] {
+			return bad("block id %q", n.ID)
+		}
+		ids[n.ID] = true
+		if n.Type == Start {
+			starts++
+		}
+		if err := n.Cfg.check(n.Type); err != nil {
+			return err
+		}
+	}
+	if starts != 1 {
+		return bad("needs exactly one start")
+	}
+	eids, wires := map[string]bool{}, map[Edge]bool{}
+	for _, e := range f.Edges {
+		from, to := f.node(e.From), f.node(e.To)
+		w := Edge{From: e.From, Port: e.Port, To: e.To}
+		if !idRE.MatchString(e.ID) || eids[e.ID] || wires[w] || from == nil || to == nil || to.Type == Start {
+			return bad("wire %q", e.ID)
+		}
+		// Any output the type has: moving a See block away from Start keeps
+		// its wires.
+		if !slices.Contains(blocks[from.Type].ports, e.Port) {
+			return bad("output %q of %q", e.Port, e.From)
+		}
+		eids[e.ID], wires[w] = true, true
+	}
+	if f.loops() {
+		return bad("loop")
+	}
+	return nil
+}
+
+func (f *Flow) loops() bool {
+	const open, done = 1, 2
+	state := map[string]int{}
+	var walk func(id string) bool
+	walk = func(id string) bool {
+		switch state[id] {
+		case open:
+			return true
+		case done:
+			return false
+		}
+		state[id] = open
+		for _, e := range f.Edges {
+			if e.From == id && walk(e.To) {
+				return true
+			}
+		}
+		state[id] = done
+		return false
+	}
+	return slices.ContainsFunc(f.Nodes, func(n Node) bool { return walk(n.ID) })
+}
+
+func oneOf(v string, l ...string) bool { return slices.Contains(l, v) }
+
+func (c *Cfg) check(typ string) error {
+	for _, s := range []string{c.Text, c.Question, c.Label, c.Class, c.Zone, c.Rule, c.Group, c.Service} {
+		if utf8.RuneCountInString(s) > MaxText {
+			return bad("text too long")
+		}
+	}
+	if len(c.URL) > 2048 || len(c.People) > 500 || len(c.Chats) > 50 || len(c.Cams) > MaxCams {
+		return bad("too much in one block")
+	}
+	for _, s := range []string{c.From, c.To} {
+		if _, ok := minutes(s); s != "" && !ok {
+			return bad("time %q", s)
+		}
+	}
+	switch typ {
+	case Start:
+		if c.Busy == "" {
+			c.Busy = BusySkip
+		}
+		if !oneOf(c.Busy, BusySkip, BusyQueue, BusyBoth) || c.Rest < 0 || c.Rest > 86400 {
+			return bad("start")
+		}
+		for i, x := range c.Cams {
+			if x.Device == "" || x.Channel < 1 || slices.Contains(c.Cams[:i], x) {
+				return bad("camera")
+			}
+		}
+	case See:
+		if c.Hold < 0 || c.Hold > 3600 {
+			return bad("hold")
+		}
+	case Device:
+		if !oneOf(c.Kind, DeviceLoss, DeviceTamper, DeviceMotion) {
+			return bad("device event")
+		}
+	case Clock:
+		if c.Every < 60 || c.Every > 86400 {
+			return bad("repeat")
+		}
+	case Face:
+		if c.Wait == 0 {
+			c.Wait = 15
+		}
+		if c.Wait < 1 || c.Wait > 120 {
+			return bad("wait")
+		}
+	case Ask:
+		if c.Fail == "" {
+			c.Fail = Unsure
+		}
+		if !oneOf(c.Fail, Yes, No, Unsure) {
+			return bad("fail")
+		}
+	case Speak:
+		if c.Where == "" {
+			c.Where = OnComputer
+		}
+		if c.Volume == 0 {
+			c.Volume = 70
+		}
+		if !oneOf(c.Where, OnComputer, OnRemote) || c.Volume < 1 || c.Volume > 100 {
+			return bad("speaker")
+		}
+	case Snap:
+		if c.Cam != nil && (c.Cam.Device == "" || c.Cam.Channel < 1) {
+			return bad("camera")
+		}
+	}
+	return nil
+}
+
+// Codes of a Problem; the UI has the words.
+const (
+	NoCamera     = "no_camera"
+	NoEvent      = "no_event"     // nothing after Start
+	NotAnEvent   = "not_an_event" // the block after Start cannot start a run
+	EventInside  = "event_inside" // an event block further down
+	Unreachable  = "unreachable"
+	Empty        = "empty" // Field is required
+	ZoneManyCams = "zone_many_cameras"
+	NoAction     = "no_action"
+	OpenBranch   = "open_branch" // a warning
+)
+
+// Problem is something to fix before the flow can be turned on; a Warning
+// only tells.
+type Problem struct {
+	Node    string `json:"node,omitempty"`
+	Code    string `json:"code"`
+	Field   string `json:"field,omitempty"`
+	Port    string `json:"port,omitempty"`
+	Warning bool   `json:"warning,omitempty"`
+}
+
+func (c Cfg) missing(typ string) string {
+	blank := func(s string) bool { return strings.TrimSpace(s) == "" }
+	switch {
+	case typ == See && blank(c.Class):
+		return "class"
+	case typ == Behave && blank(c.Rule):
+		return "rule"
+	case typ == Ask && blank(c.Service):
+		return "service"
+	case typ == Ask && blank(c.Question):
+		return "question"
+	case typ == Hours && (c.From == "" || c.To == ""):
+		return "from"
+	case oneOf(typ, Zalo, Tele, Notice, Speak) && blank(c.Text):
+		return "text"
+	case typ == Hook && blank(c.URL), typ == Speak && c.Where == OnRemote && blank(c.URL):
+		return "url"
+	case typ == Mark && blank(c.Label):
+		return "label"
+	}
+	return ""
+}
+
+// Problems of a normalized flow.
+func (f *Flow) Problems() []Problem {
+	out := []Problem{}
+	s := f.start()
+	reach := f.reach()
+	if len(s.Cfg.Cams) == 0 {
+		out = append(out, Problem{Node: s.ID, Code: NoCamera})
+	}
+	if len(f.next(s.ID, Out)) == 0 {
+		out = append(out, Problem{Node: s.ID, Code: NoEvent})
+	}
+	acts := false
+	for i := range f.Nodes {
+		n := &f.Nodes[i]
+		if n.Type == Start {
+			continue
+		}
+		b := blocks[n.Type]
+		if !reach[n.ID] {
+			out = append(out, Problem{Node: n.ID, Code: Unreachable})
+			continue
+		}
+		acts = acts || b.action
+		first := f.first(n.ID)
+		if first && !b.event {
+			out = append(out, Problem{Node: n.ID, Code: NotAnEvent})
+		}
+		// Reached some other way than from Start as well.
+		inside := slices.ContainsFunc(f.Edges, func(e Edge) bool { return e.To == n.ID && e.From != s.ID })
+		if inside && b.event && (!b.check || first) {
+			out = append(out, Problem{Node: n.ID, Code: EventInside})
+		}
+		if k := n.Cfg.missing(n.Type); k != "" {
+			out = append(out, Problem{Node: n.ID, Code: Empty, Field: k})
+		}
+		if n.Cfg.Zone != "" && len(s.Cfg.Cams) > 1 && oneOf(n.Type, See, Behave) {
+			out = append(out, Problem{Node: n.ID, Code: ZoneManyCams, Field: "zone"})
+		}
+		for _, p := range f.ports(n) {
+			if len(f.next(n.ID, p)) == 0 {
+				out = append(out, Problem{Node: n.ID, Code: OpenBranch, Port: p, Warning: true})
+			}
+		}
+	}
+	if !acts {
+		out = append(out, Problem{Code: NoAction})
+	}
+	return out
+}
+
+// Ready reports whether the flow can be turned on.
+func (f *Flow) Ready() bool {
+	return !slices.ContainsFunc(f.Problems(), func(p Problem) bool { return !p.Warning })
+}
+
+func (f *Flow) reach() map[string]bool {
+	seen := map[string]bool{}
+	var walk func(n *Node)
+	walk = func(n *Node) {
+		if seen[n.ID] {
+			return
+		}
+		seen[n.ID] = true
+		for _, p := range f.ports(n) {
+			for _, m := range f.next(n.ID, p) {
+				walk(m)
+			}
+		}
+	}
+	walk(f.start())
+	return seen
+}
+
+// minutes of "HH:MM" since midnight.
+func minutes(s string) (int, bool) {
+	t, err := time.Parse("15:04", s)
+	return t.Hour()*60 + t.Minute(), err == nil && len(s) == 5
+}
+
+// within reports whether t is between from and to, which may pass midnight.
+// No times, or twice the same one, is the whole day.
+func within(from, to string, t time.Time) bool {
+	a, ok1 := minutes(from)
+	b, ok2 := minutes(to)
+	if !ok1 || !ok2 || a == b {
+		return true
+	}
+	m := t.Hour()*60 + t.Minute()
+	if a < b {
+		return m >= a && m < b
+	}
+	return m >= a || m < b
+}

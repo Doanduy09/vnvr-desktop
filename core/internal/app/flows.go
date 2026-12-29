@@ -1,0 +1,683 @@
+package app
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"image"
+	"image/jpeg"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/vnvr-app/vnvr-desktop/core/internal/ai"
+	"github.com/vnvr-app/vnvr-desktop/core/internal/ai/ask"
+	"github.com/vnvr-app/vnvr-desktop/core/internal/ai/proto"
+	"github.com/vnvr-app/vnvr-desktop/core/internal/ai/rules"
+	"github.com/vnvr-app/vnvr-desktop/core/internal/ai/vision"
+	"github.com/vnvr-app/vnvr-desktop/core/internal/flows"
+	"github.com/vnvr-app/vnvr-desktop/core/internal/model"
+	"github.com/vnvr-app/vnvr-desktop/core/internal/notices"
+	"github.com/vnvr-app/vnvr-desktop/core/internal/notify"
+	"github.com/vnvr-app/vnvr-desktop/core/internal/rpc"
+	"github.com/vnvr-app/vnvr-desktop/core/internal/speech"
+	"github.com/vnvr-app/vnvr-desktop/core/internal/store"
+)
+
+// Settings of the scenarios: the list, and per scenario its last runs. Both
+// are encrypted (store.Seal) and written only here.
+const (
+	flowsKey    = "flows.list"
+	flowRunsKey = "flows.runs."
+)
+
+// flowHost keeps the scenarios and runs them.
+type flowHost struct {
+	a   *App
+	eng *flows.Engine
+	say *speech.Speaker
+
+	mu   sync.Mutex // the list, and runs as stored
+	list []flows.Flow
+	runs map[string][]flows.Run // newest first; loaded when first needed
+
+	evMu   sync.Mutex
+	events map[int64]time.Time // device events already told
+}
+
+// StartFlows loads the scenarios and runs them until stop is called.
+func (a *App) StartFlows(ctx context.Context, say *speech.Speaker) (stop func()) {
+	if say == nil {
+		say = &speech.Speaker{}
+	}
+	h := &flowHost{a: a, say: say, runs: map[string][]flows.Run{}, events: map[int64]time.Time{}}
+	if v, err := a.d.Store.GetSetting(ctx, flowsKey); err == nil && v != "" {
+		var l []flows.Flow
+		if err := json.Unmarshal([]byte(v), &l); err != nil {
+			a.log.Warn("flows: saved scenarios unreadable", "err", err)
+		}
+		for _, f := range l {
+			if err := f.Normalize(); err != nil { // of a newer version: kept, but off
+				a.log.Warn("flows: scenario not understood", "flow", f.ID, "err", err)
+				continue
+			}
+			h.list = append(h.list, f)
+		}
+	} else if err != nil && !errors.Is(err, store.ErrNotFound) {
+		a.log.Error("flows: saved scenarios cannot be read", "err", err)
+	}
+	h.eng = flows.New(flows.Options{Deps: flowDeps{h}, OnRun: h.ran, Logger: a.log, Paused: func() bool {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		return ai.Paused(ctx, a.d.Store) || a.Away()
+	}})
+	h.eng.Set(h.list)
+	h.eng.Start()
+	a.flows.Store(h)
+	return func() { a.flows.Store(nil); h.eng.Close() }
+}
+
+func (a *App) registerFlows(s *rpc.Server) {
+	s.Handle(rpc.MethodFlowsList, a.flowsList)
+	s.Handle(rpc.MethodFlowsSave, a.flowsSave)
+	s.Handle(rpc.MethodFlowsTurn, a.flowsTurn)
+	s.Handle(rpc.MethodFlowsRemove, a.flowsRemove)
+	s.Handle(rpc.MethodFlowsRuns, a.flowsRuns)
+	s.Handle(rpc.MethodFlowsTry, a.flowsTry)
+	s.Handle(rpc.MethodFlowsSpeak, a.flowsSpeak)
+}
+
+// ---- what happens, told to the engine ----
+
+// FlowAppear is ai.Options.Appear.
+func (a *App) FlowAppear(deviceID string, channel int, msg proto.Message) {
+	h := a.flows.Load()
+	if h == nil {
+		return
+	}
+	c, key := flows.Cam{Device: deviceID, Channel: channel}, strconv.FormatUint(msg.Key, 10)
+	switch msg.Type {
+	case "":
+		h.eng.Gone(c, "")
+	case proto.TypeEnd:
+		h.eng.Gone(c, key)
+	default:
+		class := msg.Class
+		if msg.Kind != "object" {
+			class = msg.Kind // person or vehicle
+		}
+		ev := flows.Event{Cam: c, At: msg.Start, Class: class, Zones: msg.Zones, Picture: msg.JPEG}
+		if box := msg.Box; len(msg.JPEG) > 0 && len(box) == 4 {
+			ev.Object = func() []byte { return cutPicture(msg.JPEG, box) }
+		}
+		if msg.Type == proto.TypeStart {
+			h.eng.Appear(key, ev)
+		} else {
+			h.eng.Better(key, ev)
+		}
+	}
+}
+
+// cutPicture is the part of a JPEG in box (0..1) with room around it, or nil.
+func cutPicture(jpg []byte, box []float64) []byte {
+	img, err := jpeg.Decode(bytes.NewReader(jpg))
+	if err != nil {
+		return nil
+	}
+	r := img.Bounds()
+	w, h := float64(r.Dx()), float64(r.Dy())
+	mx, my := (box[2]-box[0])*0.15, (box[3]-box[1])*0.15
+	cut := image.Rect(int((box[0]-mx)*w), int((box[1]-my)*h), int((box[2]+mx)*w), int((box[3]+my)*h)).Add(r.Min).Intersect(r)
+	sub, ok := img.(interface {
+		SubImage(image.Rectangle) image.Image
+	})
+	if !ok || cut.Dx() < 16 || cut.Dy() < 16 {
+		return nil
+	}
+	b, err := vision.FromImage(sub.SubImage(cut)).JPEG(88, 1280)
+	if err != nil {
+		return nil
+	}
+	return b
+}
+
+// flowEvent tells the engine about a stored event: a behaviour, or what a
+// camera reports. AI's own detections arrive through FlowAppear, and what a
+// scenario stores itself (kind other) never starts one.
+func (a *App) flowEvent(e model.Event) {
+	h := a.flows.Load()
+	if h == nil {
+		return
+	}
+	ev := flows.Event{At: e.Start, Cam: flows.Cam{Device: e.DeviceID, Channel: e.Channel}}
+	switch e.Kind {
+	case model.EventViolation:
+		ev.Type, ev.Rule, ev.Zones = flows.Behave, e.Raw, e.Zones
+	case model.EventVideoLoss:
+		ev.Type, ev.Kind = flows.Device, flows.DeviceLoss
+	case model.EventTamper:
+		ev.Type, ev.Kind = flows.Device, flows.DeviceTamper
+	case model.EventMotion, model.EventLine, model.EventIntrusion:
+		ev.Type, ev.Kind = flows.Device, flows.DeviceMotion
+	default:
+		return
+	}
+	if !h.fresh(e) {
+		return
+	}
+	if e.Snapshot {
+		ev.Picture, _ = a.eventPicture(e.ID)
+	}
+	if e.Channel > 0 {
+		h.eng.Observe(ev)
+		return
+	}
+	// The device itself: each of its cameras.
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if d, err := a.d.Store.GetDevice(ctx, e.DeviceID); err == nil {
+		for _, ch := range d.Channels {
+			ev.Cam.Channel = ch.Index
+			h.eng.Observe(ev)
+		}
+	}
+}
+
+// fresh reports whether this is the first time e is told: it comes again
+// when it gets its picture and when it ends.
+func (h *flowHost) fresh(e model.Event) bool {
+	now := time.Now()
+	h.evMu.Lock()
+	defer h.evMu.Unlock()
+	if _, ok := h.events[e.ID]; ok || now.Sub(e.Start) > 10*time.Minute {
+		return false
+	}
+	for id, t := range h.events {
+		if now.Sub(t) > 15*time.Minute {
+			delete(h.events, id)
+		}
+	}
+	h.events[e.ID] = now
+	return true
+}
+
+func (a *App) flowPlate(deviceID string, channel int, msg proto.Message) {
+	if h := a.flows.Load(); h != nil && msg.Plate != "" {
+		h.eng.Observe(flows.Event{Type: flows.Plate, Cam: flows.Cam{Device: deviceID, Channel: channel}, At: msg.End, Plate: msg.Plate, Picture: msg.Vehicle()})
+	}
+}
+
+// flowFace passes on who was seen; name is empty for somebody not known.
+func (a *App) flowFace(deviceID string, channel int, msg proto.Message, name string) {
+	h := a.flows.Load()
+	if h == nil {
+		return
+	}
+	s := flows.FaceSeen{Cam: flows.Cam{Device: deviceID, Channel: channel}, At: msg.At, Result: flows.Unsure}
+	if msg.Type == proto.TypePerson && msg.Confidence == "sure" {
+		s.Result, s.Person, s.Name = flows.Known, msg.Person, name
+	} else if msg.Type != proto.TypePerson && whyNot(msg) == "nobody" {
+		s.Result = flows.Stranger
+	}
+	h.eng.Face(s)
+}
+
+// ---- what blocks do ----
+
+type flowDeps struct{ h *flowHost }
+
+func (d flowDeps) CameraName(ctx context.Context, c flows.Cam) string {
+	dev, err := d.h.a.d.Store.GetDevice(ctx, c.Device)
+	if err != nil {
+		return ""
+	}
+	if ch, err := findChannel(dev, c.Channel); err == nil && ch.Name != "" {
+		return ch.Name
+	}
+	if len(dev.Channels) <= 1 {
+		return dev.Name
+	}
+	return dev.Name + " " + strconv.Itoa(c.Channel)
+}
+
+func (d flowDeps) Picture(ctx context.Context, c flows.Cam) ([]byte, error) {
+	return d.h.a.cameraPicture(ctx, c.Device, c.Channel)
+}
+
+func (d flowDeps) Ask(ctx context.Context, service, question string, jpg []byte) (string, string, error) {
+	r, err := d.h.a.needCloud()
+	if err != nil {
+		return "", "", err
+	}
+	x, err := r.Picture(ctx, service, question, jpg)
+	switch x.Verdict {
+	case ask.Yes:
+		return flows.Yes, x.Reason, err
+	case ask.No:
+		return flows.No, x.Reason, err
+	}
+	return flows.Unsure, x.Reason, err
+}
+
+func (d flowDeps) Listed(ctx context.Context, plate, group string) (bool, error) {
+	gs := d.h.a.gates.Load()
+	if gs == nil {
+		return false, errUnsupported
+	}
+	return gs.Listed(ctx, plate, group)
+}
+
+func (d flowDeps) Chat(ctx context.Context, provider string, chats []string, m flows.Message) error {
+	id := notify.Zalo
+	if provider == flows.Tele {
+		id = notify.Telegram
+	}
+	return d.h.a.alerts.Direct(ctx, id, chats, m.Text, m.Picture)
+}
+
+func (d flowDeps) Notice(_ context.Context, m flows.Message, loud bool) error {
+	raise := d.h.a.raise.Load()
+	if raise == nil {
+		return errUnsupported
+	}
+	level := rpc.LevelInfo
+	if loud {
+		level = rpc.LevelWarn
+	}
+	p := map[string]string{"text": m.Text, "scenario": m.Flow.Name, "camera": m.Camera, "deviceId": m.Cam.Device, "channel": strconv.Itoa(m.Cam.Channel), "at": m.At.Format(time.RFC3339)}
+	if loud {
+		p["loud"] = "1"
+	}
+	(*raise)(store.Notice{Kind: notices.KindScenario, Level: level, Link: "scenarios", Params: p})
+	return nil
+}
+
+func (d flowDeps) payload(m flows.Message) notify.WebhookPayload {
+	p := notify.WebhookPayload{Type: "vnvr.scenario", Version: 1, Text: m.Text, Scenario: &notify.WebhookScenario{ID: m.Flow.ID, Name: m.Flow.Name,
+		DeviceID: m.Cam.Device, Channel: m.Cam.Channel, Camera: m.Camera, At: m.At.UTC()}}
+	if len(m.Picture) > 0 {
+		p.Picture = base64.StdEncoding.EncodeToString(m.Picture)
+	}
+	return p
+}
+
+func (d flowDeps) Hook(ctx context.Context, url string, m flows.Message) error {
+	return d.h.a.alerts.Call(ctx, url, d.payload(m))
+}
+
+func (d flowDeps) Mark(ctx context.Context, label string, m flows.Message) error {
+	a := d.h.a
+	e, err := a.d.Store.PutEvent(ctx, model.Event{DeviceID: m.Cam.Device, Channel: m.Cam.Channel, Kind: model.EventOther, Start: m.At, End: m.At, Raw: label, Source: model.SourceAI})
+	if err != nil {
+		return err
+	}
+	e.Snapshot = a.saveEventPicture(ctx, e.ID, m.Picture) || e.Snapshot
+	a.publishEvent(e)
+	return nil
+}
+
+func (d flowDeps) Speak(ctx context.Context, c flows.Cfg, m flows.Message) error {
+	if c.Where == flows.OnRemote {
+		p := d.payload(m)
+		p.Scenario.Speak, p.Scenario.Volume = true, c.Volume
+		return d.h.a.alerts.Call(ctx, c.URL, p)
+	}
+	return d.h.say.Say(ctx, m.Text, d.h.a.speechLanguage(ctx), c.Volume)
+}
+
+func (a *App) speechLanguage(ctx context.Context) string {
+	if l, err := a.d.Store.GetSetting(ctx, "ui.language"); err == nil && strings.HasPrefix(strings.ToLower(l), "vi") {
+		return "vi"
+	}
+	return "en"
+}
+
+// ---- runs ----
+
+// runsOf needs h.mu.
+func (h *flowHost) runsOf(ctx context.Context, id string) []flows.Run {
+	l, ok := h.runs[id]
+	if !ok {
+		if v, err := h.a.d.Store.GetSetting(ctx, flowRunsKey+id); err == nil && v != "" {
+			_ = json.Unmarshal([]byte(v), &l)
+		}
+		h.runs[id] = l
+	}
+	return l
+}
+
+func (h *flowHost) ran(r flows.Run) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	h.mu.Lock()
+	if !slices.ContainsFunc(h.list, func(f flows.Flow) bool { return f.ID == r.Flow }) {
+		h.mu.Unlock()
+		return // removed meanwhile
+	}
+	l := append([]flows.Run{r}, h.runsOf(ctx, r.Flow)...)
+	h.runs[r.Flow] = l[:min(len(l), flows.KeepRuns)]
+	b, _ := json.Marshal(h.runs[r.Flow])
+	err := h.a.d.Store.SetSetting(ctx, flowRunsKey+r.Flow, string(b))
+	h.mu.Unlock()
+	if err != nil {
+		h.a.log.Warn("flows: run not stored", "err", err)
+	}
+	h.a.notify(rpc.NotifyFlows, rpc.FlowsChanged{ID: r.Flow})
+}
+
+// ---- RPC ----
+
+func (a *App) needFlows(raw json.RawMessage, p any) (*flowHost, error) {
+	h := a.flows.Load()
+	if h == nil {
+		return nil, rpc.NewError(rpc.CodeUnsupported, "Scenarios are not available")
+	}
+	if p == nil {
+		return h, nil
+	}
+	return h, rpc.DecodeParams(raw, p)
+}
+
+// flowSends lists what of f leaves this computer.
+func flowSends(f flows.Flow) []string {
+	out := []string{}
+	for _, n := range f.Nodes {
+		t := n.Type
+		if (t == flows.Ask || t == flows.Zalo || t == flows.Tele || t == flows.Hook || t == flows.Speak && n.Cfg.Where == flows.OnRemote) && !slices.Contains(out, t) {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+var vehicleKinds = []string{"bicycle", "car", "motorbike", "motorcycle", "bus", "truck", "vehicle"}
+
+func finds(classes []string, class string) bool {
+	if class == "vehicle" {
+		return slices.ContainsFunc(classes, func(c string) bool { return slices.Contains(vehicleKinds, c) })
+	}
+	return slices.Contains(classes, class)
+}
+
+// flowNeeds lists what the cameras of f lack.
+func (a *App) flowNeeds(ctx context.Context, f flows.Flow) []rpc.FlowNeed {
+	out := []rpc.FlowNeed{}
+	var cams []flows.Cam
+	for _, n := range f.Nodes {
+		if n.Type == flows.Start {
+			cams = n.Cfg.Cams
+		}
+	}
+	models := map[string][]string{}
+	active := ai.BuiltinModel
+	if a.aiReg != nil {
+		active = a.aiReg.Active(ctx)
+		if l, err := a.aiReg.List(ctx); err == nil {
+			for _, d := range l {
+				models[d.ID] = d.Classes
+			}
+		}
+	}
+	for _, c := range cams {
+		if a.cameraExists(ctx, c.Device, c.Channel) != nil {
+			out = append(out, rpc.FlowNeed{Cam: c, What: "camera"})
+			continue
+		}
+		cs, err := ai.GetSettings(ctx, a.d.Store, c.Device, c.Channel)
+		if err != nil {
+			continue
+		}
+		uses := cs.Models
+		if len(uses) == 0 {
+			uses = []ai.ModelUse{{ID: active}}
+		}
+		off := false
+		for _, n := range f.Nodes {
+			need := rpc.FlowNeed{Cam: c, Node: n.ID}
+			switch n.Type {
+			case flows.See:
+				need.Class = n.Cfg.Class
+				if !slices.ContainsFunc(uses, func(u ai.ModelUse) bool { return finds(models[u.ID], n.Cfg.Class) }) {
+					need.What = "model"
+				} else if len(cs.Kinds) > 0 && !finds(cs.Kinds, n.Cfg.Class) {
+					need.What = "kind"
+				}
+			case flows.Behave:
+				need.Rule = n.Cfg.Rule
+				if !slices.ContainsFunc(cs.Rules, func(r rules.Spec) bool { return r.Enabled && r.Type == n.Cfg.Rule }) {
+					need.What = "rule"
+				}
+			case flows.Plate:
+				if !cs.Plates {
+					need.What = "plates"
+				}
+			case flows.Face:
+				if !cs.People {
+					need.What = "people"
+				}
+			default:
+				continue
+			}
+			if !cs.Enabled && !off {
+				off = true
+				out = append(out, rpc.FlowNeed{Cam: c, Node: n.ID, What: "ai"})
+			}
+			if need.What != "" {
+				out = append(out, need)
+			}
+		}
+	}
+	return out
+}
+
+func (h *flowHost) state(ctx context.Context, f flows.Flow) rpc.FlowState {
+	s := rpc.FlowState{Flow: f, Problems: f.Problems(), Needs: h.a.flowNeeds(ctx, f), Sends: flowSends(f)}
+	if l := h.runsOf(ctx, f.ID); len(l) > 0 {
+		s.LastRun = &l[0]
+	}
+	return s
+}
+
+func (a *App) flowsList(ctx context.Context, _ *rpc.Session, _ json.RawMessage) (any, error) {
+	h, err := a.needFlows(nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	out := rpc.FlowsListResult{Flows: []rpc.FlowState{}, Paused: ai.Paused(ctx, a.d.Store)}
+	for _, f := range h.list {
+		out.Flows = append(out.Flows, h.state(ctx, f))
+	}
+	return out, nil
+}
+
+// put stores l and runs it. It needs h.mu.
+func (h *flowHost) put(ctx context.Context, l []flows.Flow) error {
+	b, err := json.Marshal(l)
+	if err != nil {
+		return err
+	}
+	if err := h.a.d.Store.SetSetting(ctx, flowsKey, string(b)); err != nil {
+		return err
+	}
+	h.list = l
+	h.eng.Set(l)
+	return nil
+}
+
+// allow checks that f may be on: finished, and the user agreed to what
+// leaves this computer.
+func (a *App) allowFlow(x *rpc.Session, method string, f flows.Flow, accept bool) error {
+	if !f.On {
+		return nil
+	}
+	if !f.Ready() {
+		return invalid("Finish the scenario before turning it on.")
+	}
+	if len(flowSends(f)) == 0 {
+		return nil
+	}
+	if !accept {
+		return invalid("Confirm what this scenario sends out of this computer.")
+	}
+	return x.Confirm(method)
+}
+
+func (a *App) flowsSave(ctx context.Context, x *rpc.Session, raw json.RawMessage) (any, error) {
+	var p rpc.FlowsSaveParams
+	h, err := a.needFlows(raw, &p)
+	if err != nil {
+		return nil, err
+	}
+	f := p.Flow
+	fresh := f.ID == ""
+	if fresh {
+		if f.ID, err = newID(); err != nil {
+			return nil, err
+		}
+	}
+	if err := f.Normalize(); err != nil {
+		a.log.Info("flows: refused", "err", err)
+		return nil, invalid("Invalid parameters")
+	}
+	for _, n := range f.Nodes {
+		if n.Cfg.URL != "" && !notify.ValidWebhookURL(n.Cfg.URL) {
+			return nil, invalid("The address must start with http:// or https://.")
+		}
+	}
+	if err := a.allowFlow(x, rpc.MethodFlowsSave, f, p.Accept); err != nil {
+		return nil, err
+	}
+	f.Updated = time.Now().UTC()
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	l := slices.Clone(h.list)
+	i := slices.IndexFunc(l, func(y flows.Flow) bool { return y.ID == f.ID })
+	switch {
+	case i >= 0:
+		l[i] = f
+	case !fresh:
+		return nil, rpc.NewError(rpc.CodeNotFound, "This scenario no longer exists.")
+	case len(l) >= flows.MaxFlows:
+		return nil, invalid("Remove a scenario first: 50 is the most.")
+	default:
+		l = append(l, f)
+	}
+	if err := h.put(ctx, l); err != nil {
+		return nil, err
+	}
+	a.flowChanged(ctx, x, f, map[string]any{"on": f.On, "blocks": len(f.Nodes), "sends": flowSends(f)})
+	return h.state(ctx, f), nil
+}
+
+func (a *App) flowChanged(ctx context.Context, x *rpc.Session, f flows.Flow, d map[string]any) {
+	a.audit(ctx, x, "flows.change", f.Name, d)
+	a.notify(rpc.NotifyFlows, rpc.FlowsChanged{ID: f.ID})
+}
+
+func (a *App) flowsTurn(ctx context.Context, x *rpc.Session, raw json.RawMessage) (any, error) {
+	var p rpc.FlowsTurnParams
+	h, err := a.needFlows(raw, &p)
+	if err != nil {
+		return nil, err
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	l := slices.Clone(h.list)
+	i := slices.IndexFunc(l, func(f flows.Flow) bool { return f.ID == p.ID })
+	if i < 0 {
+		return nil, rpc.NewError(rpc.CodeNotFound, "This scenario no longer exists.")
+	}
+	l[i].On = p.On
+	if err := a.allowFlow(x, rpc.MethodFlowsTurn, l[i], p.Accept); err != nil {
+		return nil, err
+	}
+	if err := h.put(ctx, l); err != nil {
+		return nil, err
+	}
+	a.flowChanged(ctx, x, l[i], map[string]any{"on": p.On, "sends": flowSends(l[i])})
+	return h.state(ctx, l[i]), nil
+}
+
+func (a *App) flowsRemove(ctx context.Context, x *rpc.Session, raw json.RawMessage) (any, error) {
+	var p rpc.FlowID
+	h, err := a.needFlows(raw, &p)
+	if err != nil {
+		return nil, err
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	i := slices.IndexFunc(h.list, func(f flows.Flow) bool { return f.ID == p.ID })
+	if i < 0 {
+		return struct{}{}, nil
+	}
+	f := h.list[i]
+	if err := h.put(ctx, slices.Delete(slices.Clone(h.list), i, i+1)); err != nil {
+		return nil, err
+	}
+	delete(h.runs, p.ID)
+	if err := a.d.Store.SetSetting(ctx, flowRunsKey+p.ID, ""); err != nil {
+		a.log.Warn("flows: runs not cleared", "err", err)
+	}
+	a.flowChanged(ctx, x, f, map[string]any{"removed": true})
+	return struct{}{}, nil
+}
+
+func (a *App) flowsRuns(ctx context.Context, _ *rpc.Session, raw json.RawMessage) (any, error) {
+	var p rpc.FlowID
+	h, err := a.needFlows(raw, &p)
+	if err != nil {
+		return nil, err
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return rpc.FlowsRunsResult{Runs: append([]flows.Run{}, h.runsOf(ctx, p.ID)...)}, nil
+}
+
+func (a *App) flowsTry(_ context.Context, _ *rpc.Session, raw json.RawMessage) (any, error) {
+	var p rpc.FlowsTryParams
+	if _, err := a.needFlows(raw, &p); err != nil {
+		return nil, err
+	}
+	if p.Flow.ID == "" {
+		p.Flow.ID = "new"
+	}
+	if p.Flow.Normalize() != nil {
+		return nil, invalid("Invalid parameters")
+	}
+	return rpc.FlowsTryResult{Steps: flows.Try(p.Flow, p.Event, p.Answers)}, nil
+}
+
+func (a *App) flowsSpeak(ctx context.Context, _ *rpc.Session, raw json.RawMessage) (any, error) {
+	var p rpc.FlowsSpeakParams
+	h, err := a.needFlows(raw, &p)
+	if err != nil {
+		return nil, err
+	}
+	switch err := h.say.Say(ctx, p.Text, a.speechLanguage(ctx), p.Volume); {
+	case errors.Is(err, speech.ErrNoVoice):
+		return nil, rpc.NewError(rpc.CodeUnsupported, "This computer has no voice for this language. Add one in the system's speech settings, then try again.")
+	case err != nil:
+		a.log.Warn("flows: not spoken", "err", err)
+		return nil, rpc.NewError(rpc.CodeUnsupported, "This computer could not read the sentence aloud.")
+	}
+	return struct{}{}, nil
+}
+
+// flowUses reports whether a scenario asks an online service.
+func (a *App) flowUses(service string) bool {
+	h := a.flows.Load()
+	if h == nil {
+		return false
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return slices.ContainsFunc(h.list, func(f flows.Flow) bool {
+		return slices.ContainsFunc(f.Nodes, func(n flows.Node) bool { return n.Type == flows.Ask && n.Cfg.Service == service })
+	})
+}

@@ -55,6 +55,14 @@ func TestCollector(t *testing.T) {
 	if sure, end, ended, _ := walk(stranger, stranger, stranger, stranger); len(sure) != 0 || !ended || end.Level != None || end.Found != 4 || end.Portrait == nil {
 		t.Errorf("a stranger = %+v %+v", sure, end)
 	}
+	// Told before they leave, once, and again when they do.
+	if early, end, ended, _ := walk(stranger, stranger, stranger, stranger, stranger, stranger, stranger, stranger); len(early) != 1 || early[0].Level != None || early[0].Found != StrangerFaces || !ended || end.Level != None {
+		t.Errorf("a stranger who stays = %+v %+v", early, end)
+	}
+	// Seen badly at first, known in the end.
+	if l, _, ended, _ := walk(stranger, stranger, stranger, stranger, stranger, stranger, con, con, con, con, con); len(l) == 0 || l[len(l)-1].Level != Sure && !ended {
+		t.Errorf("known later = %+v", l)
+	}
 	if sure, end, ended, _ := walk(near, near, near, near); len(sure) != 0 || !ended || end.Level != Maybe || end.ID != "con" || end.Portrait == nil {
 		t.Errorf("somebody a little alike = %+v %+v %v", sure, end, ended)
 	}

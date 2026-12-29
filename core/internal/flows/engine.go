@@ -1,0 +1,651 @@
+package flows
+
+import (
+	"context"
+	"log/slog"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+const (
+	maxRunning = 16 // runs at once, all flows together
+	maxWaiting = 64 // more than this and new events are dropped
+	runTimeout = 5 * time.Minute
+	keepFaces  = 10 * time.Minute
+	// faceBefore: a face told apart this long before a run still counts (the
+	// face may be known a moment before the event arrives).
+	faceBefore = 5 * time.Second
+	// KeepRuns is how many runs of a flow are remembered.
+	KeepRuns = 50
+)
+
+// Event starts runs.
+type Event struct {
+	Type  string // See, Behave, Plate, Device or Clock
+	Cam   Cam
+	At    time.Time
+	Class string   // See
+	Zones []string // See, Behave: zone ids it was in
+	Rule  string   // Behave
+	Kind  string   // Device
+	Plate string   // Plate
+	// Picture is the moment, when there is one; Object what was seen, cut out.
+	Picture []byte
+	Object  func() []byte
+
+	node string // Clock and held See: only this block of flow
+	flow string
+}
+
+// FaceSeen is what is known of a face on a camera: Person is an enrolled id
+// (Result Known), else Result says why not (Stranger or Unsure).
+type FaceSeen struct {
+	Cam    Cam
+	At     time.Time
+	Person string
+	Name   string
+	Result string
+}
+
+// Message is what an action sends.
+type Message struct {
+	Flow    Flow
+	Cam     Cam
+	Camera  string
+	At      time.Time
+	Text    string
+	Picture []byte
+}
+
+// Deps do the work of the blocks.
+type Deps interface {
+	CameraName(ctx context.Context, c Cam) string
+	Picture(ctx context.Context, c Cam) ([]byte, error)
+	// Ask returns Yes, No or Unsure and the AI's reason.
+	Ask(ctx context.Context, service, question string, jpg []byte) (answer, reason string, err error)
+	Listed(ctx context.Context, plate, group string) (bool, error)
+	Chat(ctx context.Context, provider string, chats []string, m Message) error
+	Notice(ctx context.Context, m Message, loud bool) error
+	Hook(ctx context.Context, url string, m Message) error
+	Mark(ctx context.Context, label string, m Message) error
+	// Speak reads m.Text aloud on this computer or by calling
+	// the address in c.
+	Speak(ctx context.Context, c Cfg, m Message) error
+}
+
+// Step is one block of a run: the output taken, or what went wrong.
+type Step struct {
+	Node  string `json:"node"`
+	Port  string `json:"port,omitempty"`
+	Note  string `json:"note,omitempty"` // the AI's reason, who, which plate
+	Error string `json:"error,omitempty"`
+	Ms    int64  `json:"ms"` // since the run began
+}
+
+// Run is one time a flow ran.
+type Run struct {
+	ID    int64     `json:"id"`
+	Flow  string    `json:"flow"`
+	At    time.Time `json:"at"`
+	Cam   Cam       `json:"cam"`
+	Steps []Step    `json:"steps"`
+	Done  bool      `json:"done"`
+}
+
+// Options of an Engine.
+type Options struct {
+	Deps Deps
+	// Paused stops new runs (AI is paused, or the app is away).
+	Paused func() bool
+	// OnRun is called with every finished run.
+	OnRun  func(Run)
+	Logger *slog.Logger
+	Now    func() time.Time
+}
+
+type runKey struct {
+	flow string
+	cam  Cam
+}
+
+type seenKey struct {
+	cam Cam
+	key string
+}
+
+type appearance struct {
+	ev    Event
+	fired map[string]bool // flow/block already started by it
+}
+
+// Engine runs flows. Safe for concurrent use.
+type Engine struct {
+	o     Options
+	ctx   context.Context
+	stop  context.CancelFunc
+	wg    sync.WaitGroup
+	slots chan struct{}
+
+	mu      sync.Mutex
+	flows   []Flow
+	last    map[runKey]time.Time // start of the last run
+	active  map[runKey]int
+	queued  map[runKey]*Event
+	waiting int
+	seen    map[seenKey]*appearance
+	faces   []FaceSeen
+	faceNew chan struct{} // closed and replaced when a face arrives
+	clocks  map[string]time.Time
+	nextID  int64
+}
+
+// New makes an engine; Close it.
+func New(o Options) *Engine {
+	if o.Now == nil {
+		o.Now = time.Now
+	}
+	if o.Logger == nil {
+		o.Logger = slog.New(slog.DiscardHandler)
+	}
+	if o.Paused == nil {
+		o.Paused = func() bool { return false }
+	}
+	e := &Engine{o: o, slots: make(chan struct{}, maxRunning), last: map[runKey]time.Time{}, active: map[runKey]int{},
+		queued: map[runKey]*Event{}, seen: map[seenKey]*appearance{}, faceNew: make(chan struct{}), clocks: map[string]time.Time{}}
+	e.ctx, e.stop = context.WithCancel(context.Background())
+	return e
+}
+
+// Start checks clocks and held appearances every second.
+func (e *Engine) Start() {
+	e.wg.Add(1)
+	go func() {
+		defer e.wg.Done()
+		t := time.NewTicker(time.Second)
+		defer t.Stop()
+		for {
+			select {
+			case <-e.ctx.Done():
+				return
+			case <-t.C:
+				e.Tick()
+			}
+		}
+	}()
+}
+
+// Close stops every run and waits for them.
+func (e *Engine) Close() { e.stop(); e.wg.Wait() }
+
+// Set replaces the flows; those that are off or not ready do not run. Runs
+// under way finish with the flow they began with.
+func (e *Engine) Set(l []Flow) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.flows = nil
+	for _, f := range l {
+		if f.On && f.Ready() {
+			e.flows = append(e.flows, f)
+		}
+	}
+	on := func(id string) bool { return slices.ContainsFunc(e.flows, func(f Flow) bool { return f.ID == id }) }
+	for k := range e.queued {
+		if !on(k.flow) {
+			delete(e.queued, k)
+		}
+	}
+	for k := range e.last {
+		if !on(k.flow) {
+			delete(e.last, k)
+		}
+	}
+	for k := range e.clocks {
+		if id, _, _ := strings.Cut(k, "/"); !on(id) {
+			delete(e.clocks, k)
+		}
+	}
+}
+
+// Observe takes an event that is over as soon as it is told: a behaviour, a
+// plate, something the camera reports.
+func (e *Engine) Observe(ev Event) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.observe(ev)
+}
+
+// Appear says something came into view; key tells it from the others on that
+// camera until Gone.
+func (e *Engine) Appear(key string, ev Event) {
+	ev.Type = See
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	k := seenKey{ev.Cam, key}
+	if e.seen[k] != nil {
+		return
+	}
+	a := &appearance{ev: ev, fired: map[string]bool{}}
+	e.seen[k] = a
+	e.appeared(a)
+}
+
+// Better gives a better picture of what is in view.
+func (e *Engine) Better(key string, ev Event) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if a := e.seen[seenKey{ev.Cam, key}]; a != nil && len(ev.Picture) > 0 {
+		a.ev.Picture, a.ev.Object = ev.Picture, ev.Object
+	}
+}
+
+// Gone says it left; an empty key clears the camera (its session ended).
+func (e *Engine) Gone(c Cam, key string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if key != "" {
+		delete(e.seen, seenKey{c, key})
+		return
+	}
+	for k := range e.seen {
+		if k.cam == c {
+			delete(e.seen, k)
+		}
+	}
+}
+
+// Face says who was seen, for the Face blocks waiting for it.
+func (e *Engine) Face(s FaceSeen) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	old := e.o.Now().Add(-keepFaces)
+	e.faces = append(slices.DeleteFunc(e.faces, func(x FaceSeen) bool { return x.At.Before(old) }), s)
+	close(e.faceNew)
+	e.faceNew = make(chan struct{})
+}
+
+// Tick does what depends on time passing. Start calls it every second.
+func (e *Engine) Tick() {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for _, a := range e.seen {
+		e.appeared(a)
+	}
+	now := e.o.Now()
+	for i := range e.flows {
+		f := &e.flows[i]
+		s := f.start()
+		for _, n := range f.next(s.ID, Out) {
+			if n.Type != Clock {
+				continue
+			}
+			k := f.ID + "/" + n.ID
+			if last, ok := e.clocks[k]; !ok {
+				e.clocks[k] = now // first after one interval, not at once
+				continue
+			} else if now.Sub(last) < time.Duration(n.Cfg.Every)*time.Second {
+				continue
+			}
+			e.clocks[k] = now
+			for _, c := range s.Cfg.Cams {
+				e.observe(Event{Type: Clock, Cam: c, At: now, flow: f.ID, node: n.ID})
+			}
+		}
+	}
+}
+
+// appeared starts the See blocks a has now been in view long enough for.
+func (e *Engine) appeared(a *appearance) {
+	now := e.o.Now()
+	for i := range e.flows {
+		f := &e.flows[i]
+		for _, n := range f.next(f.start().ID, Out) {
+			k := f.ID + "/" + n.ID
+			if n.Type != See || a.fired[k] || !n.sees(a.ev) || now.Sub(a.ev.At) < time.Duration(n.Cfg.Hold)*time.Second {
+				continue
+			}
+			a.fired[k] = true
+			ev := a.ev
+			ev.flow, ev.node = f.ID, n.ID
+			e.observe(ev)
+		}
+	}
+}
+
+func (n *Node) sees(ev Event) bool {
+	return n.Cfg.Class == ev.Class && (n.Cfg.Zone == "" || slices.Contains(ev.Zones, n.Cfg.Zone))
+}
+
+// starts reports whether ev is what block n waits for.
+func (n *Node) starts(ev Event) bool {
+	if n.Type != ev.Type || ev.node != "" && ev.node != n.ID {
+		return false
+	}
+	switch n.Type {
+	case See:
+		return n.sees(ev)
+	case Behave:
+		return n.Cfg.Rule == ev.Rule && (n.Cfg.Zone == "" || slices.Contains(ev.Zones, n.Cfg.Zone))
+	case Device:
+		return n.Cfg.Kind == ev.Kind
+	}
+	return true
+}
+
+// observe starts at most one run per flow: the first block that fits.
+func (e *Engine) observe(ev Event) {
+	if e.ctx.Err() != nil || e.o.Paused() {
+		return
+	}
+	now := e.o.Now()
+	for i := range e.flows {
+		f := &e.flows[i]
+		s := f.start()
+		if ev.flow != "" && ev.flow != f.ID || !slices.Contains(s.Cfg.Cams, ev.Cam) || !within(s.Cfg.From, s.Cfg.To, now) {
+			continue
+		}
+		for _, n := range f.next(s.ID, Out) {
+			if !n.starts(ev) {
+				continue
+			}
+			k := runKey{f.ID, ev.Cam}
+			if last, ok := e.last[k]; ok && now.Sub(last) < time.Duration(s.Cfg.Rest)*time.Second {
+				break
+			}
+			if e.active[k] > 0 && s.Cfg.Busy != BusyBoth {
+				if s.Cfg.Busy == BusyQueue {
+					x := ev
+					x.flow, x.node = f.ID, n.ID
+					e.queued[k] = &x // the latest one waits
+				}
+				break
+			}
+			e.launch(*f, n.ID, ev)
+			break
+		}
+	}
+}
+
+func (e *Engine) launch(f Flow, node string, ev Event) {
+	if e.waiting >= maxWaiting {
+		e.o.Logger.Warn("flows: too many runs, event dropped", "flow", f.ID)
+		return
+	}
+	k := runKey{f.ID, ev.Cam}
+	now := e.o.Now()
+	e.last[k] = now
+	e.active[k]++
+	e.waiting++
+	e.nextID++
+	r := &runner{e: e, f: f, ev: ev, began: now, visited: map[string]bool{},
+		run: Run{ID: now.UnixMilli()*1000 + e.nextID%1000, Flow: f.ID, At: now, Cam: ev.Cam, Steps: []Step{}}}
+	e.wg.Add(1)
+	go func() {
+		defer e.wg.Done()
+		select {
+		case e.slots <- struct{}{}:
+		case <-e.ctx.Done():
+			return
+		}
+		e.mu.Lock()
+		e.waiting--
+		e.mu.Unlock()
+		ctx, cancel := context.WithTimeout(e.ctx, runTimeout)
+		r.do(ctx, node)
+		cancel()
+		<-e.slots
+		if e.o.OnRun != nil && e.ctx.Err() == nil {
+			e.o.OnRun(r.run)
+		}
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		if e.active[k]--; e.active[k] <= 0 {
+			delete(e.active, k)
+			if q := e.queued[k]; q != nil {
+				delete(e.queued, k)
+				e.observe(*q)
+			}
+		}
+	}()
+}
+
+// ---- one run ----
+
+type runner struct {
+	e     *Engine
+	f     Flow
+	ev    Event
+	began time.Time
+
+	mu      sync.Mutex
+	visited map[string]bool
+	run     Run
+	wg      sync.WaitGroup
+}
+
+// state is what the blocks before found out. Each branch has its own copy.
+type state struct {
+	picture        []byte
+	answer, person string
+}
+
+func (r *runner) do(ctx context.Context, first string) {
+	r.wg.Add(1)
+	r.walk(ctx, r.f.node(first), state{}, true)
+	r.wg.Wait()
+	r.run.Done = ctx.Err() == nil
+}
+
+// walk runs n and what follows. A block two branches lead to runs once, for
+// the first to arrive.
+func (r *runner) walk(ctx context.Context, n *Node, st state, first bool) {
+	defer r.wg.Done()
+	r.mu.Lock()
+	been := r.visited[n.ID]
+	r.visited[n.ID] = true
+	r.mu.Unlock()
+	if been || ctx.Err() != nil {
+		return
+	}
+	step := Step{Node: n.ID, Port: Yes}
+	if first {
+		step.Note = r.ev.Plate
+	} else {
+		var err error
+		step.Port, step.Note, err = r.block(ctx, n, &st)
+		if err != nil {
+			step.Error = err.Error()
+			r.e.o.Logger.Warn("flows: a block failed", "flow", r.f.ID, "block", n.Type, "err", err)
+		}
+	}
+	step.Ms = r.e.o.Now().Sub(r.began).Milliseconds()
+	r.mu.Lock()
+	r.run.Steps = append(r.run.Steps, step)
+	r.mu.Unlock()
+	for _, m := range r.f.next(n.ID, step.Port) {
+		r.wg.Add(1)
+		go r.walk(ctx, m, st, false)
+	}
+}
+
+// block does one block and says which output to take. An action that fails
+// does not stop what comes after it: an alert must not be lost because
+// another one could not be sent.
+func (r *runner) block(ctx context.Context, n *Node, st *state) (port, note string, err error) {
+	d, c := r.e.o.Deps, n.Cfg
+	yn := func(b bool) string {
+		if b {
+			return Yes
+		}
+		return No
+	}
+	switch n.Type {
+	case See:
+		return yn(r.e.inView(r.ev.Cam, n)), "", nil
+	case Hours:
+		return yn(within(c.From, c.To, r.e.o.Now())), "", nil
+	case List:
+		if r.ev.Plate == "" {
+			return No, "", nil
+		}
+		ok, err := d.Listed(ctx, r.ev.Plate, c.Group)
+		return yn(ok), r.ev.Plate, err
+	case Face:
+		s := r.e.waitFace(ctx, r.ev, c)
+		if s.Result == Known {
+			st.person = s.Name
+		}
+		return s.Result, s.Name, nil
+	case Ask:
+		jpg, err := r.picture(ctx, st)
+		if err != nil {
+			return c.Fail, "", err
+		}
+		a, why, err := d.Ask(ctx, c.Service, c.Question, jpg)
+		if err != nil {
+			return c.Fail, "", err
+		}
+		if !oneOf(a, Yes, No) {
+			a = Unsure
+		}
+		st.answer = why
+		return a, why, nil
+	case Snap:
+		if c.Cam == nil && c.Object && r.ev.Object != nil {
+			if b := r.ev.Object(); len(b) > 0 {
+				st.picture = b
+				return Out, "", nil
+			}
+		}
+		cam := r.ev.Cam
+		if c.Cam != nil {
+			cam = *c.Cam
+		}
+		b, err := d.Picture(ctx, cam)
+		if err == nil {
+			st.picture = b
+		}
+		return Out, "", err
+	case Zalo, Tele, Notice, Hook, Mark, Speak:
+		return Out, "", r.act(ctx, n, st)
+	}
+	return "", "", nil // End
+}
+
+func (r *runner) act(ctx context.Context, n *Node, st *state) error {
+	d, c := r.e.o.Deps, n.Cfg
+	m := Message{Flow: r.f, Cam: r.ev.Cam, Camera: d.CameraName(ctx, r.ev.Cam), At: r.ev.At}
+	m.Text = strings.TrimSpace(strings.NewReplacer("{camera}", m.Camera, "{time}", r.ev.At.Local().Format("15:04"),
+		"{person}", st.person, "{plate}", r.ev.Plate, "{answer}", st.answer).Replace(c.Text))
+	if c.Picture || oneOf(n.Type, Hook, Mark) {
+		// Without a picture the message still goes.
+		m.Picture, _ = r.picture(ctx, st)
+	}
+	switch n.Type {
+	case Notice:
+		return d.Notice(ctx, m, c.Loud)
+	case Speak:
+		return d.Speak(ctx, c, m)
+	case Hook:
+		return d.Hook(ctx, c.URL, m)
+	case Mark:
+		return d.Mark(ctx, c.Label, m)
+	}
+	return d.Chat(ctx, n.Type, c.Chats, m)
+}
+
+// picture is the last one taken, else the event's, else one taken now.
+func (r *runner) picture(ctx context.Context, st *state) ([]byte, error) {
+	if len(st.picture) == 0 {
+		st.picture = r.ev.Picture
+	}
+	if len(st.picture) == 0 {
+		b, err := r.e.o.Deps.Picture(ctx, r.ev.Cam)
+		if err != nil {
+			return nil, err
+		}
+		st.picture = b
+	}
+	return st.picture, nil
+}
+
+func (e *Engine) inView(c Cam, n *Node) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	now := e.o.Now()
+	for k, a := range e.seen {
+		if k.cam == c && n.sees(a.ev) && now.Sub(a.ev.At) >= time.Duration(n.Cfg.Hold)*time.Second {
+			return true
+		}
+	}
+	return false
+}
+
+// waitFace is the first face told apart on the camera from just before the
+// event on, or Unsure when none is in time.
+func (e *Engine) waitFace(ctx context.Context, ev Event, c Cfg) FaceSeen {
+	t := time.NewTimer(time.Duration(c.Wait) * time.Second)
+	defer t.Stop()
+	for {
+		e.mu.Lock()
+		more := e.faceNew
+		var got *FaceSeen
+		for _, s := range e.faces {
+			if s.Cam == ev.Cam && !s.At.Before(ev.At.Add(-faceBefore)) && s.Result != Unsure {
+				got = &s
+				break
+			}
+		}
+		e.mu.Unlock()
+		if got != nil {
+			// Somebody saved, but not one of those chosen.
+			if got.Result == Known && len(c.People) > 0 && !slices.Contains(c.People, got.Person) {
+				got.Result = Stranger
+			}
+			return *got
+		}
+		select {
+		case <-more:
+		case <-t.C:
+			return FaceSeen{Result: Unsure}
+		case <-ctx.Done():
+			return FaceSeen{Result: Unsure}
+		}
+	}
+}
+
+// Try gives the way a run would take, doing nothing: from the block event
+// (empty: the first), taking at each branching block the output in answers
+// (missing: its first).
+func Try(f Flow, event string, answers map[string]string) []Step {
+	level := f.next(f.start().ID, Out)
+	if i := slices.IndexFunc(level, func(n *Node) bool { return n.ID == event }); i >= 0 {
+		level = level[i:]
+	}
+	level = level[:min(len(level), 1)]
+	seen, out := map[string]bool{}, []Step{}
+	for len(level) > 0 {
+		var next []*Node
+		for _, n := range level {
+			if seen[n.ID] {
+				continue
+			}
+			seen[n.ID] = true
+			s := Step{Node: n.ID, Ms: int64(len(out))}
+			if ports := f.ports(n); len(ports) > 0 {
+				s.Port = ports[0]
+				if a := answers[n.ID]; slices.Contains(ports, a) {
+					s.Port = a
+				}
+			}
+			out = append(out, s)
+			next = append(next, f.next(n.ID, s.Port)...)
+		}
+		level = next
+	}
+	return out
+}
+
+func (c Cam) String() string { return c.Device + ":" + strconv.Itoa(c.Channel) }

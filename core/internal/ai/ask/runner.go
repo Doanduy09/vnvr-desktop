@@ -91,6 +91,8 @@ type Options struct {
 	Grab func(ctx context.Context, deviceID string, channel int) ([]byte, error)
 	// Zone finds an area of a camera.
 	Zone func(ctx context.Context, deviceID string, channel int, id string) (zone.Zone, bool)
+	// Used reports whether something else than a check needs a service.
+	Used func(id string) bool
 	// Exists reports whether a camera is still there.
 	Exists func(ctx context.Context, deviceID string, channel int) bool
 	// Paused stops every check while AI is paused.
@@ -275,6 +277,9 @@ func (r *Runner) RemoveService(ctx context.Context, id string) error {
 	if slices.ContainsFunc(checks, func(c Check) bool { return c.Service == id && r.o.Exists(ctx, c.DeviceID, c.Channel) }) {
 		return problem("A camera still uses this service. Remove its checks first.")
 	}
+	if r.o.Used != nil && r.o.Used(id) {
+		return problem("A scenario still uses this service. Change the scenario first.")
+	}
 	// What is left of it belongs to cameras that were removed.
 	if err := r.save(ctx, checksKey, slices.DeleteFunc(checks, func(c Check) bool { return c.Service == id })); err != nil {
 		return err
@@ -366,19 +371,46 @@ func (r *Runner) take(ctx context.Context, s Service) error {
 	return r.save(ctx, usageKey, r.used)
 }
 
-func (r *Runner) ask(ctx context.Context, c Check) (Answer, []byte, error) {
+func (r *Runner) service(ctx context.Context, id string) (Service, string, error) {
 	services, err := r.Services(ctx)
 	if err != nil {
-		return Answer{}, nil, err
+		return Service{}, "", err
 	}
-	at := slices.IndexFunc(services, func(s Service) bool { return s.ID == c.Service })
+	at := slices.IndexFunc(services, func(s Service) bool { return s.ID == id })
 	if at < 0 {
-		return Answer{}, nil, problem("Choose a service.")
+		return Service{}, "", problem("Choose a service.")
 	}
 	s := services[at]
 	key, err := r.o.Vault.Get(vaultPrefix + s.ID)
 	if err != nil || len(key) == 0 && s.Kind != KindCustom {
-		return Answer{}, nil, problem("Enter the service's API key.")
+		return Service{}, "", problem("Enter the service's API key.")
+	}
+	return s, string(key), nil
+}
+
+// Picture asks a service about a picture, which counts against its daily
+// limit like a check's.
+func (r *Runner) Picture(ctx context.Context, service, question string, jpg []byte) (Answer, error) {
+	s, key, err := r.service(ctx, service)
+	if err != nil {
+		return Answer{}, err
+	}
+	small, err := Prepare(jpg, nil)
+	if err != nil {
+		return Answer{}, problem("No picture from the camera.")
+	}
+	if err := r.take(ctx, s); err != nil {
+		return Answer{}, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
+	defer cancel()
+	return r.o.Client.Ask(ctx, s, key, small, question)
+}
+
+func (r *Runner) ask(ctx context.Context, c Check) (Answer, []byte, error) {
+	s, key, err := r.service(ctx, c.Service)
+	if err != nil {
+		return Answer{}, nil, err
 	}
 	var z *zone.Zone
 	if c.Zone != "" {
@@ -402,7 +434,7 @@ func (r *Runner) ask(ctx context.Context, c Check) (Answer, []byte, error) {
 	if err := r.take(ctx, s); err != nil {
 		return Answer{}, nil, err
 	}
-	a, err := r.o.Client.Ask(ctx, s, string(key), jpg, c.Question)
+	a, err := r.o.Client.Ask(ctx, s, key, jpg, c.Question)
 	return a, full, err
 }
 

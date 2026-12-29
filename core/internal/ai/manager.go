@@ -89,6 +89,10 @@ type Options struct {
 	// somebody was not recognised ("passer").
 	People func(ctx context.Context) ([]proto.Person, uint64)
 	Person func(deviceID string, channel int, msg proto.Message)
+	// Appear, when set, is told what comes into view, its better pictures
+	// and when it leaves (start, picture and end lines), before the
+	// channel's cooldown; a message with no Type means everything left.
+	Appear func(deviceID string, channel int, msg proto.Message)
 	// Tracks, when set, gets what is in view on a watched channel (Watch),
 	// every analysed frame.
 	Tracks func(deviceID string, channel int, msg proto.Message)
@@ -1068,7 +1072,7 @@ func (c *channelEvents) handle(msg proto.Message) {
 		if m.o.Objects != nil {
 			m.o.Objects(c.k.device, c.k.channel, msg)
 		}
-	case proto.TypePerson, proto.TypePasser:
+	case proto.TypePerson, proto.TypePasser, proto.TypeStranger:
 		if m.o.Person != nil {
 			m.o.Person(c.k.device, c.k.channel, msg)
 		}
@@ -1085,6 +1089,7 @@ func (c *channelEvents) handle(msg proto.Message) {
 		if eventOff(Off(ctx, m.o.Store), kind) {
 			return
 		}
+		c.appear(msg)
 		cool := kind
 		if kind == model.EventOther {
 			cool += model.EventKind(" " + msg.Class)
@@ -1106,6 +1111,7 @@ func (c *channelEvents) handle(msg proto.Message) {
 		c.open[msg.Key] = stored
 		c.notify(stored)
 	case proto.TypePicture:
+		c.appear(msg)
 		e, ok := c.open[msg.Key]
 		if !ok || len(msg.JPEG) == 0 {
 			return
@@ -1119,6 +1125,7 @@ func (c *channelEvents) handle(msg proto.Message) {
 			}
 		}
 	case proto.TypeEnd:
+		c.appear(msg)
 		e, ok := c.open[msg.Key]
 		if !ok {
 			return
@@ -1143,6 +1150,7 @@ func (c *channelEvents) handle(msg proto.Message) {
 
 // endAll ends events whose appearance never got its end (sidecar crash).
 func (c *channelEvents) endAll() {
+	c.appear(proto.Message{})
 	if len(c.open) == 0 {
 		return
 	}
@@ -1156,6 +1164,12 @@ func (c *channelEvents) endAll() {
 			c.notify(stored)
 		}
 		delete(c.open, k)
+	}
+}
+
+func (c *channelEvents) appear(msg proto.Message) {
+	if c.m.o.Appear != nil {
+		c.m.o.Appear(c.k.device, c.k.channel, msg)
 	}
 }
 

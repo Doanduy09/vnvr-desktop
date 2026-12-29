@@ -21,6 +21,7 @@ func (a *App) publishEvent(e model.Event) {
 	e = a.withPeople(e)
 	a.notify(rpc.NotifyEventsNew, rpc.EventNotice{Event: e})
 	a.alerts.Observe(e)
+	a.flowEvent(e)
 	if a.rec != nil {
 		a.rec.Observe(e)
 	}

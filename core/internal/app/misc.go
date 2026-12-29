@@ -64,7 +64,8 @@ func validSetting(key, value string) bool {
 	// ai.plateClasses is written only through ai.plates.classes.set.
 	// ai.paused is written only through ai.pause, ai.off through ai.modules.set.
 	// backup.* is written only through backup.set and the backup service.
-	if strings.HasPrefix(key, "backup.") {
+	// flows.* is written only through flows.*.
+	if strings.HasPrefix(key, "backup.") || strings.HasPrefix(key, "flows.") {
 		return false
 	}
 	if key == "ai.plateClasses" || key == "ai.paused" || key == "ai.off" || key == backgroundKey || key == visitAlertsKey {
@@ -109,6 +110,9 @@ func (a *App) settingsGet(ctx context.Context, _ *rpc.Session, raw json.RawMessa
 		return nil, err
 	}
 	if len(p.Key) > 64 || !settingKey.MatchString(p.Key) {
+		return nil, invalid("Invalid parameters")
+	}
+	if strings.HasPrefix(p.Key, "flows.") {
 		return nil, invalid("Invalid parameters")
 	}
 	v, err := a.d.Store.GetSetting(ctx, p.Key)

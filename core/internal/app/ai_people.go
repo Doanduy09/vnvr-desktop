@@ -415,7 +415,12 @@ func (a *App) RecordPerson(deviceID string, channel int, msg proto.Message) {
 	if h == nil {
 		return
 	}
+	if msg.Type == proto.TypeStranger { // still in view: only scenarios need to know now
+		a.flowFace(deviceID, channel, msg, "")
+		return
+	}
 	if msg.Type == proto.TypePasser {
+		a.flowFace(deviceID, channel, msg, "")
 		h.mu.Lock()
 		h.nextID++
 		h.recent = append(h.recent, rpc.AIPasser{ID: h.nextID, DeviceID: deviceID, Channel: channel, At: msg.At, Picture: msg.JPEG, Why: whyNot(msg),
@@ -441,6 +446,7 @@ func (a *App) RecordPerson(deviceID string, channel int, msg proto.Message) {
 		return
 	}
 	if x.Status == people.Sure {
+		a.flowFace(deviceID, channel, msg, x.Name)
 		a.linkEvent(ctx, h, x.PersonID, deviceID, channel, msg.At)
 		a.actOn(ctx, h, x, msg)
 	}
