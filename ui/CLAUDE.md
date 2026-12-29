@@ -16,6 +16,10 @@
 
 - Related content sits in a card (`.vn-card`), not directly on the page's background; split it into several cards when it has several parts (what it is, what to do).
 
+## AI colour
+
+- Only the AI item of the left menu is jade, with the glow of the AI badge on a camera (`--ai`, `.app-rail__item--ai`). The AI page and its windows keep the common style and brand blue.
+
 ## Text
 
 - Never cut words with an ellipsis. Reword or change the layout.

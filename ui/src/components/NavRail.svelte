@@ -67,7 +67,7 @@
 
 <nav class="app-rail" aria-label={t('Main')}>
   {#each items as item (item.page)}
-    <button class="app-rail__item" aria-current={app.page === item.page ? 'page' : undefined} onclick={() => { app.goto(item.page); if (item.page === 'hub') app.openHub(); }}>
+    <button class="app-rail__item" class:app-rail__item--ai={item.page === 'models'} aria-current={app.page === item.page ? 'page' : undefined} onclick={() => { app.goto(item.page); if (item.page === 'hub') app.openHub(); }}>
       <item.icon class="vn-ico--lg" />
       <span class="app-rail__label">{item.label()}{#if item.page === 'ai' && aiTone && aiState}<span class="app-rail__dot app-rail__dot--{aiTone}" title={t('AI: {state}', { state: aiStateLabel(aiState) })}></span><span class="app-visually-hidden">, {aiStateLabel(aiState)}</span>{/if}</span>
     </button>
