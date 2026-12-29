@@ -65,7 +65,7 @@
   let adding = $state<{ from: AddFrom; model?: string } | null>(null);
   let picking = $state(false);
   let tab = $state<'detect' | 'zones' | 'rules'>('detect');
-  /** The thing a market model is installed for. */
+  /** The thing a library model is installed for. */
   let wanted = '';
   /** AI providers: null with a core that does not have it. */
   let cloud = $state<AICloud | null>(null);
@@ -185,7 +185,7 @@
     if (detectors.length) classes = classesOf(c.models, active, detectors);
   }
 
-  /** A model that is on this computer finds it, or one of the market once installed. */
+  /** A model that is on this computer finds it, or one of the library once installed. */
   function addWanted(x: Thing) {
     if (!x.detector) {
       wanted = x.cls;

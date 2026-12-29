@@ -45,6 +45,10 @@ import {
   type AIDownload,
   type AIChannelSwitch,
   type AIDetector,
+  type AIDraft,
+  type AIDraftTry,
+  type AIDraftTryParams,
+  type AIOwnModel,
   type AIAddProgress,
   type AICloud,
   type AICloudAnswer,
@@ -679,6 +683,28 @@ export class CoreClient {
   /** Checks a model pack (folder, .zip or address) and copies it into VNVR. */
   aiAddPack(p: AIPackParams): Promise<AIDetector> {
     return this.call('ai.detectors.addPack', stripEmpty({ ...p }));
+  }
+
+  /** Opens an .onnx file (path or https address) to be described, tried and added. */
+  aiDraftOpen(p: { path?: string; url?: string }): Promise<AIDraft> {
+    return this.call('ai.detectors.draft', stripEmpty({ ...p }));
+  }
+
+  async aiDraftDrop(id: string): Promise<void> {
+    await this.call('ai.detectors.draftDrop', { id });
+  }
+
+  aiDraftTry(p: AIDraftTryParams): Promise<AIDraftTry> {
+    return this.call('ai.detectors.draftTry', p);
+  }
+
+  aiDraftAdd(model: AIOwnModel, accept: boolean): Promise<AIDetector> {
+    return this.call('ai.detectors.draftAdd', { model, accept });
+  }
+
+  /** Saves a model as a pack (.zip) in a folder; returns its path. */
+  async aiModelExport(id: string, folder: string): Promise<string> {
+    return (await this.call('ai.detectors.export', { id, folder })).path;
   }
 
   /** Stops the model being added; its own call then fails. */

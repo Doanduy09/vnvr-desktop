@@ -14,7 +14,7 @@
   import { daysUntil } from '../../../lib/installer-shared/records/schedule.ts';
   import type { Project } from '../../../lib/installer-shared/records/types.ts';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
-  import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+  import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 
   let { projectId }: { projectId: string } = $props();
   const p = $derived(site.data.projects.find((x) => x.id === projectId));
@@ -70,13 +70,12 @@
 </script>
 
 {#snippet back()}
-  <button class="vn-btn vn-btn--ghost back" aria-label={t('Back')} title={t('Back')} onclick={() => (siteNav.projectId = null)}><ChevronLeft /></button>
+  <button class="vn-btn vn-btn--soft" onclick={() => (siteNav.projectId = null)}><ArrowLeft />{t('Back')}</button>
 {/snippet}
 
 {#if p}
   <div class="head">
     <div class="title">
-      {@render back()}
       <h1>{p.name}</h1>
     </div>
     {#if site.data.activeProjectId === p.id}
@@ -86,6 +85,7 @@
     {/if}
     <button class="vn-btn vn-btn--ghost" onclick={() => (form = { kind: 'project', id: p.id })}>{t('Edit project')}</button>
     <button class="vn-btn vn-btn--ghost" onclick={remove}>{t('Delete project')}</button>
+    {@render back()}
   </div>
 
   <div class="vn-card">
@@ -131,7 +131,7 @@
     </div>
   {/if}
 {:else}
-  <div class="head">{@render back()}<p>{t('This project was removed.')}</p></div>
+  <div class="head"><p>{t('This project was removed.')}</p><span class="app-spacer"></span>{@render back()}</div>
 {/if}
 
 <ProjectDialog bind:form />
@@ -140,7 +140,6 @@
 <style>
   .head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
   .title { flex: 1 1 240px; display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
-  .back { flex: none; padding-inline: var(--space-2); }
   .head p { margin: 0; }
   .head h1 { min-width: 0; margin: 0; font-size: 24px; line-height: 32px; font-weight: 700; overflow-wrap: anywhere; }
   .head .vn-badge { white-space: normal; height: auto; min-height: 22px; }

@@ -170,6 +170,61 @@ func TestVision(t *testing.T) {
 	}
 }
 
+func TestDecision(t *testing.T) {
+	const key = "AIza-secret"
+	for name, c := range map[string]struct {
+		code int
+		body string
+		want Answer
+		err  string
+		tell bool // no use trying again
+	}{
+		"yes":      {200, `{"answers":{"q":{"type":"noul","noul":0.97,"confidence":0.97}}}`, Answer{Yes, "97%"}, "", false},
+		"no":       {200, `{"answers":{"q":{"type":"noul","noul":0,"confidence":1}}}`, Answer{No, "100%"}, "", false},
+		"unsure":   {200, `{"answers":{"q":{"type":"noul","noul":0.55,"confidence":0.55}}}`, Answer{Unsure, ""}, "", false},
+		"blocked":  {200, `{"prompt_feedback":{"block_reason":"image_safety"}}`, Answer{}, declined, false},
+		"blocked4": {400, `{"error":{"code":"safety","message":"no"}}`, Answer{}, declined, false},
+		"empty":    {200, `{"answers":{}}`, Answer{}, "The AI provider gave no answer.", false},
+		"odd":      {200, `{"answers":{"q":{"noul":7}}}`, Answer{}, "The AI provider gave no answer.", false},
+		"bad key":  {400, `{"error":{"code":400,"message":"API key not valid ` + key + `"}}`, Answer{}, "The AI provider refused: 400 API key not valid …", true},
+		"busy":     {429, `{"error":{"code":429,"message":"quota"}}`, Answer{}, "The AI provider refused: 429 quota", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+				var b struct {
+					Model string
+					Input []struct {
+						Type, Data string
+						Mime       string `json:"mime_type"`
+					}
+					Questions map[string]struct{ Type, Instructions string }
+				}
+				if err := json.NewDecoder(q.Body).Decode(&b); err != nil {
+					t.Error(err)
+				}
+				if q.URL.Path != "/decisions" || q.URL.RawQuery != "" || q.Header.Get("X-Goog-Api-Key") != key {
+					t.Errorf("%s %v", q.URL, q.Header)
+				}
+				if b.Model != "m" || len(b.Input) != 1 || b.Input[0].Type != "image" || b.Input[0].Mime != "image/jpeg" || b.Input[0].Data != base64.StdEncoding.EncodeToString([]byte("JPEG")) ||
+					b.Questions["q"].Type != "noul" || !strings.HasSuffix(b.Questions["q"].Instructions, "a phone?") {
+					t.Errorf("%+v", b)
+				}
+				w.WriteHeader(c.code)
+				io.WriteString(w, c.body)
+			}))
+			defer srv.Close()
+			got, err := (&Client{Base: map[string]string{KindDecision: srv.URL}}).Ask(context.Background(), Service{Kind: KindDecision, Model: "m"}, key, []byte("JPEG"), "a phone?")
+			if c.err == "" && (err != nil || got != c.want) || c.err != "" && (err == nil || err.Error() != c.err) {
+				t.Fatalf("got %+v %v", got, err)
+			}
+			var r Refused
+			if errors.As(err, &r) != c.tell {
+				t.Errorf("refused: %v", err)
+			}
+		})
+	}
+}
+
 func TestServiceNormalize(t *testing.T) {
 	ok := Service{Kind: KindCustom, Name: "n", Model: "m", DailyMax: 10}
 	for link, good := range map[string]bool{"https://ai.example.com/v1": true, "http://192.168.1.5:11434/v1/": true, "http://127.0.0.1:1234/v1": true, "http://localhost:1234/v1/chat/completions": true,

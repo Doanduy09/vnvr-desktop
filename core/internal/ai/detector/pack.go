@@ -261,7 +261,9 @@ type Pack struct {
 	model vision.Model
 	keep  []int   // label indices that map to a class
 	NMS   float32 // IoU above which the weaker box of a group is dropped
-	buf   []float32
+	// Raw reports the model's own scores from 0.05, for a trial.
+	Raw bool
+	buf []float32
 }
 
 // NewPack returns a detector for a checked manifest.
@@ -274,6 +276,9 @@ func NewPack(m *Manifest, model vision.Model) *Pack {
 	}
 	return p
 }
+
+// rawFloor is the lowest score a trial reports.
+const rawFloor = 0.05
 
 // geom maps network pixels back to image pixels.
 type geom struct{ r, dx, dy float32 }
@@ -361,6 +366,11 @@ func (p *Pack) decode(out []float32, g geom, w, h float32) ([]vision.Detection, 
 	// Scores under the pack's threshold are kept, as for the built-in model:
 	// they never start a track but carry one through a weak frame.
 	floor := thr * lowShare
+	scale := func(s float32) float32 { return Calibrate(s, thr) }
+	if p.Raw {
+		floor = rawFloor
+		scale = func(s float32) float32 { return s }
+	}
 	var dets []vision.Detection
 	add := func(cx, cy, bw, bh float32, label int, score float32) {
 		b := g.box(cx, cy, bw, bh)
@@ -368,7 +378,7 @@ func (p *Pack) decode(out []float32, g geom, w, h float32) ([]vision.Detection, 
 		if b.W() < 2 || b.H() < 2 || !finite(b) {
 			return
 		}
-		dets = append(dets, vision.Detection{Box: b, Score: Calibrate(score, thr), Class: p.m.classOf[label]})
+		dets = append(dets, vision.Detection{Box: b, Score: scale(score), Class: p.m.classOf[label]})
 	}
 	// best picks the highest-scoring kept label of one candidate.
 	best := func(cls func(c int) float32, obj float32) (int, float32) {

@@ -27,6 +27,7 @@ export const CLAUDE_MODELS = [
 export const SERVICE_KINDS: ServiceKind[] = [
   { kind: 'claude', name: 'Claude', host: 'api.anthropic.com', keyUrl: 'https://platform.claude.com/settings/keys' },
   { kind: 'gemini', name: 'Google Gemini', host: 'generativelanguage.googleapis.com', keyUrl: 'https://aistudio.google.com/apikey', model: 'gemini-flash-latest' },
+  { kind: 'gdecision', name: 'Gemini Decisions', host: 'generativelanguage.googleapis.com', keyUrl: 'https://aistudio.google.com/apikey', model: 'gemini-decision-2' },
   { kind: 'openai', name: 'OpenAI', host: 'api.openai.com', keyUrl: 'https://platform.openai.com/api-keys', model: 'gpt-5.4-mini' },
   { kind: 'openrouter', name: 'OpenRouter', host: 'openrouter.ai', keyUrl: 'https://openrouter.ai/settings/keys' },
   { kind: 'gvision', name: 'Google Cloud Vision', host: 'vision.googleapis.com', keyUrl: 'https://console.cloud.google.com/apis/library/vision.googleapis.com' },
@@ -46,6 +47,8 @@ export function kindHint(k: AICloudKind): string {
       return t('Answers questions about a picture');
     case 'openai':
       return t('Answers questions about a picture');
+    case 'gdecision':
+      return t('Yes or no with a confidence, low cost');
     case 'openrouter':
       return t('Many models with one key');
     case 'gvision':
@@ -115,6 +118,13 @@ export function presets(k: AICloudKind | undefined): Preset[] {
     { id: 'fall', name: t('Person on the ground'), question: t('Is someone lying on the ground?') },
     { id: 'door', name: t('Door left open'), question: t('Is the door open?') },
   ];
+}
+
+/** Models to start from; any other the provider has can be typed in. */
+export function modelIdeas(k: AICloudKind): { id: string; name: string; hint?: string }[] {
+  if (k === 'claude') return CLAUDE_MODELS.map((m) => ({ ...m, hint: claudeHint(m.id) }));
+  const own = kindInfo(k).model;
+  return own ? [{ id: own, name: own }] : [];
 }
 
 /** What a Claude model is good for. */

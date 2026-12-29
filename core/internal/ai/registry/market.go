@@ -17,13 +17,13 @@ import (
 
 // The model market (github.com/vnvr-app/vnvr-market): people send a model as
 // a pull request, its checks run the model, a maintainer reads and merges it.
-// Merging copies the model file to the market's own release and writes the
+// Merging copies the model file to the library's own release and writes the
 // index, so a file does not change after it was reviewed.
 const (
 	MarketIndex   = "https://raw.githubusercontent.com/vnvr-app/vnvr-market/index/index.json"
 	marketFiles   = "https://github.com/vnvr-app/vnvr-market/releases/download/"
 	marketCache   = "market.json"
-	marketMark    = "market.json" // in a pack's folder: it came from the market
+	marketMark    = "market.json" // in a pack's folder: it came from the library
 	marketFresh   = 30 * time.Minute
 	maxIndexBytes = 8 << 20
 )
@@ -31,7 +31,7 @@ const (
 // MarketModel is an entry of the index.
 type MarketModel struct {
 	Manifest Manifest `json:"manifest"`
-	// File is the model's address in the market's release, Bytes its size.
+	// File is the model's address in the library's release, Bytes its size.
 	File        string            `json:"file"`
 	Bytes       int64             `json:"bytes"`
 	Author      string            `json:"author"`
@@ -61,7 +61,7 @@ func (r *Registry) indexURL() string { return cmp.Or(r.MarketIndex, MarketIndex)
 func (r *Registry) filesURL() string { return cmp.Or(r.MarketFiles, marketFiles) }
 
 // Market reads the index: the copy on this computer while it is fresh, or
-// when the market cannot be reached.
+// when the library cannot be reached.
 func (r *Registry) Market(ctx context.Context, refresh bool) (Market, error) {
 	r.marketMu.Lock()
 	defer r.marketMu.Unlock()
@@ -101,18 +101,18 @@ func (r *Registry) fetchIndex(ctx context.Context) (marketFile, error) {
 	}
 	res, err := r.client().Do(q)
 	if err != nil {
-		return f, problem("The market could not be reached. Check the internet connection.")
+		return f, problem("The library could not be reached. Check the internet connection.")
 	}
 	defer res.Body.Close()
 	b, err := io.ReadAll(io.LimitReader(res.Body, maxIndexBytes+1))
 	if err != nil || res.StatusCode != http.StatusOK || len(b) > maxIndexBytes {
-		return f, problem("The market could not be reached. Check the internet connection.")
+		return f, problem("The library could not be reached. Check the internet connection.")
 	}
 	if json.Unmarshal(b, &f) != nil {
-		return f, problem("The market's list could not be read.")
+		return f, problem("The library's list could not be read.")
 	}
 	if f.Schema != 1 {
-		return f, problem("The market needs a newer VNVR. Update VNVR first.")
+		return f, problem("The library needs a newer VNVR. Update VNVR first.")
 	}
 	f.At = time.Now()
 	return f, nil
@@ -169,7 +169,7 @@ func versionParts(s string) (out [3]int) {
 	return out
 }
 
-// FromMarket says which version of a model came from the market, "" when the
+// FromMarket says which version of a model came from the library, "" when the
 // pack with that id came from elsewhere or there is none.
 func (r *Registry) FromMarket(id string) (version, sha string) {
 	var m struct{ Version, SHA256 string }
@@ -183,7 +183,7 @@ func (r *Registry) FromMarket(id string) (version, sha string) {
 	return m.Version, m.SHA256
 }
 
-// Install downloads a model of the market, or its newer version. version is
+// Install downloads a model of the library, or its newer version. version is
 // the one the user saw.
 func (r *Registry) Install(ctx context.Context, id, version string) (Detector, error) {
 	mk, err := r.Market(ctx, false)
@@ -198,9 +198,9 @@ func (r *Registry) Install(ctx context.Context, id, version string) (Detector, e
 	}
 	switch {
 	case m == nil:
-		return Detector{}, problem("This model is no longer in the market.")
+		return Detector{}, problem("This model is no longer in the library.")
 	case m.Manifest.Version != version:
-		return Detector{}, problem("The market has another version now. Look at it again before installing.")
+		return Detector{}, problem("The library has another version now. Look at it again before installing.")
 	case r.TooNew(*m):
 		return Detector{}, problem("This model needs VNVR {version} or newer.", "version", m.MinApp)
 	}

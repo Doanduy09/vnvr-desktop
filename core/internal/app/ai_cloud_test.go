@@ -79,7 +79,8 @@ func TestCloudAI(t *testing.T) {
 	}
 	now := time.Now()
 	var list rpc.EventsListResult
-	for i := 0; len(list.Events) == 0 && i < 200; i++ {
+	// The event is stored first, then its picture.
+	for i := 0; (len(list.Events) == 0 || !list.Events[0].Snapshot) && i < 200; i++ {
 		time.Sleep(20 * time.Millisecond)
 		if err := call(c, rpc.MethodEventsList, rpc.EventsListParams{Source: "ai", From: now.Add(-time.Hour), To: now.Add(time.Hour)}, &list); err != nil {
 			t.Fatal(err)

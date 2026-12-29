@@ -1,12 +1,14 @@
 <script lang="ts">
-  // Settings › AI: the built-in model, model packs and HTTP plugins. One is
+  // AI › Models: the built-in model, model packs and HTTP plugins. One is
   // the default; a camera can use others (AIModelsEditor).
-  import { t } from '../lib/i18n.svelte.ts';
+  import { t, currentLanguage } from '../lib/i18n.svelte.ts';
   import { app } from '../lib/app.svelte.ts';
   import { aiErrorText, detectorKindLabel, modelName } from '../lib/ai-text.ts';
   import { classLabel } from '../lib/event-labels.ts';
   import { formatBytes } from '../lib/ai.ts';
-  import type { AIDetector, AIMarketModel, AIStatus } from '../core/index.ts';
+  import { openExternal, type AIDetector, type AIMarketModel, type AIStatus } from '../core/index.ts';
+  import { isTauri } from '../core/tauri.ts';
+  import { MARKET_URL } from '../lib/ai-cloud.ts';
   import Dialog from './Dialog.svelte';
   import AIAddModelDialog, { type AddFrom } from './AIAddModelDialog.svelte';
   import AICloudServices from './AICloudServices.svelte';
@@ -41,7 +43,7 @@
   let removing = $state<AIDetector | null>(null);
   let adding = $state<{ from: AddFrom; model?: string } | null>(null);
   let services = $state(0);
-  /** Newer versions in the market, by id. */
+  /** Newer versions in the library, by id. */
   let updates = $state<Record<string, AIMarketModel>>({});
 
   const inUse = $derived(active ?? listActive);
@@ -120,6 +122,35 @@
     if (useNow) await use(d);
   }
 
+  // A model saved as a pack can be added on another computer, or shared.
+  const desktop = isTauri();
+  let exporting = $state<AIDetector | null>(null);
+  let folder = $state('');
+  let saved = $state('');
+  let exportError = $state('');
+  let saving = $state(false);
+  function startExport(d: AIDetector) {
+    exporting = d;
+    saved = exportError = '';
+  }
+  async function pickFolder() {
+    const { invoke } = await import('@tauri-apps/api/core');
+    const p = await invoke<string | null>('pick_folder', { title: t('Choose where to save the pack') }).catch(() => null);
+    if (p) await save(p);
+  }
+  async function save(to: string) {
+    if (!app.core || !exporting) return;
+    saving = true;
+    exportError = '';
+    try {
+      saved = await app.core.aiModelExport(exporting.id, to);
+    } catch (e) {
+      exportError = aiErrorText(e);
+    } finally {
+      saving = false;
+    }
+  }
+
   const kindIcon = (k: AIDetector['kind']) => (k === 'builtin' ? Cpu : k === 'pack' ? Package : Plug);
   const origin = (d: AIDetector) => {
     if (d.kind === 'http') return d.url ?? '';
@@ -148,7 +179,7 @@
           <div class="app-ai-det__title">
             <b>{d.kind === 'builtin' ? modelName(d, model) : d.name}</b>
             {#if d.version}<span class="vn-mono app-ai-muted">{d.version}</span>{/if}
-            <span class="vn-badge">{d.market ? t('Market') : detectorKindLabel(d.kind)}</span>
+            <span class="vn-badge">{d.market ? t('Library') : detectorKindLabel(d.kind)}</span>
             {#if d.id === inUse}<span class="vn-badge vn-badge--ok"><span class="vn-badge__dot"></span>{t('Default')}</span>{/if}
             {#if d.id === 'builtin-nano'}<span class="vn-badge">{t('Light model')}</span>{/if}
             {#if cameras[d.id]}<span class="vn-badge">{t('{count, plural, one {# camera} other {# cameras}}', { count: cameras[d.id] })}</span>{/if}
@@ -173,6 +204,7 @@
           <button class="vn-btn vn-btn--ghost" disabled={res?.busy} onclick={() => void test(d)}>
             {#if res?.busy}<LoaderCircle class="app-spin" />{/if}{t('Test')}
           </button>
+          {#if d.kind === 'pack'}<button class="vn-btn vn-btn--ghost" onclick={() => startExport(d)}>{t('Save as a pack')}</button>{/if}
           {#if d.kind !== 'builtin'}
             <button class="vn-btn vn-btn--ghost vn-btn--icon" disabled={d.id === inUse || !!cameras[d.id] || busy !== null} aria-label={t('Remove {name}', { name: d.name })}
               title={d.id === inUse || cameras[d.id] ? t('In use: choose another model first.') : t('Remove {name}', { name: d.name })} onclick={() => (removing = d)}><Trash /></button>
@@ -195,5 +227,29 @@
   {#snippet footer()}
     <button class="vn-btn" onclick={() => (removing = null)}>{t('Cancel')}</button>
     <button class="vn-btn vn-btn--danger" disabled={busy !== null} onclick={() => void remove()}>{t('Remove')}</button>
+  {/snippet}
+</Dialog>
+
+<Dialog open={!!exporting} title={t('Save {name} as a pack', { name: exporting?.name ?? '' })} onclose={() => !saving && (exporting = null)}>
+  {#if saved}
+    <p>{t('Saved: {path}', { path: saved })}</p>
+    <p>{t('To contribute it to the library, open the .zip, fill in the licence and the source in vnvr-model.json, then follow the library’s guide. A maintainer reads every model before it is listed.')}</p>
+  {:else}
+    <p>{t('The pack is a .zip with the model and its description. Add it to VNVR on another computer, or contribute it to the model library.')}</p>
+    <p>{t('Anyone who has the file can use the model. Check that its licence and training data let you pass it on.')}</p>
+    {#if !desktop}
+      <div class="vn-field"><label for="ai-export-dir">{t('Folder on the computer VNVR runs on')}</label>
+        <input id="ai-export-dir" class="vn-input vn-input--mono" bind:value={folder} spellcheck="false" autocomplete="off" disabled={saving} /></div>
+    {/if}
+  {/if}
+  {#if exportError}<div class="vn-banner vn-banner--danger" role="alert"><div>{exportError}</div></div>{/if}
+  {#snippet footer()}
+    {#if saved}
+      <button class="vn-btn" onclick={() => void openExternal(`${MARKET_URL}blob/main/README${currentLanguage().startsWith('vi') ? '.vi' : ''}.md`)}>{t('How to contribute')}</button>
+      <button class="vn-btn vn-btn--primary" onclick={() => (exporting = null)}>{t('Done')}</button>
+    {:else}
+      <button class="vn-btn" disabled={saving} onclick={() => (exporting = null)}>{t('Cancel')}</button>
+      <button class="vn-btn vn-btn--primary" disabled={saving || (!desktop && !folder.trim())} onclick={() => void (desktop ? pickFolder() : save(folder.trim()))}>{#if saving}<LoaderCircle class="app-spin" />{/if}{desktop ? t('Choose a folder and save') : t('Save')}</button>
+    {/if}
   {/snippet}
 </Dialog>

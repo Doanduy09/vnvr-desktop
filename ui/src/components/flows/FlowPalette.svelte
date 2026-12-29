@@ -64,7 +64,7 @@
             <FlowIcon icon={p.icon} tone={toneOf(p.type)} small /><span>{p.name}</span>
           </button>
         {/each}
-        {#if g === 'see' && !q}<button type="button" class="fp-more" onclick={() => app.follow(() => app.openSettings('ai'))}><Plus />{t('Add another model')}</button>{/if}
+        {#if g === 'see' && !q}<button type="button" class="fp-more" onclick={() => app.openModels()}><Plus />{t('Add another model')}</button>{/if}
       </div>
     {/if}
   {/each}

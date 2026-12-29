@@ -253,10 +253,10 @@ func TestMarket(t *testing.T) {
 	if _, err := r.Install(ctx, "future", "1.0.0"); msg(err) != "This model needs VNVR {version} or newer." {
 		t.Error(err)
 	}
-	if _, err := r.Install(ctx, "pets", "0.9.0"); msg(err) != "The market has another version now. Look at it again before installing." {
+	if _, err := r.Install(ctx, "pets", "0.9.0"); msg(err) != "The library has another version now. Look at it again before installing." {
 		t.Error(err)
 	}
-	if _, err := r.Install(ctx, "gone", "1.0.0"); msg(err) != "This model is no longer in the market." {
+	if _, err := r.Install(ctx, "gone", "1.0.0"); msg(err) != "This model is no longer in the library." {
 		t.Error(err)
 	}
 	d, err := r.Install(ctx, "pets", "1.0.0")
@@ -293,7 +293,7 @@ func TestMarket(t *testing.T) {
 		t.Fatalf("%+v %v", got, err)
 	}
 	os.Remove(filepath.Join(r.Dir, marketCache))
-	if _, err := r.Market(ctx, false); msg(err) != "The market could not be reached. Check the internet connection." {
+	if _, err := r.Market(ctx, false); msg(err) != "The library could not be reached. Check the internet connection." {
 		t.Error(err)
 	}
 }
@@ -303,14 +303,14 @@ func TestMarketSpecialCases(t *testing.T) {
 	r := newReg(t, okCheck(new([]string)))
 	m := newMarket(t, r)
 	m.index = `{"schema":2,"models":[]}`
-	if _, err := r.Market(ctx, false); msg(err) != "The market needs a newer VNVR. Update VNVR first." {
+	if _, err := r.Market(ctx, false); msg(err) != "The library needs a newer VNVR. Update VNVR first." {
 		t.Error(err)
 	}
 	m.index = `<html>`
-	if _, err := r.Market(ctx, false); msg(err) != "The market's list could not be read." {
+	if _, err := r.Market(ctx, false); msg(err) != "The library's list could not be read." {
 		t.Error(err)
 	}
-	// A pack of the user's own is never replaced by the market's.
+	// A pack of the user's own is never replaced by the library's.
 	m.index = `{"schema":1,"models":[` + m.entry(t, "helmet", "2.0.0", "") + `]}`
 	if _, err := r.AddPack(ctx, writePack(t, helmet(), []byte("mine"))); err != nil {
 		t.Fatal(err)

@@ -147,13 +147,13 @@ async fn pick_backup(app: tauri::AppHandle, title: String) -> Option<String> {
     rx.await.ok().flatten()
 }
 
-/// AI models: a model pack as a .zip. The core reads it and tries the model
+/// AI models: an .onnx file, or a model pack as a .zip. The core reads it and tries the model
 /// before it is added.
 #[tauri::command]
-async fn pick_model_zip(app: tauri::AppHandle, title: String) -> Option<String> {
+async fn pick_model_file(app: tauri::AppHandle, title: String) -> Option<String> {
     use tauri_plugin_dialog::DialogExt;
     let (tx, rx) = tokio::sync::oneshot::channel();
-    app.dialog().file().set_title(title).add_filter("ZIP", &["zip"]).pick_file(move |f| {
+    app.dialog().file().set_title(title).add_filter("ONNX, ZIP", &["onnx", "zip"]).pick_file(move |f| {
         let _ = tx.send(f.and_then(|p| p.into_path().ok()).map(|p| p.display().to_string()));
     });
     rx.await.ok().flatten()
@@ -286,7 +286,7 @@ pub fn run() {
             clipboard::clipboard_picture,
             pick_folder,
             pick_backup,
-            pick_model_zip,
+            pick_model_file,
             open_advisory,
             help::help_open,
             help::help_platform,

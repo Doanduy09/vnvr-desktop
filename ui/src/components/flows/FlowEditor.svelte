@@ -263,7 +263,6 @@
 
 <div class="ed" data-sheet={sheet}>
   <header class="bar">
-    <button class="vn-btn vn-btn--ghost vn-btn--icon" aria-label={t('All scenarios')} title={t('All scenarios')} onclick={back}><ArrowLeft /></button>
     <input class="vn-input bar__name" maxlength="80" aria-label={t('Name of the scenario')} bind:value={f.name} />
     <button class="vn-btn vn-btn--ghost vn-btn--icon" disabled={!flows.past.length} aria-label={t('Undo')} title={t('Undo')} onclick={() => flows.undo()}><Undo /></button>
     <button class="vn-btn vn-btn--ghost vn-btn--icon" disabled={!flows.future.length} aria-label={t('Redo')} title={t('Redo')} onclick={() => flows.redo()}><Redo /></button>
@@ -272,6 +271,7 @@
     <button class="vn-btn" disabled={!firsts.length || flows.live?.state === 'running'} onclick={() => tryIt()}>{#if flows.live?.state === 'running'}<LoaderCircle class="app-spin" />{:else}<Play />{/if}{t('Try it')}</button>
     <button class="vn-btn vn-btn--primary" disabled={busy || (!flows.dirty && !!f.id)} onclick={() => void save()}><Save />{!flows.dirty && f.id ? t('Saved') : t('Save')}</button>
     <label class="vn-switch bar__on"><input type="checkbox" role="switch" checked={f.on} disabled={busy} onclick={(e) => { e.preventDefault(); void toggle(); }} /><span class="vn-switch__track"></span><span>{f.on ? t('Scenario is on') : t('Scenario is off')}</span></label>
+    <button class="vn-btn vn-btn--soft vn-btn--icon" aria-label={t('All scenarios')} title={t('All scenarios')} onclick={back}><ArrowLeft /></button>
   </header>
   {#if error}<div class="vn-banner vn-banner--danger ed__error" role="alert"><TriangleAlert /><div>{error}</div><button class="vn-btn vn-btn--ghost vn-btn--icon" aria-label={t('Close')} onclick={() => (error = '')}><X /></button></div>{/if}
   {#if flows.paused}<div class="vn-banner vn-banner--warn ed__error"><CirclePause /><div>{t('AI monitoring is paused, so no scenario starts by itself.')}</div><button class="vn-btn" onclick={() => void resume()}><Play />{t('Resume')}</button></div>{/if}

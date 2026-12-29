@@ -5,7 +5,7 @@ import "time"
 // AICloudService is an account at a cloud AI (ai.cloud.*).
 type AICloudService struct {
 	ID       string `json:"id"`
-	Kind     string `json:"kind"` // openai, gemini, openrouter, custom, gvision
+	Kind     string `json:"kind"` // claude, openai, gemini, gdecision, openrouter, custom, gvision
 	Name     string `json:"name"`
 	URL      string `json:"url,omitempty"` // custom only
 	Model    string `json:"model,omitempty"`
@@ -94,7 +94,7 @@ type AICloudAnswer struct {
 	Ms     int64  `json:"ms"`
 }
 
-// AIMarketModel is a model of the market.
+// AIMarketModel is a model of the library.
 type AIMarketModel struct {
 	ID          string            `json:"id"`
 	Name        string            `json:"name"`
@@ -114,20 +114,20 @@ type AIMarketModel struct {
 	TooNew bool `json:"tooNew,omitempty"`
 }
 
-// AIMarket is the market as last read.
+// AIMarket is the library as last read.
 type AIMarket struct {
 	Models []AIMarketModel `json:"models"`
 	At     time.Time       `json:"at"`
-	// Offline: the market could not be reached; Models are from At.
+	// Offline: the library could not be reached; Models are from At.
 	Offline bool `json:"offline,omitempty"`
 }
 
-// AIMarketListParams: Refresh reads the market again now.
+// AIMarketListParams: Refresh reads the library again now.
 type AIMarketListParams struct {
 	Refresh bool `json:"refresh,omitempty"`
 }
 
-// AIMarketInstallParams installs a model of the market, or updates it.
+// AIMarketInstallParams installs a model of the library, or updates it.
 type AIMarketInstallParams struct {
 	ID string `json:"id"`
 	// Version the user saw; another one now is refused.
@@ -137,7 +137,7 @@ type AIMarketInstallParams struct {
 
 // AIAddProgress is how far adding a model is. Only one is added at a time.
 type AIAddProgress struct {
-	// ID is the model of the market; empty for a pack from an address.
+	// ID is the model of the library; empty for a pack from an address.
 	ID    string `json:"id,omitempty"`
 	Done  int64  `json:"done"`
 	Total int64  `json:"total"` // 0: not known

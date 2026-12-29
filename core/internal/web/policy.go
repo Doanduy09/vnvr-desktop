@@ -79,6 +79,7 @@ func init() {
 	classify(allow, `
 		ai.status ai.settings.get ai.settings.set ai.settings.setMany ai.download ai.files.remove
 		ai.detectors.list ai.detectors.addPack ai.detectors.addCancel ai.detectors.test
+		ai.detectors.draft ai.detectors.draftDrop ai.detectors.draftTry ai.detectors.draftAdd ai.detectors.export
 		ai.market.list ai.market.install ai.cloud.list ai.cloud.service.remove
 		ai.detectors.select ai.detectors.remove ai.live.start ai.live.stop ai.live.list ai.watch
 		ai.search ai.scan.status ai.scan.list ai.scan.cancel ai.scan.notify ai.appearance.picture
@@ -197,12 +198,16 @@ func checkPaths(roots []string, method string, params json.RawMessage) error {
 		var p rpc.BackupSetParams
 		err = json.Unmarshal(params, &p)
 		named = p.Config.Folder
-	case "backup.inspect", "backup.restore", "ai.detectors.addPack", "ai.lab.open":
+	case "backup.inspect", "backup.restore", "ai.detectors.addPack", "ai.detectors.draft", "ai.lab.open":
 		var p struct {
 			Path string `json:"path"`
 		}
 		err = json.Unmarshal(params, &p)
 		named = p.Path
+	case "ai.detectors.export":
+		var p rpc.AIModelExportParams
+		err = json.Unmarshal(params, &p)
+		named = p.Folder
 	default:
 		return nil
 	}

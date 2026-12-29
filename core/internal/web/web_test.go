@@ -474,6 +474,8 @@ func TestPathsReadAsTheHandlerDoes(t *testing.T) {
 		"backup.inspect":       `{"path":"/etc/a","PATH":null}`,
 		"backup.restore":       `{"path":"/etc/a","Path":null}`,
 		"ai.detectors.addPack": `{"path":"/etc/a","Path":null}`,
+		"ai.detectors.draft":   `{"path":"/etc/a.onnx","Path":null}`,
+		"ai.detectors.export":  `{"id":"a","folder":"/etc","Folder":null}`,
 		"backup.set":           `{"config":{"folder":"/etc","Folder":null}}`,
 	} {
 		if checkPaths(roots, method, json.RawMessage(params)) == nil {

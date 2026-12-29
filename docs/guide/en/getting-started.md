@@ -43,7 +43,9 @@ The rail on the left has:
 - **Live**: the live wall (see [Live view](live-view.md)).
 - **Playback**: recordings from the recorders, and from this computer if it records (see [Playback](playback.md)).
 - **Events**: motion, people, vehicles and more, by day (see [Events and AI](events-and-ai.md)).
-- **AI**: what is analysed, search and alerts. Turn detection on per camera (see [Events and AI](events-and-ai.md)).
+- **Monitor**: what is analysed, search and alerts. Turn detection on per camera (see [Events and AI](events-and-ai.md)).
+- **Scenarios**: what VNVR does by itself when it detects something, such as playing on a speaker or sending a message (see [Scenarios](scenarios.md)).
+- **AI**: models on this computer, the model library, AI providers and the encrypted store (see [Choose the AI for each camera](ai-models.md)).
 - **Hub**: remote access (see [Hub](hub.md)).
 - **Help** and **Settings** at the bottom.
 

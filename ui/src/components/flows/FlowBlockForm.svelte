@@ -152,7 +152,7 @@
     {@render select('rest', t('Rest between two runs'), String(c.rest ?? 0), [['0', t('No rest')], ['60', t('{n} min', { n: 1 })], ['300', t('{n} min', { n: 5 })], ['1800', t('{n} min', { n: 30 })]], (v) => set({ rest: Number(v) }), t('On each camera. Keeps somebody who stands there for long from sending message after message.'))}
     {@render select('busy', t('Something new while it runs'), c.busy ?? 'skip', [['skip', t('Ignore it')], ['queue', t('Wait, then run')], ['both', t('Run side by side')]], (v) => set({ busy: v as 'skip' }))}
   {:else if node.type === 'see'}
-    {@render select('class', t('What to detect'), c.class ?? '', [...(things.some((x) => x.cls === c.class) || !c.class ? [] : [[c.class, thingLabel(c.class)] as [string, string]]), ...things.map((x): [string, string] => [x.cls, `${thingLabel(x.cls)} (${x.model.name})`])], (v) => set({ class: v }), t('This list grows when you add a model in Settings, AI.'))}
+    {@render select('class', t('What to detect'), c.class ?? '', [...(things.some((x) => x.cls === c.class) || !c.class ? [] : [[c.class, thingLabel(c.class)] as [string, string]]), ...things.map((x): [string, string] => [x.cls, `${thingLabel(x.cls)} (${x.model.name})`])], (v) => set({ class: v }), t('This list grows when you add a model on the AI page.'))}
     {@render zone()}
     {@render select('hold', t('How long in view'), String(c.hold ?? 0), [['0', t('At once')], ['3', t('{n} seconds', { n: 3 })], ['10', t('{n} seconds', { n: 10 })], ['30', t('{n} seconds', { n: 30 })], ['120', t('{n} min', { n: 2 })]], (v) => set({ hold: Number(v) }))}
   {:else if node.type === 'behave'}
@@ -189,7 +189,7 @@
     {:else}
       <div class="vn-field"><span class="ff-label">{t('AI provider')}</span><p class="ff-note">{t('No AI provider is set up yet.')}</p></div>
     {/if}
-    <button type="button" class="vn-btn vn-btn--soft ff-start" onclick={() => app.follow(() => app.openSettings('ai'))}><Plus />{t('Add an AI provider')}</button>
+    <button type="button" class="vn-btn vn-btn--soft ff-start" onclick={() => app.openModels('providers')}><Plus />{t('Add an AI provider')}</button>
     <div class="vn-field">
       <label for={id('question')}>{t('Question about the picture')}</label>
       <textarea id={id('question')} class="vn-input ff-area" rows="3" maxlength="500" placeholder={t('Is somebody climbing over the gate?')} value={c.question ?? ''} oninput={(e) => set({ question: e.currentTarget.value }, 'question')} onblur={() => flows.stopTyping()}></textarea>

@@ -137,6 +137,14 @@ const (
 	MethodAIDetectorsSelect  = "ai.detectors.select"
 	MethodAIDetectorsRemove  = "ai.detectors.remove"
 
+	// A user's own model is one ONNX file: opened as a draft, tried on a
+	// picture, then added.
+	MethodAIDraftOpen   = "ai.detectors.draft"
+	MethodAIDraftDrop   = "ai.detectors.draftDrop"
+	MethodAIDraftTry    = "ai.detectors.draftTry"
+	MethodAIDraftAdd    = "ai.detectors.draftAdd"
+	MethodAIModelExport = "ai.detectors.export"
+
 	// Models from the market (vnvr-app/vnvr-market).
 	MethodAIMarketList    = "ai.market.list"
 	MethodAIMarketInstall = "ai.market.install"
@@ -256,7 +264,7 @@ type AIDetector struct {
 	Classes []string `json:"classes"`
 	Bytes   int64    `json:"bytes,omitempty"`
 	Error   string   `json:"error,omitempty"`
-	// Market: it came from the model market.
+	// Market: it came from the model library.
 	Market bool `json:"market,omitempty"`
 }
 
@@ -283,6 +291,83 @@ type AIAddPackParams struct {
 	// Accept: the user takes responsibility for the model, its licence and
 	// what it detects. Required.
 	Accept bool `json:"accept"`
+}
+
+// AIDraftOpenParams names an .onnx file on this computer, or its https address.
+type AIDraftOpenParams struct {
+	Path string `json:"path,omitempty"`
+	URL  string `json:"url,omitempty"`
+}
+
+// AIDraft is an ONNX file being added and what it says about itself.
+type AIDraft struct {
+	ID    string `json:"id"`
+	File  string `json:"file"`
+	Bytes int64  `json:"bytes"`
+	Name  string `json:"name,omitempty"`
+	// Formats the output can be, the likeliest first; Counts is how many
+	// classes each would have, 0 when not known.
+	Formats []string       `json:"formats"`
+	Counts  map[string]int `json:"counts"`
+	Width   int            `json:"width,omitempty"`
+	Height  int            `json:"height,omitempty"`
+	// Fixed: the model takes no other size.
+	Fixed  bool     `json:"fixed,omitempty"`
+	Labels []string `json:"labels,omitempty"`
+}
+
+// AIOwnModel is what the user says about a draft. Empty Color, Letterbox and
+// Scale take what the format usually has.
+type AIOwnModel struct {
+	Draft     string   `json:"draft"`
+	Name      string   `json:"name"`
+	Format    string   `json:"format"`
+	Width     int      `json:"width"`
+	Height    int      `json:"height"`
+	Labels    []string `json:"labels"`
+	Detect    []string `json:"detect,omitempty"` // empty: all labels
+	Color     string   `json:"color,omitempty"`
+	Letterbox string   `json:"letterbox,omitempty"`
+	Scale     int      `json:"scale,omitempty"`
+	Threshold float64  `json:"threshold,omitempty"`
+}
+
+// AIDraftTryParams runs the draft on Picture (a JPEG or PNG), else on a
+// picture taken from the camera now.
+type AIDraftTryParams struct {
+	Model    AIOwnModel `json:"model"`
+	DeviceID string     `json:"deviceId,omitempty"`
+	Channel  int        `json:"channel,omitempty"`
+	Picture  []byte     `json:"picture,omitempty"`
+}
+
+// AIDraftTryResult is what the model saw. Boxes are x1, y1, x2, y2 as shares
+// of the picture; scores are the model's own, from 0.05.
+type AIDraftTryResult struct {
+	Picture []byte   `json:"picture"` // JPEG
+	Seen    []AISeen `json:"seen"`
+	Ms      float64  `json:"ms"`
+}
+
+type AISeen struct {
+	Class string     `json:"class"`
+	Score float32    `json:"score"`
+	Box   [4]float32 `json:"box"`
+}
+
+type AIDraftAddParams struct {
+	Model  AIOwnModel `json:"model"`
+	Accept bool       `json:"accept"` // as in AIAddPackParams
+}
+
+// AIModelExportParams saves a model as a pack (.zip) in Folder.
+type AIModelExportParams struct {
+	ID     string `json:"id"`
+	Folder string `json:"folder"`
+}
+
+type AIModelExportResult struct {
+	Path string `json:"path"`
 }
 
 type AIAddHTTPParams struct {

@@ -1,5 +1,5 @@
 // What a camera detects, by thing instead of by model: the user picks "phone"
-// and VNVR finds the model that knows it, on this computer or in the market.
+// and VNVR finds the model that knows it, on this computer or in the library.
 import type { AIDetector, AIMarketModel, AIModelUse, Zone } from '../core/types.ts';
 import { addModel, classesOf, kindsAfter, usesOf } from './ai-models.ts';
 import { kindChoices } from './zones.ts';

@@ -88,6 +88,7 @@ func main() {
 		detFile  = flag.String("detector", "", "detector file ({\"type\":\"pack\",...} or {\"type\":\"http\",...}) used instead of the built-in model")
 		noModels = flag.Bool("no-models", false, "start without ONNX Runtime and the built-in models: every channel uses an HTTP plugin")
 		chkPack  = flag.String("check-pack", "", "check the model pack in this folder, print one JSON line and exit")
+		tryDir   = flag.String("try-pack", "", "run the model pack in this folder on its picture.jpg, print what it found as one JSON line and exit")
 		chkHTTP  = flag.String("check-http", "", "check the HTTP plugin in this settings file, print one JSON line and exit")
 	)
 	flag.Parse()
@@ -97,6 +98,9 @@ func main() {
 	}
 	if *chkPack != "" {
 		os.Exit(printCheck(checkPack(*chkPack, *ortLib, *accel, *threads)))
+	}
+	if *tryDir != "" {
+		os.Exit(printCheck(tryPack(*tryDir, *ortLib, *accel, *threads)))
 	}
 	if *chkHTTP != "" {
 		os.Exit(printCheck(checkHTTP(*chkHTTP)))

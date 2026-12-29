@@ -5,6 +5,7 @@
   import { aiErrorText } from '../lib/ai-text.ts';
   import { kindName, serviceHost } from '../lib/ai-cloud.ts';
   import type { AICloud, AICloudService } from '../core/index.ts';
+  import ProviderLogo from './ProviderLogo.svelte';
   import Dialog from './Dialog.svelte';
   import AIServiceForm from './AIServiceForm.svelte';
   import Cloud from '@lucide/svelte/icons/cloud';
@@ -65,7 +66,7 @@
         {@const n = uses(s).length}
         {@const m = asked[s.id] ?? 0}
         <div class="vn-row app-ai-det">
-          <span class="app-ai-det__icon"><Cloud /></span>
+          <span class="app-ai-det__icon"><ProviderLogo kind={s.kind} /></span>
           <div class="vn-row__main">
             <div class="app-ai-det__title"><b>{s.name}</b>{#if s.name !== kindName(s.kind)}<span class="vn-badge">{kindName(s.kind)}</span>{/if}
               {#if n}<span class="vn-badge">{t('{count, plural, one {# question} other {# questions}}', { count: n })}</span>{/if}
@@ -87,7 +88,7 @@
   </section>
 {/if}
 
-<Dialog open={!!editing} title={t('Change {name}', { name: editing?.name ?? '' })} onclose={() => !busy && (editing = null)}>
+<Dialog open={!!editing} size="lg" title={t('Change {name}', { name: editing?.name ?? '' })} onclose={() => !busy && (editing = null)}>
   {#if editing}<AIServiceForm service={editing} bind:busy onsaved={(c) => { cloud = c; editing = null; }} />{/if}
 </Dialog>
 <Dialog open={!!removing} size="sm" title={t('Remove {name}?', { name: removing?.name ?? '' })} onclose={() => (removing = null)}>

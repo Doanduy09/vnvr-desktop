@@ -1,6 +1,6 @@
 // Window layout state: main destinations, the device column and the right panel.
 
-export const PAGES = ['home', 'live', 'playback', 'events', 'ai', 'scenarios', 'hub', 'tools', 'site', 'settings', 'account'] as const;
+export const PAGES = ['home', 'live', 'playback', 'events', 'ai', 'scenarios', 'models', 'hub', 'tools', 'site', 'settings', 'account'] as const;
 export type Page = (typeof PAGES)[number];
 
 /** Destinations that only show an "available in a later version" state. */

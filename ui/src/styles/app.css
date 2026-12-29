@@ -27,6 +27,9 @@ html, body { overflow: hidden; }
 .app-rail__item:hover { background: var(--bg-200); color: var(--ink); }
 .app-rail__item[aria-current="page"] { background: var(--brand-soft); color: var(--ink); }
 .app-rail__item[aria-current="page"] svg { color: var(--brand); }
+/* AI in the menu: the colour and glow of the AI badge on a camera. Its page keeps the brand colour. */
+.app-rail__item--ai svg, .app-rail__item--ai[aria-current="page"] svg { color: var(--ai); filter: drop-shadow(0 0 3px color-mix(in srgb, #2ff3e6 75%, transparent)) drop-shadow(0 0 7px color-mix(in srgb, #2ff3e6 45%, transparent)); }
+.app-rail__item--ai[aria-current="page"] { background: var(--ai-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ai) 45%, transparent), 0 0 10px color-mix(in srgb, #2ff3e6 35%, transparent); }
 .app-rail__item span { max-width: 100%; overflow-wrap: anywhere; }
 /* The dot sits on the icon's top right, like a notification badge, inside the button. */
 .app-rail__item { position: relative; }
@@ -1158,6 +1161,10 @@ html[data-chrome] .app-setup__inner { padding-top: 48px; }
   .app-rail { gap: 0; padding: var(--space-1) 0; }
   .app-rail__item { min-height: 44px; padding: 3px 2px; gap: 2px; }
   .app-usage__btn { padding: 3px 0 2px; }
+}
+/* The smallest windows: every item stays in view. */
+@media (max-height: 680px) {
+  .app-rail__item { min-height: 38px; padding: 1px 2px; gap: 0; }
 }
 .app-usage__panel { position: fixed; z-index: 70; left: 80px; bottom: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); width: 360px; padding: var(--space-3); background: var(--bg-100); border: 1px solid var(--line-100); border-radius: var(--radius-lg); box-shadow: var(--shadow-overlay); color: var(--ink); font-size: 13px; }
 .app-usage__panel table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
