@@ -57,6 +57,7 @@ func init() {
 		hub.sessions.list hub.sessions.close hub.cloud hub.cloud.licence
 		hub.cloud.login.cancel hub.cloud.signout hub.connect.preview hub.connect.pair hub.connect.forget
 		hub.remote.access.list hub.remote.access.revoke
+		hub.remote.devices.scan hub.remote.devices.add
 		installer.status installer.set installer.credentials.set installer.bulkAdd
 		installer.bulk.status installer.checklist
 		tools.scan tools.connect tools.close tools.activate tools.speed.start tools.speed.cancel

@@ -85,6 +85,7 @@ type hubSide struct {
 	st    *store.SQLite
 	key   ed25519.PrivateKey
 	app   *hubApp
+	srv   *rpc.Server // the Hub's own handlers
 }
 
 func newHub(t *testing.T, clientPub ed25519.PublicKey) *hubSide {
@@ -102,6 +103,7 @@ func newHub(t *testing.T, clientPub ed25519.PublicKey) *hubSide {
 	_ = h.st.PutDevice(context.Background(), model.Device{ID: "d1", Name: "NVR"})
 	ev, _ := h.st.PutEvent(context.Background(), model.Event{DeviceID: "d1", Channel: 1, Kind: "motion", Start: time.Now().Add(-time.Minute)})
 	srv := rpc.NewServer(rpc.ServerOptions{Token: "x"})
+	h.srv = srv
 	t.Cleanup(func() { srv.Close() })
 	srv.Handle("devices.list", func(context.Context, *rpc.Session, json.RawMessage) (any, error) {
 		return rpc.DevicesListResult{Devices: []model.Device{{ID: "d1", Name: "NVR", Host: "192.0.2.10",
@@ -179,6 +181,9 @@ func newClientWith(t *testing.T, h *hubSide, v *fakes.MemVault, forceRelay bool)
 	srv.Handle("ai.settings.set", func(context.Context, *rpc.Session, json.RawMessage) (any, error) {
 		return struct{}{}, nil
 	})
+	for _, m := range []string{rpc.MethodDiscoveryScan, rpc.MethodDevicesAdd, "devices.update", rpc.MethodDevicesRemove} {
+		srv.Handle(m, func(context.Context, *rpc.Session, json.RawMessage) (any, error) { return struct{}{}, nil })
+	}
 	gw, err := stream.NewGateway(upstream{}, stream.GatewayOptions{Logger: slog.New(slog.DiscardHandler)})
 	if err != nil {
 		t.Fatal(err)

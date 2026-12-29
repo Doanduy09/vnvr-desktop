@@ -12,6 +12,7 @@
   import { app } from '../lib/app.svelte.ts';
   import { keyOf, type ChannelKey } from '../lib/wall.ts';
   import { errorText } from '../lib/errors.ts';
+  import { hubDeviceErrorText, hubManageBlock } from '../lib/hub.ts';
   import { toast } from '../lib/toast.svelte.ts';
   import { tick } from 'svelte';
   import Dialog from './Dialog.svelte';
@@ -20,6 +21,7 @@
   import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
   import Trash from '@lucide/svelte/icons/trash-2';
+  import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import Plus from '@lucide/svelte/icons/plus';
   import Play from '@lucide/svelte/icons/play';
   import Minus from '@lucide/svelte/icons/minus';
@@ -43,6 +45,9 @@
   let menu = $state<Menu | null>(null);
   let menuEl: HTMLElement | undefined = $state();
   let removing = $state<Device | null>(null);
+  let removeError = $state('');
+  /** Why the Hub's devices cannot be changed now; '' when they can. */
+  const hubBlock = $derived(hubManageBlock(app.hub));
   let busy = $state(false);
 
   const menuGroup = $derived(menu && menu.unit.startsWith('g:') ? app.group(menu.unit.slice(2)) : undefined);
@@ -126,16 +131,23 @@
     const d = removing;
     if (!d) return;
     busy = true;
+    removeError = '';
     try {
-      app.removeDeviceFromWall(d.id);
+      // The Hub may refuse or be gone: its cameras leave the wall only once it is done.
+      if (!d.remote) app.removeDeviceFromWall(d.id);
       await app.core!.removeDevice(d.id);
+      if (d.remote) app.removeDeviceFromWall(d.id);
       await app.reloadDevices();
-      toast(t('{name} removed.', { name: d.name }));
+      toast(d.remote ? t('{name} removed from the Hub {hub}.', { name: d.name, hub: d.remote.hubName }) : t('{name} removed.', { name: d.name }));
+      removing = null;
     } catch (err) {
-      toast(errorText(err), { kind: 'danger' });
+      if (d.remote) removeError = hubDeviceErrorText(err, false);
+      else {
+        toast(errorText(err), { kind: 'danger' });
+        removing = null;
+      }
     } finally {
       busy = false;
-      removing = null;
     }
   }
 </script>
@@ -182,7 +194,17 @@
           {/if}
         {/if}
       {/if}
-      {#if !d.remote}
+      {#if d.remote}
+        <hr class="app-viewbar__sep" />
+        {#if hubBlock}
+          <p class="app-ctxmenu__note" role="note">{hubBlock}</p>
+        {:else}
+          <button role="menuitem" onclick={() => run(() => app.openEditDevice(d.id))}><Pencil size={14} />{t('Edit on the Hub')}</button>
+          {#if menu.channel === undefined}
+            <button role="menuitem" class="app-ctxmenu__danger" onclick={() => run(() => { removeError = ''; removing = d; })}><Trash size={14} />{t('Remove from the Hub')}</button>
+          {/if}
+        {/if}
+      {:else}
         <hr class="app-viewbar__sep" />
         <button role="menuitem" onclick={() => run(() => app.openEditDevice(d.id))}><Pencil size={14} />{isCamera(d) ? t('Edit camera') : t('Edit device')}</button>
         {#if configurable(d)}
@@ -216,7 +238,35 @@
   </div>
 {/if}
 
-<Dialog open={!!removing} size="sm" title={t('Remove {name}?', { name: removing?.name ?? '' })} onclose={() => (removing = null)}>
+<!-- On the Hub, for everyone: says exactly what goes, and from where. -->
+<Dialog open={!!removing?.remote} title={t('Remove {name} from the Hub?', { name: removing?.name ?? '' })} onclose={() => !busy && (removing = null)}>
+  {#if removing?.remote}
+    {@const hub = removing.remote.hubName}
+    <div class="vn-col">
+      <dl class="app-cfg__target">
+        <div class="vn-kv"><dt>{t('Hub')}</dt><dd>{hub}</dd></div>
+        <div class="vn-kv"><dt>{t('Device')}</dt><dd>{removing.name}{removing.info.model && removing.info.model !== removing.name ? ` · ${removing.info.model}` : ''}</dd></div>
+        <div class="vn-kv"><dt>{t('Cameras')}</dt><dd>{removing.channels.length}{removing.channels.length > 1 ? ` (${removing.channels.map((c) => c.name || `CH${c.index}`).join(', ')})` : ''}</dd></div>
+      </dl>
+      <div class="vn-banner vn-banner--warn" role="alert">
+        <TriangleAlert />
+        <div class="vn-col app-cfg__risk">
+          <b>{t('It is removed for everyone, not only on this computer')}</b>
+          <span>{t('The Hub {hub} deletes the device and the login stored for it. Everyone who views the Hub loses these cameras at once.', { hub })}</span>
+          <span>{t('Recording, AI and alerts of these cameras stop on the Hub.')}</span>
+          <span>{t('This cannot be undone. To have it back, add it to the Hub again with its address and password.')}</span>
+        </div>
+      </div>
+      {#if removeError}<div class="vn-banner vn-banner--danger" role="alert"><TriangleAlert /><div>{removeError}</div></div>{/if}
+    </div>
+  {/if}
+  {#snippet footer()}
+    <button class="vn-btn vn-btn--ghost vn-btn--lg" disabled={busy} onclick={() => (removing = null)}>{t('Cancel')}</button>
+    <button class="vn-btn vn-btn--danger vn-btn--lg" disabled={busy} onclick={confirmRemove}>{t('Remove from the Hub')}</button>
+  {/snippet}
+</Dialog>
+
+<Dialog open={!!removing && !removing.remote} size="sm" title={t('Remove {name}?', { name: removing?.name ?? '' })} onclose={() => (removing = null)}>
   <p>{t('Its cameras leave the live wall. You can add it again later.')}</p>
   {#snippet footer()}
     <button class="vn-btn vn-btn--ghost vn-btn--lg" onclick={() => (removing = null)}>{t('Cancel')}</button>

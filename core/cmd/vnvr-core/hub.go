@@ -76,6 +76,7 @@ func startHub(ctx context.Context, d hubDeps) (*hub.Service, error) {
 		OnChange:   func() { svc.Changed() },
 		Find:       discovery.FindHub,
 		OnDirect:   func(id string, addrs []string) { svc.RemoteDirect(id, addrs) },
+		Audit:      d.audit.Record,
 	})
 	var account hub.Account
 	if d.cloud != nil && d.cloud.Available() {

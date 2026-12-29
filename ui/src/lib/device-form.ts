@@ -289,6 +289,7 @@ export function validateEdit(d: Device, f: EditForm): EditErrors {
   if (!f.name.trim()) e.name = t('Enter a name');
   else if (f.name.trim().length > 100) e.name = t('Use at most 100 characters');
   const kind = deviceKind(d);
+  if (d.remote) return validateHubEdit(kind, d, f, e);
   if (kind === 'rtsp') {
     if (!splitRtspUrl(f.rtspUrl)) e.rtspUrl = t('Enter a stream address that starts with rtsp://');
   } else if (kind === 'cloud') {
@@ -304,6 +305,25 @@ export function validateEdit(d: Device, f: EditForm): EditErrors {
       if (!Number.isInteger(n) || n < 1 || n > 65535) e.port = t('Use a port from 1 to 65535');
     }
   }
+  return e;
+}
+
+/**
+ * A device of the Hub: its address never leaves the Hub, so an empty field
+ * keeps it, and a new one needs the password (the Hub would otherwise send the
+ * stored one to whatever answers there).
+ */
+function validateHubEdit(kind: DeviceKind, d: Device, f: EditForm, e: EditErrors): EditErrors {
+  const typed = kind === 'rtsp' ? f.rtspUrl : kind === 'cloud' ? f.serial : kind === 'direct' ? f.host + f.port : '';
+  if (!typed.trim()) return e;
+  if (kind === 'rtsp' && !splitRtspUrl(f.rtspUrl)) e.rtspUrl = t('Enter a stream address that starts with rtsp://');
+  if (kind === 'cloud' && !(cloudProvider(d.link)?.serial.test(normalSerial(f.serial)) ?? true)) e.serial = t('A serial number has 8 to 32 letters and digits');
+  if (kind === 'direct') {
+    if (f.host.trim() && !HOST.test(f.host.trim())) e.host = t('This is not a valid IP address or host name');
+    const n = Number(f.port);
+    if (f.port.trim() && (!Number.isInteger(n) || n < 1 || n > 65535)) e.port = t('Use a port from 1 to 65535');
+  }
+  if (!f.password && !(kind === 'rtsp' && splitRtspUrl(f.rtspUrl)?.password)) e.password = t('Enter the password again to change the address');
   return e;
 }
 
@@ -356,6 +376,18 @@ export function editPlan(d: Device, f: EditForm, groups: DeviceGroup[], noGroup:
     if (serial && serial !== d.cloudSerial) {
       update.serial = serial;
       changes.push({ label: t('Serial number'), from: d.cloudSerial ?? '', to: serial });
+      reconnects = true;
+    }
+  } else if (kind === 'direct' && d.remote) {
+    const host = f.host.trim();
+    if (host) {
+      update.host = host;
+      changes.push({ label: t('IP address or host name'), from: '', to: host });
+      reconnects = true;
+    }
+    if (f.port.trim()) {
+      update.port = Number(f.port);
+      changes.push({ label: t('Port'), from: '', to: f.port.trim() });
       reconnects = true;
     }
   } else if (kind === 'direct') {

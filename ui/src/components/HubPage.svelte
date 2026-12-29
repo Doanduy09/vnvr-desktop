@@ -7,10 +7,13 @@
   // devices, who is watching) and, on its own tab, connecting to another Hub.
   import { t, currentLanguage } from '../lib/i18n.svelte.ts';
   import { app, type HubTab } from '../lib/app.svelte.ts';
-  import { channelsText, HUB_ROLES, hubErrorText, pathLabel, roleHelp, roleLabel, shareable, validRelayUrl } from '../lib/hub.ts';
+  import { channelsText, HUB_ROLES, hubErrorText, hubManageBlock, pathLabel, roleHelp, roleLabel, shareable, validRelayUrl } from '../lib/hub.ts';
   import { CLOUD_RELAY_URL } from '../core/index.ts';
   import Dialog from './Dialog.svelte';
   import PairDialog from './PairDialog.svelte';
+  import DeviceMenu from './DeviceMenu.svelte';
+  import Settings2 from '@lucide/svelte/icons/settings-2';
+  import Server from '@lucide/svelte/icons/server';
   import ChannelPicker from './ChannelPicker.svelte';
   import LogIn from '@lucide/svelte/icons/log-in';
   import type { HubCloud } from '../core/types.ts';
@@ -275,6 +278,11 @@
       busy = false;
     }
   }
+
+  // ---- the devices of the Hub this computer views ----
+  const manageBlock = $derived(hubManageBlock(hub));
+  const hubDevices = $derived(app.devices.filter((d) => d.remote));
+  let menuRef = $state<ReturnType<typeof DeviceMenu>>();
 
   // ---- owner of another Hub: who else has access there ----
   const dateFmt = $derived(new Intl.DateTimeFormat(currentLanguage(), { dateStyle: 'medium' }));
@@ -582,6 +590,32 @@
       </section>
     {/if}
 
+    {#if remote && !repair && remote.state !== 'revoked'}
+      <section class="vn-section">
+        <div class="vn-section__head">
+          <Server class="vn-ico--lg" /><h2>{t('Devices on the Hub')}</h2>
+          <span class="app-spacer"></span>
+          {#if !manageBlock}<button class="vn-btn vn-btn--primary" onclick={() => app.openAddDevice('scan', '', 'hub')}><Plus />{t('Add device to the Hub')}</button>{/if}
+        </div>
+        <div class="vn-card">
+          <p class="app-settings__note" style:margin-top="0">{manageBlock || t('You can add, change and remove the devices of {name} from here. Every change is made on the Hub, for everyone who views it.', { name: remote.name })}</p>
+          {#each hubDevices as d (d.id)}
+            <div class="vn-row">
+              <div class="vn-row__main">
+                <b>{d.name}</b>
+                <span>{d.info.model && d.info.model !== d.name ? `${d.info.model} · ` : ''}{t('{count, plural, one {# camera} other {# cameras}}', { count: d.channels.length })}</span>
+              </div>
+              {#if !manageBlock}
+                <button class="vn-btn vn-btn--ghost vn-btn--icon" title={t('Manage {name}', { name: d.name })} aria-label={t('Manage {name}', { name: d.name })} aria-haspopup="menu" onclick={(e) => menuRef?.open(e, { unit: d.id })}><Settings2 /></button>
+              {/if}
+            </div>
+          {:else}
+            {#if remote.state === 'online'}<p class="app-settings__note">{t('The Hub has no devices yet.')}</p>{/if}
+          {/each}
+        </div>
+      </section>
+    {/if}
+
     {#if remote && !repair && ownsRemote}
       <section class="vn-section">
         <div class="vn-section__head"><Smartphone class="vn-ico--lg" /><h2>{t('Who can use {name}', { name: remote.name })}</h2></div>
@@ -686,6 +720,7 @@
   </div>
 </div>
 
+<DeviceMenu bind:this={menuRef} />
 <PairDialog open={pairOpen} onclose={() => (pairOpen = false)} />
 
 <Dialog open={!!editing} title={t('Access of {name}', { name: editing?.name ?? '' })} onclose={() => (editing = null)}>

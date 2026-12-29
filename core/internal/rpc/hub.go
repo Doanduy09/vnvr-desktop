@@ -146,6 +146,14 @@ type HubSessionTrk struct {
 	Kind     string `json:"kind"` // "live" | "playback"
 }
 
+// RemoteHub.Manage.
+const (
+	ManageOK      = "ok"
+	ManageRole    = "role"    // not an owner
+	ManageCameras = "cameras" // an owner limited to some cameras
+	ManageVersion = "version" // the Hub's VNVR is too old
+)
+
 // RemoteHub is the Hub a client-role machine is paired with.
 type RemoteHub struct {
 	HubID string `json:"hubId"`
@@ -157,6 +165,9 @@ type RemoteHub struct {
 	Error string   `json:"error,omitempty"`
 	Role  string   `json:"role"`
 	Perms []string `json:"perms,omitempty"`
+	// Manage says whether this computer can add, edit and remove the Hub's
+	// devices, or why not (Manage…); empty while the Hub is not connected.
+	Manage string `json:"manage,omitempty"`
 	// Handover is set when this computer became the owner in a handover.
 	Handover *RemoteHandover `json:"handover,omitempty"`
 }

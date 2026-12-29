@@ -7,6 +7,7 @@
   import { t } from '../lib/i18n.svelte.ts';
   import { app } from '../lib/app.svelte.ts';
   import { errorText } from '../lib/errors.ts';
+  import { hubDeviceErrorText } from '../lib/hub.ts';
   import { patternName } from '../lib/installer.ts';
   import { foundKey, runBatch, type BatchState } from '../lib/device-batch.ts';
   import type { Found } from '../core/index.ts';
@@ -16,11 +17,13 @@
     open: boolean;
     /** The ticked devices, read when the dialog opens. */
     devices: Found[];
+    /** The Hub they are added to; '' for this computer. */
+    hub?: string;
     states: Record<string, BatchState>;
     /** all: nothing is left to do with the ones it was opened for. */
     onclose: (all: boolean) => void;
   }
-  let { open, devices, states = $bindable(), onclose }: Props = $props();
+  let { open, devices, hub = '', states = $bindable(), onclose }: Props = $props();
 
   let list = $state.raw<Found[]>([]);
   let username = $state('admin');
@@ -43,8 +46,8 @@
       list = [...devices];
       states = {};
       password = '';
-      groupId = app.addDeviceGroupId;
-      startNumber = app.devices.length + 1;
+      groupId = hub ? '' : app.addDeviceGroupId;
+      startNumber = app.devices.filter((d) => !!d.remote === !!hub).length + 1;
       started = running = stopping = asking = closing = false;
     });
   });
@@ -73,7 +76,7 @@
         await runBatch(
           [f],
           { username: username.trim(), password, groupId, pattern, startNumber: numberOf(f) },
-          (p) => app.core!.addDevice(p),
+          (p) => (hub ? app.core!.remoteAddDevice(p) : app.core!.addDevice(p)),
           (key, s) => (states[key] = s),
         );
       }
@@ -106,7 +109,7 @@
   }
 </script>
 
-<Dialog {open} title={t('{count, plural, one {Add # device} other {Add # devices}}', { count: list.length })} persistent onclose={close}>
+<Dialog {open} title={hub ? t('{count, plural, one {Add # device} other {Add # devices}} to the Hub {hub}', { count: list.length, hub }) : t('{count, plural, one {Add # device} other {Add # devices}}', { count: list.length })} persistent onclose={close}>
   <form id="batch-device-form" class="vn-col" onsubmit={submit} novalidate>
     {#if started}
       <div class="app-ai-dl" role="status">
@@ -118,6 +121,7 @@
       </div>
     {/if}
 
+    {#if hub && !started}<p class="app-batch__note">{t('The Hub signs in to each device with this login and keeps it; it is not stored on this computer. Everyone who may see all cameras of the Hub sees the new ones. Too many wrong tries can lock the login on a device.')}</p>{/if}
     {#if !running && (!started || left.length)}
       {#if started}<p class="app-batch__note">{t('Change the login if it was the reason, then try again. Devices you skip are left out.')}</p>{/if}
       <div class="vn-grid app-batch__grid">
@@ -138,7 +142,7 @@
             <label for="batch-start">{t('First number')}</label>
             <input id="batch-start" class="vn-input" type="number" min="1" max="9999" bind:value={startNumber} />
           </div>
-          {#if app.groups.length}
+          {#if app.groups.length && !hub}
             <div class="vn-field" style:grid-column="span 2">
               <label for="batch-group">{t('Camera group')}</label>
               <select id="batch-group" class="vn-input" bind:value={groupId}>
@@ -165,7 +169,7 @@
             <div class="vn-row__main">
               <b>{patternName(pattern, numberOf(f), f.host) || f.model || f.host}</b>
               <span class="vn-mono">{f.host}</span>
-              {#if st?.state === 'failed'}<span class="app-batch__err">{errorText(st.error)}</span>{/if}
+              {#if st?.state === 'failed'}<span class="app-batch__err">{hub ? hubDeviceErrorText(st.error, false) : errorText(st.error)}</span>{/if}
             </div>
             {#if st?.state === 'added'}
               <span class="vn-badge vn-badge--ok">{t('Added')}</span>

@@ -233,6 +233,8 @@ ACL có thể giới hạn theo danh sách kênh `[{deviceId, channel}]` (rỗng
 | `hub.handover.start` | `{maintenanceDays: 0\|7\|30\|90, installer?}` | `PairingState` với `role: "owner"` và `handover: {maintenanceDays, installer?, maintenanceAllowed?, done?, removed?, maintenanceUntil?}`. Mở cổng ghép như `hub.pair.start`; chấp nhận bằng `hub.pair.confirm` |
 | `hub.remote.access.list` | — | `{clients: AccessEntry[]}`: gọi `access.list` trên Hub đang xem (cần vai trò owner ở đó) |
 | `hub.remote.access.revoke` | `{id}` | `{}`: gọi `access.revoke` trên Hub đang xem |
+| `hub.remote.devices.scan` | như `discovery.scan` | Như `discovery.scan`, do Hub đang xem quét |
+| `hub.remote.devices.add` | như `devices.add`, không có `groupId` (có thì `1200`) | `{device}` với id `r-…`. Luôn thêm vào Hub, không bao giờ thêm vào máy này |
 | `hub.connect.forget` | — | `HubStatus`: bỏ Hub đã ghép, về `standalone` |
 | `hub.cloud` | `{refresh?}` | `HubCloud`: gói của Relay, lưu lượng TURN tháng này, licence đã lưu. `refresh: true` hỏi Relay số mới, kết quả đến qua `hub.cloud.changed` |
 | `hub.cloud.licence` | `{licence}` | `HubCloud`: lưu licence vào vault (`hub/licence`) rồi nối lại Relay; `""` xóa. `1200` nếu không phải licence, máy chưa là Hub, licence của Hub khác hoặc đã hết hạn |
@@ -246,7 +248,9 @@ Cài đặt: `hub.role`, `hub.relay` (`{mode, url}`), `hub.name`, `hub.remote` (
 - `devices.list` cục bộ trả thêm thiết bị của Hub đã ghép: `id = "r-" + <id trên Hub>`, `remote: {hubId, hubName}`, `host` rỗng. Không trùng id cục bộ vì id cục bộ không có `-`.
 - `live.open`, `playback.open`, `snapshot.get`, `recordings.search`, `ptz.*`, `events.list`, `events.snapshot` với thiết bị `r-…` được chuyển tới Hub. `live.open`/`playback.open` trả ticket của **gateway cục bộ** (`mseUrl` có token, `webrtcUrl` rỗng): UI dùng trình phát MSE.
 - `events.new` của Hub được đổi `deviceId` sang `r-…` và `id` sang số âm (riêng cho máy này) rồi phát lại cục bộ.
-- Các phương thức không hỗ trợ cho thiết bị từ xa (`devices.remove/refresh`, `recording.*`, `ai.*`, `clip.start` với track từ xa) trả `1104`.
+- `devices.update` và `devices.remove` với id `r-…` thay đổi thiết bị trên Hub.
+- Khi Hub trực tuyến, `HubStatus.remote.manage` cho biết Client có quản lý được thiết bị của Hub không: `ok`, `role` (không phải owner), `cameras` (owner chỉ được xem một số camera) hoặc `version` (VNVR trên Hub quá cũ, chưa có quyền `devices`). Vắng mặt khi Hub ngoại tuyến. Khác `ok` thì Client tự từ chối bốn lệnh trên với `1002` hoặc `1104`; Hub vẫn kiểm tra lại.
+- Các phương thức không hỗ trợ cho thiết bị từ xa (`devices.refresh`, `recording.*`, `ai.*`, `clip.start` với track từ xa) trả `1104`.
 - Rớt mạng: core tự nối lại (1 s → 60 s, jitter); track đang phát nhận `stream.state {state: "reconnecting"}` rồi `closed`; UI mở lại như với camera mất kết nối.
 
 ## 12. Lỗi

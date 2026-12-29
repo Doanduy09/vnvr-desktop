@@ -133,6 +133,24 @@ describe('editing a device', () => {
     expect(editPlan(p2p, { ...editFormOf(p2p), serial: 'qqqq 1111 qqqq 1111' }, groups, 'None').update).toEqual({ deviceId: 'p1', serial: 'QQQQ1111QQQQ1111' });
   });
 
+  it('keeps what the Hub hides, and asks for the password with a new address', () => {
+    const ref = { hubId: 'h', hubName: 'Home' };
+    const far: Device = { ...nvr, id: 'r-n1', host: '', port: 0, remote: ref };
+    expect(validateEdit(far, editFormOf(far))).toEqual({});
+    expect(editPlan(far, editFormOf(far), groups, 'None').changes).toEqual([]);
+    const f = { ...editFormOf(far), host: '192.168.50.9' };
+    expect(validateEdit(far, f)).toEqual({ password: expect.any(String) });
+    expect(validateEdit(far, { ...editFormOf(far), port: '8080' }).password).toBeTruthy();
+    expect(validateEdit(far, { ...f, password: 'pw' })).toEqual({});
+    // An empty port is left to the Hub, not sent as 80.
+    expect(editPlan(far, { ...f, password: 'pw' }, groups, 'None').update).toEqual({ deviceId: 'r-n1', host: '192.168.50.9', password: 'pw' });
+    const farRtsp: Device = { ...rtsp, id: 'r-c1', host: '', port: 0, rtspUrl: undefined, remote: ref };
+    expect(editPlan(farRtsp, editFormOf(farRtsp), groups, 'None').changes).toEqual([]);
+    expect(validateEdit(farRtsp, { ...editFormOf(farRtsp), rtspUrl: 'http://x', password: 'pw' }).rtspUrl).toBeTruthy();
+    const farP2p: Device = { ...p2p, id: 'r-p1', cloudSerial: undefined, remote: ref };
+    expect(validateEdit(farP2p, { ...editFormOf(farP2p), serial: 'x', password: 'pw' }).serial).toBeTruthy();
+  });
+
   it('validates per kind', () => {
     expect(validateEdit(rtsp, { ...editFormOf(rtsp), rtspUrl: 'http://x' }).rtspUrl).toBeTruthy();
     expect(validateEdit(nvr, { ...editFormOf(nvr), host: '', port: '99999' })).toMatchObject({ host: expect.any(String), port: expect.any(String) });

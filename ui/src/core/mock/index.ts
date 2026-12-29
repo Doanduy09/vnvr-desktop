@@ -448,7 +448,7 @@ export class MockCore implements Transport {
       ...this.lab.handlers,
       ...this.backup.handlers,
       ...this.speed.handlers,
-      'devices.update': (p: DeviceUpdate) => ({ device: structuredClone(this.update(p)) }),
+      'devices.update': (p: DeviceUpdate) => ({ device: structuredClone(p?.deviceId?.startsWith('r-') ? this.hub.updateDevice(p) : this.update(p)) }),
       'groups.add': (p: { name: string; deviceIds?: string[] }) => {
         const name = groupName(p?.name);
         const cams = (p.deviceIds ?? []).map((id) => this.device(id));
@@ -566,6 +566,10 @@ export class MockCore implements Transport {
         return { device: d };
       },
       'devices.remove': (p: { deviceId: string }) => {
+        if (p?.deviceId?.startsWith('r-')) {
+          this.hub.removeDevice(p.deviceId);
+          return {};
+        }
         const gone = this.device(p?.deviceId);
         this.devices = this.devices.filter((d) => d.id !== p.deviceId);
         this.installer.record('device.remove', gone.id, { name: gone.name, host: gone.host });
@@ -1311,7 +1315,7 @@ export class MockCore implements Transport {
 }
 
 /** What a client may ask the Hub about its cameras (route.go in the core). */
-const REMOTE_METHODS = new Set(['live.open', 'playback.open', 'snapshot.get', 'recordings.search', 'ptz.move', 'ptz.stop', 'ptz.preset.goto', 'events.list', 'image.save']);
+const REMOTE_METHODS = new Set(['devices.update', 'devices.remove', 'live.open', 'playback.open', 'snapshot.get', 'recordings.search', 'ptz.move', 'ptz.stop', 'ptz.preset.goto', 'events.list', 'image.save']);
 
 function groupName(raw: unknown): string {
   const n = String(raw ?? '').trim();

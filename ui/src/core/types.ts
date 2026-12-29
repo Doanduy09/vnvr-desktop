@@ -1238,6 +1238,8 @@ export interface Methods {
   'hub.handover.start': [{ maintenanceDays: number; installer?: string }, PairingState];
   'hub.remote.access.list': [Record<string, never>, { clients: AccessEntry[] }];
   'hub.remote.access.revoke': [{ id: string }, Record<string, never>];
+  'hub.remote.devices.scan': [{ timeoutMs?: number }, { found: Found[] }];
+  'hub.remote.devices.add': [AddDeviceParams, { device: Device }];
   'devices.update': [DeviceUpdate, { device: Device }];
   'devices.time.get': [{ deviceId: string }, DeviceTime];
   'devices.time.sync': [{ deviceId: string }, DeviceTime];
@@ -1746,6 +1748,10 @@ export interface RemoteHub {
   error?: string;
   role: HubRole;
   perms?: string[];
+  /** Whether this computer can add, edit and remove the Hub's devices, or why
+   *  not: no owner, an owner of only some cameras, or a Hub with an older
+   *  VNVR. Missing while the Hub is not connected. */
+  manage?: 'ok' | 'role' | 'cameras' | 'version';
   /** Set when this computer became the owner in an installer handover. */
   handover?: { at: string; installer?: string; maintenanceUntil?: string };
 }
