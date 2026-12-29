@@ -150,6 +150,10 @@ export function ruleTypeHint(type: string): string {
       return t('A vehicle stands still in the zone longer than the time you set.');
     case 'crowd':
       return t('At least the number of people you set are in the zone together, for the time you set.');
+    case 'left_zone':
+      return t('A vehicle that was parked in the zone is taken out of it, or is gone after somebody was beside it. One that only drives through is not reported.');
+    case 'near_vehicle':
+      return t('Somebody stays beside a vehicle parked in the zone longer than the time you set. Whoever parked it is left alone.');
     default:
       return t('Coming later: traffic rules need cameras set up for traffic.');
   }
@@ -163,6 +167,8 @@ export function paramLabel(name: string): string {
       return t('For at least (seconds)');
     case 'minutes':
       return t('For at least (minutes)');
+    case 'still':
+      return t('Counts as parked after (seconds)');
     case 'count':
       return t('At least (people)');
     default:
@@ -202,6 +208,7 @@ export function violationDetail(v: AIViolation): string {
   }
   const out: string[] = [];
   if (v.class && v.ruleType !== 'crowd') out.push(classLabel(v.class));
+  if (d.how === 'gone') out.push(t('No longer there'));
   if (typeof d.dir === 'string') out.push(dirLabel(d.dir));
   if (typeof d.count === 'number') out.push(t('{count} people', { count: d.count }));
   if (typeof d.minutes === 'number') out.push(t('Still for {minutes} min', { minutes: d.minutes }));

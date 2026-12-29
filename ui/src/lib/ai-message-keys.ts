@@ -5,6 +5,15 @@ import { t } from './i18n.svelte.ts';
 
 export function aiMessageKeys(): string[] {
   return [
+    t('Confirm that sentences may be sent to this service.'),
+    t('The service refused this key. Check the key, and for Azure its region.'),
+    t('Enter the key of this service first.'),
+    t('Enter the region of the Azure resource, such as southeastasia.'),
+    t('The voice service did not answer. Check the internet connection and, for Azure, the region.'),
+    t('No answer within the time set on this block.'),
+    t('The camera did not see this within 30 seconds, so the scenario stopped here.'),
+    t('AI monitoring is paused, so the camera sees nothing. Resume it first.'),
+    t('The AI of this camera does not look for this yet. Turn the scenario on to set the camera up, or run it as if it had been seen.'),
     t('No vnvr-model.json in this folder.'),
     t('vnvr-model.json is not valid.'),
     t('vnvr-model.json is not valid: {error}'),

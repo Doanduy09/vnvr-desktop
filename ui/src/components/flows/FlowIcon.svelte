@@ -18,7 +18,7 @@
   .fi--sm { width: 28px; height: 28px; border-radius: var(--radius-md); }
   .fi--sm :global(svg) { width: 16px; height: 16px; }
   .fi--round { border-radius: 50%; }
-  .fi--teal { background: var(--tone-teal); }
+  .fi--brand { background: var(--brand-gradient); }
   .fi--indigo { background: var(--tone-indigo); }
   .fi--amber { background: var(--tone-amber); color: #1c1400; }
   .fi--violet { background: var(--tone-violet); }

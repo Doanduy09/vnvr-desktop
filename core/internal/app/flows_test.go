@@ -168,7 +168,8 @@ func TestFlows(t *testing.T) {
 	wantCode(t, call(c, rpc.MethodFlowsRun, rpc.FlowsRunParams{Flow: f}, nil), rpc.CodeInvalid) // not accepted
 	quiet := flows.Flow{ID: st.ID, Name: "Stranger", Nodes: []flows.Node{f.Nodes[0], f.Nodes[1], {ID: "m", Type: flows.Mark, Cfg: flows.Cfg{Label: "By hand"}}},
 		Edges: []flows.Edge{{ID: "1", From: "s", Port: "out", To: "p"}, {ID: "2", From: "p", Port: "yes", To: "m"}}}
-	if err := call(c, rpc.MethodFlowsRun, rpc.FlowsRunParams{Flow: quiet}, nil); err != nil {
+	wantCode(t, call(c, rpc.MethodFlowsRun, rpc.FlowsRunParams{Flow: quiet}, nil), rpc.CodeInvalid) // its AI is off
+	if err := call(c, rpc.MethodFlowsRun, rpc.FlowsRunParams{Flow: quiet, Assume: true}, nil); err != nil {
 		t.Fatal(err)
 	}
 	eventually(t, "a run by hand", func() bool {

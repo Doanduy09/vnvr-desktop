@@ -8,11 +8,13 @@ import Moon from '@lucide/svelte/icons/moon';
 import School from '@lucide/svelte/icons/school';
 import Smartphone from '@lucide/svelte/icons/smartphone';
 import Car from '@lucide/svelte/icons/car';
+import Bike from '@lucide/svelte/icons/bike';
 import Flame from '@lucide/svelte/icons/flame';
 import Dog from '@lucide/svelte/icons/dog';
+import HeartPulse from '@lucide/svelte/icons/heart-pulse';
 import Workflow from '@lucide/svelte/icons/workflow';
 
-export const FLOW_ICONS: Record<string, Component<any>> = { moon: Moon, school: School, phone: Smartphone, car: Car, flame: Flame, dog: Dog, workflow: Workflow };
+export const FLOW_ICONS: Record<string, Component<any>> = { moon: Moon, school: School, phone: Smartphone, car: Car, bike: Bike, flame: Flame, dog: Dog, fall: HeartPulse, workflow: Workflow };
 export const flowIcon = (f: Pick<Flow, 'icon'>) => FLOW_ICONS[f.icon ?? ''] ?? Workflow;
 
 export interface Template {
@@ -46,17 +48,30 @@ export function templates(): Template[] {
         unsure: ['mark', { label: t('For the teacher to check') }, END],
       }]]]),
     T('phone', 'phone', t('Phone during working hours'), t('Shops and offices'), { from: '08:00', to: '17:30', rest: 1800 },
-      ['see', { class: 'phone', hold: 30 }, ['snap', {}, [['tele', { text: t('Phone in use at {camera}, {time}', K) }, END], ['mark', { label: t('Using a phone') }, END]]]]),
+      ['see', { class: 'phone', hold: 10 }, ['snap', {}, [['tele', { text: t('Phone in use at {camera}, {time}', K) }, END], ['mark', { label: t('Using a phone') }, END]]]]),
     T('car', 'car', t('Unknown vehicle at the gate'), t('Companies and apartment blocks'), { rest: 0, busy: 'both' },
       ['plate', {}, ['list', {}, { yes: END, no: ['snap', {}, ['zalo', { text: t('Unknown vehicle {plate} at {camera}, {time}', K) }, END]] }]]),
     T('fire', 'flame', t('Smoke or fire'), t('Warehouses and kitchens'), { rest: 0 },
       ['clock', { every: 60 }, ['snap', {}, ['ask', { question: t('Is there smoke or an open fire?') }, {
-        yes: [['speak', { text: t('Possible fire. Please check now.'), volume: 100 }, END], ['tele', { text: t('Possible fire at {camera}! {answer}', K) }, END]],
+        yes: [['speak', { text: t('Possible fire. Please check now.'), volume: 100 }, END], ['once', { gap: 300 }, { yes: ['tele', { text: t('Possible fire at {camera}! {answer}', K), retry: 2 }, END], no: END }]],
         no: END,
         unsure: ['notice', { text: t('The AI is not sure, look at {camera}', K), loud: true }, END],
       }]]]),
     T('pet', 'dog', t('Dog on the sofa'), t('Homes'), { rest: 300 },
       ['see', { class: 'dog', hold: 3 }, ['speak', { text: t('Get down!') }, ['mark', { label: t('Dog on the sofa') }, END]]]),
+    // Asked of an AI provider: a person lying down is often missed by the detectors, so nothing is put before the question.
+    T('fall', 'fall', t('Somebody has fallen'), t('Homes with elderly people, stairs, workshops'), { rest: 0 },
+      ['clock', { every: 60 }, ['snap', {}, ['ask', { question: t('Is somebody lying on the floor, or fallen and unable to get up? Resting on a bed or sofa does not count.') }, {
+        yes: ['once', { gap: 600 }, { yes: [['notice', { text: t('Somebody may have fallen at {camera}, {time}. Please check now.', K), loud: true }, END], ['zalo', { text: t('Somebody may have fallen at {camera}, {time}. {answer}', K), retry: 2 }, END]], no: END }],
+        no: END,
+        unsure: ['notice', { text: t('The AI is not sure, look at {camera}', K) }, END],
+      }]]]),
+    T('bike', 'bike', t('Watch over a parked motorbike'), t('Homes, shops, parking places'), { rest: 0, busy: 'both' },
+      ['behave', { rule: 'left_zone' }, ['snap', {}, ['face', { wait: 5 }, {
+        known: ['mark', { label: t('Motorbike taken by somebody you know') }, END],
+        stranger: [['speak', { text: t('Stop! You are on camera and the owner has been told.'), volume: 100 }, END], ['zalo', { text: t('A stranger is taking a motorbike at {camera}, {time}!', K), retry: 2 }, END]],
+        unsure: [['notice', { text: t('A motorbike left its place at {camera}, {time}. Please check now.', K), loud: true }, END], ['zalo', { text: t('A motorbike left its place at {camera}, {time}. The face was not clear.', K), retry: 2 }, END]],
+      }]]]),
   ];
 }
 export const blankFlow = () => emptyFlow(t('New scenario'), 'workflow', defaultsOf('start'));

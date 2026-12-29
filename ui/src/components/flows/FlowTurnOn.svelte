@@ -9,7 +9,7 @@
   import { flows } from '../../lib/flows/flows.svelte.ts';
   import { applyNeeds, fixable } from '../../lib/flows/needs.ts';
   import { SHAPES, sendsOf, startOf } from '../../lib/flows/graph.ts';
-  import { camKey, camName, chatName, host, needText, noChat, phrase, serviceName } from '../../lib/flows/blocks.ts';
+  import { camKey, camName, chatName, host, needText, noChat, phrase, serviceName, usedVoice } from '../../lib/flows/blocks.ts';
   import Dialog from '../Dialog.svelte';
   import CloudUpload from '@lucide/svelte/icons/cloud-upload';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
@@ -38,7 +38,7 @@
   const acts = $derived(f ? [...new Set(f.nodes.filter((n) => SHAPES[n.type].action && !n.off).map((n) => phrase(n, d)))] : []);
   const out = $derived.by(() => {
     if (!f) return [];
-    const l = sendsOf(f).filter((n) => !noChat(n, d)).map((n) => {
+    const l = sendsOf(f, usedVoice(flows.data)).filter((n) => !noChat(n, d)).map((n) => {
       const c = n.cfg;
       const to = c.chats?.length ? c.chats.map((x) => chatName(d, x)).join(', ') : t('Every linked chat');
       switch (n.type) {
@@ -48,6 +48,9 @@
           return c.picture ? t('A message with the picture to Zalo: {to}', { to }) : t('A message to Zalo: {to}', { to });
         case 'tele':
           return c.picture ? t('A message with the picture to Telegram: {to}', { to }) : t('A message to Telegram: {to}', { to });
+        case 'speak':
+          if (c.where !== 'remote') return t('The words to say to {name}', { name: (c.voice || usedVoice(d)).startsWith('google:') ? 'Google Cloud' : 'Microsoft Azure' });
+          return t('The words to {host}', { host: host(c.url) });
         default:
           return c.picture ? t('The words and the picture to {host}', { host: host(c.url) }) : t('The words to {host}', { host: host(c.url) });
       }

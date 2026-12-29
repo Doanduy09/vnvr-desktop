@@ -8,7 +8,7 @@ import {
   type FlowRun,
   type FlowsList,
   type FlowState,
-  type FlowStep,
+  type FlowStep, type SpeechService, type SpeechSettings, type SpeechVoice,
   type HandoverCode,
   type HandoverPreview,
   type HandoverResult,
@@ -872,6 +872,10 @@ export class CoreClient {
     const p = f.xlsx ? { name: f.filename, data: f.xlsx, folder: 'gates' as const } : { name: f.filename, text: f.csv ?? '', folder: 'gates' as const };
     return (await this.call('ai.lab.save', p)).path;
   }
+  /** Saves a scenario to share in the media folder; returns its path. */
+  async saveScenario(name: string, text: string): Promise<string> {
+    return (await this.call('ai.lab.save', { name, text, folder: 'scenarios' })).path;
+  }
   fleet(query = '') {
     return this.call('ai.vehicles.list', query ? { query } : {});
   }
@@ -992,16 +996,33 @@ export class CoreClient {
   async tryFlow(flow: Flow, event: string, answers: Record<string, string>): Promise<FlowStep[]> {
     return (await this.call('flows.try', { flow, event, answers })).steps ?? [];
   }
-  /** Reads a sentence aloud on the computer VNVR runs on. */
-  async speakTest(text: string, volume: number): Promise<void> {
-    await this.call('flows.speak', { text, volume });
+  /** Reads a sentence aloud on the computer VNVR runs on; says why when the computer's own voice stood in. */
+  async speakTest(text: string, volume: number, voice?: string, rate?: number): Promise<string> {
+    return (await this.call('flows.speak', { text, volume, voice, rate })).instead ?? '';
   }
-  /** Runs it once now, for real, on or off; accept: the user agreed to what it sends out. The id of the run. */
-  async runFlow(flow: Flow, event: string, cam: FlowCam | undefined, plate: string, accept: boolean): Promise<number> {
-    return (await this.call('flows.run', { flow, event, cam, plate, accept })).run;
+  speech(): Promise<SpeechSettings> {
+    return this.call('speech.get', {});
+  }
+  setSpeech(voice: string, rate: number): Promise<SpeechSettings> {
+    return this.call('speech.set', { voice, rate });
+  }
+  /** Keeps the key of a voice service after trying it; an empty key removes it. */
+  setSpeechKey(service: SpeechService, key: string, region?: string, accept = false): Promise<SpeechSettings> {
+    return this.call('speech.key.set', { service, key, region, accept });
+  }
+  async speechVoices(service: SpeechService): Promise<SpeechVoice[]> {
+    return (await this.call('speech.voices', { service })).voices ?? [];
+  }
+  /** Runs it once now, for real, on or off; accept: the user agreed to what it sends out; assume: a detection counts as seen without looking. The id of the run. */
+  async runFlow(flow: Flow, event: string, cam: FlowCam | undefined, plate: string, accept: boolean, assume = false): Promise<number> {
+    return (await this.call('flows.run', { flow, event, cam, plate, accept, assume })).run;
   }
   async stopFlow(run: number): Promise<void> {
     await this.call('flows.stop', { run });
+  }
+  /** The picture a block went on with, as base64; '' when it is no longer kept. */
+  async flowPicture(run: number, node: string): Promise<string> {
+    return (await this.call('flows.picture', { run, node })).jpeg ?? '';
   }
   onFlowProgress(fn: (p: FlowProgress) => void): () => void {
     return this.transport.subscribe((n) => {

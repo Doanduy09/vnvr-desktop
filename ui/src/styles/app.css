@@ -3,11 +3,10 @@
 html, body, #app { height: 100%; }
 
 /* Shared page widths. Every page uses these two, so pages line up when you switch:
-   --page-max   content column of the pages (Home, Events, AI, Hub): the window's whole
-                width, so a wider window shows more; Settings is a form and keeps
-                --form-max so a label stays near its control;
+   --page-max   content column of every page: the window's whole width, so a wider
+                window shows more;
    --side-col   the list column on the left of the work pages (Live, Playback). */
-:root { --page-max: 100%; --form-max: 1280px; --page-pad-x: var(--space-5); --side-col: 264px; }
+:root { --page-max: 100%; --page-pad-x: var(--space-5); --side-col: 264px; }
 html, body { overflow: hidden; }
 
 /* Scrollbars: thin, transparent track, thumb a step darker than the borders so it is
@@ -266,7 +265,6 @@ html, body { overflow: hidden; }
 
 /* Settings page */
 .app-page { box-sizing: border-box; width: 100%; max-width: var(--page-max); margin: 0 auto; padding: var(--space-6) var(--page-pad-x); display: flex; flex-direction: column; gap: var(--space-6); }
-.app-page--form { max-width: var(--form-max); }
 /* The top bar already names the page, so the page title is for screen readers only. */
 .app-page__title { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .app-page .vn-tabs { padding: 0; }

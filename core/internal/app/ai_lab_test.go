@@ -124,6 +124,9 @@ func TestAILab(t *testing.T) {
 	if err := call(c, rpc.MethodAILabSave, rpc.AILabSaveParams{Name: "lab.csv", Text: "x"}, &saved); err != nil || filepath.Base(saved.Path) != "lab-2.csv" {
 		t.Fatalf("second save %s %v", saved.Path, err)
 	}
+	if err := call(c, rpc.MethodAILabSave, rpc.AILabSaveParams{Name: "Ngã.json", Text: "{}", Folder: "scenarios"}, &saved); err != nil || filepath.Base(filepath.Dir(saved.Path)) != "Scenarios" {
+		t.Fatalf("%q %v", saved.Path, err)
+	}
 	for _, bad := range []rpc.AILabSaveParams{{Name: "x.sh", Text: "x"}, {Name: "x.json"}, {Name: "x", Text: "x"}} {
 		wantCode(t, call(c, rpc.MethodAILabSave, bad, nil), rpc.CodeInvalid)
 	}

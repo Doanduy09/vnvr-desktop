@@ -13,9 +13,12 @@ import (
 )
 
 const (
-	maxRunning = 16 // runs at once, all flows together
-	maxWaiting = 64 // more than this and new events are dropped
-	runTimeout = 5 * time.Minute
+	maxBlocks  = 16               // blocks at work at once, all runs together
+	maxRuns    = 80               // more than this and new events are dropped
+	runTimeout = 15 * time.Minute // besides what its Wait blocks take
+	retryAfter = 3 * time.Second
+	keepSeen   = 20  // runs whose pictures stay in memory
+	maxValue   = 300 // characters of a value kept in Step.Data
 	keepFaces  = 10 * time.Minute
 	// faceBefore: a face told apart this long before a run still counts (the
 	// face may be known a moment before the event arrives).
@@ -26,6 +29,8 @@ const (
 	// plateSettle is how long a first reading may still get better.
 	plateSettle = 1500 * time.Millisecond
 	keepPlates  = 2 * time.Minute
+	// lookWait is how long a run by hand waits for the camera to see it.
+	lookWait = 30 * time.Second
 	// KeepRuns is how many runs of a flow are remembered.
 	KeepRuns = 50
 )
@@ -46,6 +51,7 @@ type Event struct {
 
 	node string // Clock and held See: only this block of flow
 	flow string
+	look bool // run by hand: wait until it is really seen
 }
 
 // PlateSeen is what is read so far of the plate of vehicle Key on a camera.
@@ -107,7 +113,13 @@ type Step struct {
 	Note  string `json:"note,omitempty"` // the AI's reason, who, which plate
 	Error string `json:"error,omitempty"`
 	Skip  bool   `json:"skip,omitempty"` // the block is switched off
-	Ms    int64  `json:"ms"`             // since the run began
+	// From is the block before it. Data is what is known after this one:
+	// camera, time, class, rule, person, plate, answer, and text for what it
+	// sent. Picture: there is one, given by Engine.Picture for a while.
+	From    string            `json:"from,omitempty"`
+	Data    map[string]string `json:"data,omitempty"`
+	Picture bool              `json:"picture,omitempty"`
+	Ms      int64             `json:"ms"` // since the run began
 }
 
 // Run is one time a flow ran.
@@ -153,6 +165,23 @@ type runKey struct {
 	cam  Cam
 }
 
+type onceKey struct {
+	runKey
+	node string
+}
+
+// underWay is a run that can be stopped.
+type underWay struct {
+	stop context.CancelFunc
+	flow string
+	test bool
+}
+
+type runPictures struct {
+	run int64
+	of  map[string][]byte // by block
+}
+
 type seenKey struct {
 	cam Cam
 	key string
@@ -176,14 +205,16 @@ type Engine struct {
 	last    map[runKey]time.Time // start of the last run
 	active  map[runKey]int
 	queued  map[runKey]*Event
-	waiting int
+	running int
+	once    map[onceKey]time.Time
+	shots   []runPictures // oldest first
 	seen    map[seenKey]*appearance
 	faces   []FaceSeen
 	faceNew chan struct{} // closed and replaced when a face arrives
 	plates  []PlateSeen
 	clocks  map[string]time.Time
 	nextID  int64
-	stops   map[int64]context.CancelFunc // runs under way
+	stops   map[int64]underWay
 }
 
 // New makes an engine; Close it.
@@ -197,8 +228,8 @@ func New(o Options) *Engine {
 	if o.Paused == nil {
 		o.Paused = func() bool { return false }
 	}
-	e := &Engine{o: o, slots: make(chan struct{}, maxRunning), last: map[runKey]time.Time{}, active: map[runKey]int{},
-		queued: map[runKey]*Event{}, seen: map[seenKey]*appearance{}, faceNew: make(chan struct{}), clocks: map[string]time.Time{}, stops: map[int64]context.CancelFunc{}}
+	e := &Engine{o: o, slots: make(chan struct{}, maxBlocks), once: map[onceKey]time.Time{}, last: map[runKey]time.Time{}, active: map[runKey]int{},
+		queued: map[runKey]*Event{}, seen: map[seenKey]*appearance{}, faceNew: make(chan struct{}), clocks: map[string]time.Time{}, stops: map[int64]underWay{}}
 	e.ctx, e.stop = context.WithCancel(context.Background())
 	return e
 }
@@ -225,7 +256,8 @@ func (e *Engine) Start() {
 func (e *Engine) Close() { e.stop(); e.wg.Wait() }
 
 // Set replaces the flows; those that are off or not ready do not run. Runs
-// under way finish with the flow they began with.
+// under way finish with the flow they began with, unless it is now off: a
+// block may wait for an hour, and off means that nothing more is done.
 func (e *Engine) Set(l []Flow) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -239,6 +271,16 @@ func (e *Engine) Set(l []Flow) {
 	for k := range e.queued {
 		if !on(k.flow) {
 			delete(e.queued, k)
+		}
+	}
+	for _, r := range e.stops {
+		if !r.test && !on(r.flow) {
+			r.stop()
+		}
+	}
+	for k := range e.once {
+		if !on(k.flow) {
+			delete(e.once, k)
 		}
 	}
 	for k := range e.last {
@@ -503,7 +545,7 @@ func (e *Engine) observe(ev Event) {
 }
 
 func (e *Engine) launch(f Flow, node string, ev Event) {
-	if e.waiting >= maxWaiting {
+	if e.running >= maxRuns {
 		e.o.Logger.Warn("flows: too many runs, event dropped", "flow", f.ID)
 		return
 	}
@@ -524,28 +566,29 @@ func (e *Engine) launch(f Flow, node string, ev Event) {
 // begin runs f from node. It needs e.mu, and calls after with e.mu held.
 func (e *Engine) begin(f Flow, node string, ev Event, test bool, after func()) int64 {
 	now := e.o.Now()
-	e.waiting++
+	e.running++
 	e.nextID++
-	r := &runner{e: e, f: f, ev: ev, began: now, visited: map[string]bool{},
+	r := &runner{e: e, f: f, ev: ev, began: now, visited: map[string]bool{}, shots: map[string][]byte{},
 		run: Run{ID: now.UnixMilli()*1000 + e.nextID%1000, Flow: f.ID, At: now, Cam: ev.Cam, Steps: []Step{}, Test: test}}
 	ctx, cancel := context.WithCancel(e.ctx)
-	e.stops[r.run.ID] = cancel
+	e.stops[r.run.ID] = underWay{cancel, f.ID, test}
+	limit := runTimeout
+	for i := range f.Nodes {
+		if n := &f.Nodes[i]; n.Type == Wait && !n.Off {
+			limit += time.Duration(n.Cfg.Secs) * time.Second
+		}
+	}
 	e.wg.Add(1)
 	go func() {
 		defer e.wg.Done()
 		defer cancel()
-		select {
-		case e.slots <- struct{}{}:
-		case <-e.ctx.Done():
-			return
-		}
-		e.mu.Lock()
-		e.waiting--
-		e.mu.Unlock()
-		ctx, end := context.WithTimeout(ctx, runTimeout)
+		ctx, end := context.WithTimeout(ctx, limit)
 		r.do(ctx, node)
 		end()
-		<-e.slots
+		e.mu.Lock()
+		e.shots = append(e.shots, runPictures{r.run.ID, r.shots})
+		e.shots = e.shots[max(0, len(e.shots)-keepSeen):]
+		e.mu.Unlock()
 		if e.ctx.Err() == nil {
 			if e.o.OnRun != nil {
 				e.o.OnRun(r.run)
@@ -554,6 +597,7 @@ func (e *Engine) begin(f Flow, node string, ev Event, test bool, after func()) i
 		}
 		e.mu.Lock()
 		defer e.mu.Unlock()
+		e.running--
 		delete(e.stops, r.run.ID)
 		after()
 	}()
@@ -563,28 +607,45 @@ func (e *Engine) begin(f Flow, node string, ev Event, test bool, after func()) i
 // ErrBusy: too many runs at once.
 var ErrBusy = errors.New("too many scenarios are running")
 
-// Test runs f now as if its block node had just seen something on c, whether
-// f is on or not. What its blocks do is real.
-func (e *Engine) Test(f Flow, node string, c Cam, plate string) (int64, error) {
+// errNotSeen is translated in the UI (ai-message-keys.ts).
+var errNotSeen = errors.New("The camera did not see this within 30 seconds, so the scenario stopped here.")
+
+// Test runs f now from its block node on c, whether f is on or not. What its
+// blocks do is real. With look, a See block is not taken for granted: the
+// camera has to see it, however short, or the run ends there. Any other event
+// counts as having just happened.
+func (e *Engine) Test(f Flow, node string, c Cam, plate string, look bool) (int64, error) {
 	n := f.node(node)
 	if n == nil || n.Off || !f.first(node) || !slices.Contains(f.start().Cfg.Cams, c) {
 		return 0, bad("test")
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if e.waiting >= maxWaiting || e.ctx.Err() != nil {
+	if e.running >= maxRuns || e.ctx.Err() != nil {
 		return 0, ErrBusy
 	}
-	return e.begin(f, node, Event{Type: n.Type, Cam: c, At: e.o.Now(), Class: n.Cfg.Class, Rule: n.Cfg.Rule, Kind: n.Cfg.Kind, Plate: plate}, true, func() {}), nil
+	return e.begin(f, node, Event{Type: n.Type, Cam: c, At: e.o.Now(), Class: n.Cfg.Class, Rule: n.Cfg.Rule, Kind: n.Cfg.Kind, Plate: plate, look: look && n.Type == See}, true, func() {}), nil
 }
 
 // Stop ends a run under way; what it already did stays done.
 func (e *Engine) Stop(id int64) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if stop := e.stops[id]; stop != nil {
-		stop()
+	if r, ok := e.stops[id]; ok {
+		r.stop()
 	}
+}
+
+// Picture is the one block node of a run went on with, while it is kept.
+func (e *Engine) Picture(run int64, node string) []byte {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for _, s := range e.shots {
+		if s.run == run {
+			return s.of[node]
+		}
+	}
+	return nil
 }
 
 // ---- one run ----
@@ -598,7 +659,9 @@ type runner struct {
 	mu      sync.Mutex
 	visited map[string]bool
 	run     Run
+	shots   map[string][]byte
 	wg      sync.WaitGroup
+	camera  string
 
 	plateOnce sync.Once
 	plateText string
@@ -619,11 +682,14 @@ func (r *runner) plate(ctx context.Context) string {
 type state struct {
 	picture        []byte
 	answer, person string
+	plate          string
+	text           string // what the block sent
 }
 
 func (r *runner) do(ctx context.Context, first string) {
 	r.wg.Add(1)
-	r.walk(ctx, r.f.node(first), state{}, true)
+	r.camera = r.e.o.Deps.CameraName(ctx, r.ev.Cam)
+	r.walk(ctx, r.f.node(first), "", state{plate: r.ev.Plate}, true)
 	r.wg.Wait()
 	r.run.Done = ctx.Err() == nil
 }
@@ -637,7 +703,7 @@ func (r *runner) tell(p Progress) {
 
 // walk runs n and what follows. A block two branches lead to runs once, for
 // the first to arrive.
-func (r *runner) walk(ctx context.Context, n *Node, st state, first bool) {
+func (r *runner) walk(ctx context.Context, n *Node, from string, st state, first bool) {
 	defer r.wg.Done()
 	r.mu.Lock()
 	been := r.visited[n.ID]
@@ -647,27 +713,156 @@ func (r *runner) walk(ctx context.Context, n *Node, st state, first bool) {
 		return
 	}
 	r.tell(Progress{Node: n.ID})
-	step := Step{Node: n.ID, Port: Yes}
+	st.text = ""
+	step := Step{Node: n.ID, Port: Yes, From: from}
 	if first {
 		step.Note = r.ev.Plate
+		if r.ev.look && !r.look(ctx, n) {
+			step.Port = ""
+			if ctx.Err() == nil {
+				step.Error = errNotSeen.Error()
+			}
+		}
 	} else if n.Off {
 		step.Port, step.Skip = r.f.main(n), true
 	} else {
 		var err error
-		step.Port, step.Note, err = r.block(ctx, n, &st)
+		step.Port, step.Note, err = r.try(ctx, n, &st)
 		if err != nil {
 			step.Error = err.Error()
 			r.e.o.Logger.Warn("flows: a block failed", "flow", r.f.ID, "block", n.Type, "err", err)
 		}
 	}
 	step.Ms = r.e.o.Now().Sub(r.began).Milliseconds()
+	step.Data = r.data(&st)
+	shot := st.picture
+	if len(shot) == 0 {
+		shot = r.ev.Picture
+	}
+	step.Picture = len(shot) > 0
 	r.mu.Lock()
+	r.shots[n.ID] = shot
 	r.run.Steps = append(r.run.Steps, step)
 	r.mu.Unlock()
 	r.tell(Progress{Node: n.ID, Step: &step})
 	for _, m := range r.f.next(n.ID, step.Port) {
 		r.wg.Add(1)
-		go r.walk(ctx, m, st, false)
+		go r.walk(ctx, m, n.ID, st, false)
+	}
+}
+
+// data is what the run knows, for the user to look into.
+func (r *runner) data(st *state) map[string]string {
+	out := map[string]string{}
+	for k, v := range map[string]string{"camera": r.camera, "time": r.ev.At.Local().Format("15:04:05"), "class": r.ev.Class, "rule": r.ev.Rule,
+		"person": st.person, "plate": st.plate, "answer": st.answer, "text": st.text} {
+		if u := []rune(v); len(u) > maxValue {
+			v = string(u[:maxValue]) + "…"
+		}
+		if v != "" {
+			out[k] = v
+		}
+	}
+	return out
+}
+
+// pause waits, or reports that the run was stopped.
+func pause(ctx context.Context, d time.Duration) bool {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-t.C:
+		return true
+	case <-ctx.Done():
+		return false
+	}
+}
+
+// errSlow is translated in the UI (ai-message-keys.ts).
+var errSlow = errors.New("No answer within the time set on this block.")
+
+// try does a block within its time limit, again when it failed and is set to.
+func (r *runner) try(ctx context.Context, n *Node, st *state) (port, note string, err error) {
+	if n.Type == Wait {
+		pause(ctx, time.Duration(n.Cfg.Secs)*time.Second)
+		return Out, "", nil
+	}
+	tries, limit := 1, time.Duration(0)
+	if n.Calls() {
+		tries, limit = 1+n.Cfg.Retry, time.Duration(n.Cfg.Limit)*time.Second
+	}
+	if n.UsesPlate() {
+		// Waiting for the camera is not the called system being slow.
+		st.plate = r.plate(ctx)
+	}
+	for i := range tries {
+		if i > 0 && !pause(ctx, retryAfter) {
+			break
+		}
+		if port, note, err = r.once(ctx, n, st, limit); err == nil {
+			break
+		}
+	}
+	return port, note, err
+}
+
+// once does a block one time, when fewer than maxBlocks are at work.
+func (r *runner) once(ctx context.Context, n *Node, st *state, limit time.Duration) (port, note string, err error) {
+	select {
+	case r.e.slots <- struct{}{}:
+		defer func() { <-r.e.slots }()
+	case <-ctx.Done():
+		return "", "", ctx.Err()
+	}
+	bctx := ctx
+	if limit > 0 {
+		var end context.CancelFunc
+		bctx, end = context.WithTimeout(ctx, limit)
+		defer end()
+	}
+	port, note, err = r.block(bctx, n, st)
+	if err != nil && ctx.Err() == nil && bctx.Err() != nil {
+		err = errSlow
+	}
+	return port, note, err
+}
+
+// again reports whether a Once block lets this run pass, and remembers it. A
+// run by hand always passes and is not remembered.
+func (r *runner) again(n *Node) bool {
+	if r.run.Test {
+		return true
+	}
+	e, k := r.e, onceKey{runKey{r.f.ID, r.ev.Cam}, n.ID}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	now := e.o.Now()
+	if last, ok := e.once[k]; ok && now.Sub(last) < time.Duration(n.Cfg.Gap)*time.Second {
+		return false
+	}
+	e.once[k] = now
+	return true
+}
+
+// look waits for the camera to see what n is about, which is then the event
+// of the run. Nothing else of the run is under way yet.
+func (r *runner) look(ctx context.Context, n *Node) bool {
+	end := r.e.o.Now().Add(lookWait)
+	t := time.NewTicker(250 * time.Millisecond)
+	defer t.Stop()
+	for {
+		if ev, ok := r.e.inView(r.ev.Cam, n, 0); ok {
+			r.ev = ev
+			return true
+		}
+		if !r.e.o.Now().Before(end) {
+			return false
+		}
+		select {
+		case <-t.C:
+		case <-ctx.Done():
+			return false
+		}
 	}
 }
 
@@ -684,7 +879,10 @@ func (r *runner) block(ctx context.Context, n *Node, st *state) (port, note stri
 	}
 	switch n.Type {
 	case See:
-		return yn(r.e.inView(r.ev.Cam, n)), "", nil
+		_, ok := r.e.inView(r.ev.Cam, n, time.Duration(n.Cfg.Hold)*time.Second)
+		return yn(ok), "", nil
+	case Once:
+		return yn(r.again(n)), "", nil
 	case Hours:
 		return yn(within(c.From, c.To, r.e.o.Now())), "", nil
 	case List:
@@ -742,7 +940,7 @@ func (r *runner) block(ctx context.Context, n *Node, st *state) (port, note stri
 
 func (r *runner) act(ctx context.Context, n *Node, st *state, plate string) error {
 	d, c := r.e.o.Deps, n.Cfg
-	m := Message{Flow: r.f, Cam: r.ev.Cam, Camera: d.CameraName(ctx, r.ev.Cam), At: r.ev.At}
+	m := Message{Flow: r.f, Cam: r.ev.Cam, Camera: r.camera, At: r.ev.At}
 	person := st.person
 	if n.Type == Speak {
 		plate = spelled(plate)
@@ -755,6 +953,10 @@ func (r *runner) act(ctx context.Context, n *Node, st *state, plate string) erro
 	}
 	m.Text = strings.TrimSpace(strings.NewReplacer("{camera}", m.Camera, "{time}", r.ev.At.Local().Format("15:04"),
 		"{person}", person, "{plate}", plate, "{answer}", st.answer).Replace(c.Text))
+	st.text = m.Text
+	if n.Type == Mark {
+		st.text = c.Label
+	}
 	if c.Picture || oneOf(n.Type, Hook, Mark) {
 		// Without a picture the message still goes.
 		m.Picture, _ = r.picture(ctx, st)
@@ -787,16 +989,17 @@ func (r *runner) picture(ctx context.Context, st *state) ([]byte, error) {
 	return st.picture, nil
 }
 
-func (e *Engine) inView(c Cam, n *Node) bool {
+// inView is something n is about, in view on c for at least hold.
+func (e *Engine) inView(c Cam, n *Node, hold time.Duration) (Event, bool) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	now := e.o.Now()
 	for k, a := range e.seen {
-		if k.cam == c && n.sees(a.ev) && now.Sub(a.ev.At) >= time.Duration(n.Cfg.Hold)*time.Second {
-			return true
+		if k.cam == c && n.sees(a.ev) && now.Sub(a.ev.At) >= hold {
+			return a.ev, true
 		}
 	}
-	return false
+	return Event{}, false
 }
 
 // waitFace is the first face told apart on the camera from just before the

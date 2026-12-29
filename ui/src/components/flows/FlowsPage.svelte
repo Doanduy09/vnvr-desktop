@@ -7,14 +7,18 @@
   import { clockLabel, dayLabel } from '../../lib/dates.ts';
   import { toast } from '../../lib/toast.svelte.ts';
   import { flows, didActions } from '../../lib/flows/flows.svelte.ts';
-  import { MAX_FLOWS, mainPort, nodeOf, startOf } from '../../lib/flows/graph.ts';
+  import { MAX_FLOWS, mainPort, nodeOf, outsideHours, startOf } from '../../lib/flows/graph.ts';
   import { camName, iconOf, phrase, toneOf } from '../../lib/flows/blocks.ts';
   import { blankFlow, flowIcon, templates } from '../../lib/flows/templates.ts';
   import Dialog from '../Dialog.svelte';
   import FlowEditor from './FlowEditor.svelte';
   import FlowIcon from './FlowIcon.svelte';
+  import FlowImport from './FlowImport.svelte';
+  import FlowShare from './FlowShare.svelte';
   import FlowTurnOn from './FlowTurnOn.svelte';
   import Plus from '@lucide/svelte/icons/plus';
+  import FileUp from '@lucide/svelte/icons/file-up';
+  import Share from '@lucide/svelte/icons/share-2';
   import Pencil from '@lucide/svelte/icons/pencil';
   import Trash from '@lucide/svelte/icons/trash';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
@@ -35,6 +39,13 @@
   let go = $state.raw<{ flow: FlowState; mode: 'on' | 'fix' } | null>(null);
   let removing = $state.raw<FlowState | null>(null);
   let error = $state('');
+  let importing = $state(false);
+  let sharing = $state.raw<Flow | null>(null);
+  let clock = $state(new Date());
+  $effect(() => {
+    const id = setInterval(() => (clock = new Date()), 20_000);
+    return () => clearInterval(id);
+  });
 
   /** The blocks of its main way, once each. */
   function chain(f: Flow) {
@@ -103,7 +114,8 @@
     <div class="app-page">
       <div class="top">
         <div><h1>{t('Scenarios')}</h1><p>{t('When a camera sees what you choose, VNVR does the next steps by itself.')}</p></div>
-        <button class="vn-btn vn-btn--primary" disabled={full} onclick={() => start(blankFlow())}><Plus />{t('New scenario')}</button>
+        <div class="top__do"><button class="vn-btn" disabled={full} onclick={() => (importing = true)}><FileUp />{t('Import')}</button>
+          <button class="vn-btn vn-btn--primary" disabled={full} onclick={() => start(blankFlow())}><Plus />{t('New scenario')}</button></div>
       </div>
       {#if flows.error || error}<div class="vn-banner vn-banner--danger" role="alert"><TriangleAlert /><div>{error || flows.error}</div></div>{/if}
       {#if flows.paused && flows.list.some((f) => f.on)}
@@ -123,10 +135,13 @@
                 <p>{(startOf(f).cfg.cams ?? []).map((c) => camName(d, c)).join(', ') || t('No camera chosen')}</p>
                 {#if bad}<p class="warn">{t('{count, plural, one {# thing to fix} other {# things to fix}}', { count: bad })}</p>
                 {:else if f.on && f.needs.length}<button class="vn-btn vn-btn--soft fix" onclick={() => (go = { flow: f, mode: 'fix' })}><TriangleAlert />{t('A camera is not set up for it')}</button>
+                {:else if f.on && outsideHours(startOf(f).cfg, clock)}<p class="muted">{t('Outside its hours now. Runs from {from} to {to}', { from: startOf(f).cfg.from!, to: startOf(f).cfg.to! })}</p>
                 {:else}<p class="muted">{last(f)}</p>{/if}
                 <div class="card__foot">
                   <button class="vn-btn vn-btn--soft" onclick={() => flows.open(f)}><Pencil />{t('Open')}</button>
-                  <button class="vn-btn vn-btn--ghost" onclick={() => (removing = f)}><Trash />{t('Delete')}</button>
+                  <span class="card__gap"></span>
+                  <button class="vn-btn vn-btn--ghost vn-btn--icon" aria-label={t('Share {name}', { name: f.name })} title={t('Share')} onclick={() => (sharing = f)}><Share /></button>
+                  <button class="vn-btn vn-btn--ghost vn-btn--icon" aria-label={t('Delete {name}', { name: f.name })} title={t('Delete')} onclick={() => (removing = f)}><Trash /></button>
                 </div>
               </article>
             {/each}
@@ -151,6 +166,8 @@
   </div>
 {/if}
 
+<FlowImport open={importing} onclose={() => (importing = false)} onopen={(f) => flows.open(flows.fill(f))} />
+<FlowShare flow={sharing} onclose={() => (sharing = null)} />
 <FlowTurnOn {go} onclose={() => (go = null)} ondone={() => { go = null; void flows.load(); }} />
 <Dialog open={!!removing} size="sm" title={t('Delete {name}?', { name: removing?.name ?? '' })} onclose={() => (removing = null)}>
   <p>{t('It stops at once and is deleted with its past runs. This cannot be undone. Events it saved stay.')}</p>
@@ -165,6 +182,7 @@
   .top { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-4); }
   h1 { margin: 0; font-size: 22px; line-height: 30px; font-weight: 600; }
   h2 { margin: 0; font-size: 16px; line-height: 22px; font-weight: 600; }
+  .top__do { display: flex; align-items: center; gap: var(--space-2); }
   .top p { margin: 2px 0 0; color: var(--ink-muted); }
   section { display: flex; flex-direction: column; gap: var(--space-4); }
   .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: var(--space-4); }
@@ -177,6 +195,7 @@
   .card__top b { display: block; font-size: 15px; line-height: 20px; font-weight: 600; }
   .card__top small { display: block; font-size: 13px; line-height: 18px; color: var(--ink-muted); }
   .card__foot { display: flex; align-items: center; gap: var(--space-2); margin-top: auto; }
+  .card__gap { flex: 1; }
   .card--btn { font: inherit; color: inherit; text-align: left; cursor: pointer; }
   .card--btn:hover:not(:disabled) { border-color: var(--brand); }
   .card--blank { border-style: dashed; justify-content: center; }

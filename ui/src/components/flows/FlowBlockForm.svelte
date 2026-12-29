@@ -5,9 +5,13 @@
   import { app } from '../../lib/app.svelte.ts';
   import { aiErrorText } from '../../lib/ai-text.ts';
   import { ruleTypeLabel } from '../../lib/event-labels.ts';
+  import { ruleTypeHint } from '../../lib/ai-rules.ts';
   import { flows } from '../../lib/flows/flows.svelte.ts';
-  import { startOf } from '../../lib/flows/graph.ts';
-  import { camKey, chatName, deviceKindLabel, everyText, fieldLabel, portLabel, shown, stored, thingLabel, thingsOf, tokens } from '../../lib/flows/blocks.ts';
+  import { calls, startOf } from '../../lib/flows/graph.ts';
+  import { camKey, chatName, deviceKindLabel, everyText, fieldLabel, portLabel, shown, spanText, stored, thingLabel, thingsOf, tokens, zoneName } from '../../lib/flows/blocks.ts';
+  import { insteadText } from '../../lib/flows/voice.ts';
+  import VoiceSelect from './VoiceSelect.svelte';
+  import VoiceSetup from './VoiceSetup.svelte';
   import Check from '@lucide/svelte/icons/check';
   import Plus from '@lucide/svelte/icons/plus';
   import Settings2 from '@lucide/svelte/icons/settings-2';
@@ -32,7 +36,9 @@
   const zones = $derived(cams.length === 1 ? (d.zones[camKey(cams[0]!)] ?? []) : []);
   const allCams = $derived(d.devices.flatMap((dev) => dev.channels.map((ch) => ({ cam: { device: dev.id, channel: ch.index } as FlowCam, name: ch.name || dev.name, dev: dev.name, many: dev.channels.length > 1 }))));
   const things = $derived(thingsOf(d));
-  const RULES = ['loiter', 'line_cross', 'crowd', 'parked'];
+  const RULES = ['loiter', 'line_cross', 'crowd', 'parked', 'left_zone', 'near_vehicle'];
+  /** Areas, or lines for the rule about lines. */
+  const places = $derived(zones.filter((z) => (z.type === 'line') === (node.type === 'behave' && c.rule === 'line_cross')));
 
   /** What a camera's AI looks for, in words. */
   const findsText = (l: readonly string[]) => {
@@ -58,14 +64,18 @@
     void k;
   }
 
+  /** The usual lengths, and the one that is set when a file brought another. */
+  const spans = (l: number[], now: number): [string, string][] => [...new Set([...l, now])].sort((a, b) => a - b).map((s) => [String(s), spanText(s)]);
+
   let speaking = $state(false);
   let speakError = $state('');
+  let voices = $state(false);
   async function hear() {
     speaking = true;
     speakError = '';
     try {
       // The tokens have no value yet: read as their names.
-      await app.core!.speakTest(shown(c.text).replace(/[{}]/g, ''), c.volume ?? 70);
+      speakError = insteadText(await app.core!.speakTest(shown(c.text).replace(/[{}]/g, ''), c.volume ?? 70, c.voice, c.rate));
     } catch (e) {
       speakError = aiErrorText(e);
     } finally {
@@ -101,8 +111,8 @@
   </div>
 {/snippet}
 {#snippet zone()}
-  {#if zones.length || c.zone}
-    {@render select('zone', t('Where in the picture'), c.zone ?? '', [['', t('Whole picture')], ...zones.map((z, i): [string, string] => [z.id, z.name || t('Zone {n}', { n: i + 1 })])], (v) => set({ zone: v || undefined }), cams.length > 1 ? t('A zone belongs to one camera.') : '')}
+  {#if places.length || c.zone}
+    {@render select('zone', c.rule === 'line_cross' ? t('Which line') : t('Where in the picture'), c.zone ?? '', [['', c.rule === 'line_cross' ? t('Any line') : t('Whole picture')], ...places.map((z): [string, string] => [z.id, zoneName(zones, z.id)])], (v) => set({ zone: v || undefined }), cams.length > 1 ? t('A zone belongs to one camera.') : '')}
   {/if}
 {/snippet}
 {#snippet address()}
@@ -156,7 +166,7 @@
     {@render zone()}
     {@render select('hold', t('How long in view'), String(c.hold ?? 0), [['0', t('At once')], ['3', t('{n} seconds', { n: 3 })], ['10', t('{n} seconds', { n: 10 })], ['30', t('{n} seconds', { n: 30 })], ['120', t('{n} min', { n: 2 })]], (v) => set({ hold: Number(v) }))}
   {:else if node.type === 'behave'}
-    {@render select('rule', t('Behaviour'), c.rule ?? '', RULES.map((r) => [r, ruleTypeLabel(r)]), (v) => set({ rule: v }), t('The zone and the time come from the rule set on the camera.'))}
+    {@render select('rule', t('Behaviour'), c.rule ?? '', RULES.map((r) => [r, ruleTypeLabel(r)]), (v) => set({ rule: v, zone: undefined }), `${ruleTypeHint(c.rule ?? '')} ${t('The zone and the time come from the rule set on the camera.')}`)}
     {@render zone()}
   {:else if node.type === 'device'}
     {@render select('kind', t('What it reports'), c.kind ?? 'loss', [['loss', deviceKindLabel('loss')], ['tamper', deviceKindLabel('tamper')], ['motion', deviceKindLabel('motion')]], (v) => set({ kind: v as 'loss' }))}
@@ -250,6 +260,17 @@
     </div>
     {#if c.where === 'remote'}{@render address()}{/if}
     {@render words(t('Say this'), t('This area has cameras.'))}
+    {#if c.where !== 'remote'}
+      <div class="vn-field">
+        <label for={id('voice')}>{t('Voice')}</label>
+        <VoiceSelect id={id('voice')} value={c.voice ?? ''} inherit onchange={(v) => set({ voice: v || undefined })} />
+      </div>
+      <button type="button" class="vn-btn vn-btn--soft ff-start" onclick={() => (voices = true)}><Settings2 />{t('Voices of Microsoft and Google')}</button>
+      <div class="vn-field">
+        <label for={id('rate')}>{t('Reading speed')} <span class="ff-count">{c.rate ?? d.speech?.rate ?? 100}%</span></label>
+        <input id={id('rate')} type="range" min="50" max="200" step="10" value={c.rate ?? d.speech?.rate ?? 100} oninput={(e) => set({ rate: Number(e.currentTarget.value) }, 'rate')} onchange={() => flows.stopTyping()} />
+      </div>
+    {/if}
     <div class="vn-field">
       <label for={id('volume')}>{t('Volume')} <span class="ff-count">{c.volume ?? 70}%</span></label>
       <input id={id('volume')} type="range" min="10" max="100" step="10" value={c.volume ?? 70} oninput={(e) => set({ volume: Number(e.currentTarget.value) }, 'volume')} onchange={() => flows.stopTyping()} />
@@ -268,10 +289,23 @@
       <input id={id('label')} class="vn-input" maxlength="60" value={c.label ?? ''} oninput={(e) => set({ label: e.currentTarget.value }, 'label')} onblur={() => flows.stopTyping()} />
       {@render help(t('Shown on the Events page, with the picture.'))}
     </div>
+  {:else if node.type === 'wait'}
+    {@render select('secs', t('How long'), String(c.secs ?? 30), spans([5, 10, 30, 60, 120, 300, 600, 1800, 3600], c.secs ?? 30), (v) => set({ secs: Number(v) }), t('Then the next block does its work. Put “Take a picture” after it to see how things are by then.'))}
+  {:else if node.type === 'once'}
+    {@render select('gap', t('Yes only once in'), String(c.gap ?? 600), spans([60, 300, 600, 1800, 3600, 10800, 43200, 86400], c.gap ?? 600), (v) => set({ gap: Number(v) }), t('On each camera. Goes on as “Yes” the first time and as “No” until this time is over, so the same thing is not reported again and again. A test run always goes on as “Yes”.'))}
   {:else}
     <p class="ff-note">{t('This way ends here.')}</p>
   {/if}
+  {#if calls(node)}
+    <div class="ff-two">
+      {@render select('limit', t('Wait at most'), String(c.limit ?? 0), [['0', t('No limit of its own')], ...spans([10, 20, 30, 60, 120], c.limit || 10)], (v) => set({ limit: Number(v) || undefined }))}
+      {@render select('retry', t('If it fails'), String(c.retry ?? 0), [['0', t('Do not try again')], ...[1, 2, 3].map((n): [string, string] => [String(n), t('{count, plural, one {Try # more time} other {Try # more times}}', { count: n })])], (v) => set({ retry: Number(v) || undefined }))}
+    </div>
+    {#if c.retry && ['zalo', 'tele', 'hook', 'speak'].includes(node.type)}{@render help(t('When the other side got it but answered too late, the same thing may arrive twice.'))}{/if}
+  {/if}
 </div>
+
+<VoiceSetup open={voices} onclose={() => (voices = false)} />
 
 <style>
   .ff { display: flex; flex-direction: column; gap: var(--space-4); }

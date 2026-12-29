@@ -25,6 +25,7 @@ export const SHAPES: Record<FlowNodeType, Shape> = {
   ask: { ports: ['yes', 'no', 'unsure'], check: true },
   list: { ports: yn, check: true, main: 'no' },
   hours: { ports: yn, check: true },
+  once: { ports: yn, check: true },
   snap: { ports: out },
   zalo: { ports: out, action: true },
   tele: { ports: out, action: true },
@@ -32,6 +33,7 @@ export const SHAPES: Record<FlowNodeType, Shape> = {
   hook: { ports: out, action: true },
   mark: { ports: out, action: true },
   speak: { ports: out, action: true },
+  wait: { ports: out },
   end: { ports: [] },
 };
 export const MAX_NODES = 60;
@@ -352,11 +354,21 @@ export function problems(g: Graph): FlowProblem[] {
   return res;
 }
 
+/** Whether a Start block keeps the scenario from starting by itself at this time of day. */
+export function outsideHours(c: FlowCfg, now: Date): boolean {
+  if (!c.from || !c.to || c.from === c.to) return false;
+  const hm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  return c.from < c.to ? hm < c.from || hm >= c.to : hm < c.from && hm >= c.to;
+}
+
 /** The block works with the licence plate. */
 export const usesPlate = (n: FlowNode) => !n.off && (n.type === 'plate' || n.type === 'list' || (!!SHAPES[n.type].action && !!n.cfg.text?.includes('{plate}')));
 
-/** Where blocks of a scenario send things outside this computer. */
-export const sendsOf = (g: Graph) => g.nodes.filter((n) => !n.off && (n.type === 'ask' || n.type === 'zalo' || n.type === 'tele' || n.type === 'hook' || (n.type === 'speak' && n.cfg.where === 'remote')));
+/** The block asks something outside VNVR, which may be slow or fail. */
+export const calls = (n: Pick<FlowNode, 'type' | 'cfg'>) => ['ask', 'snap', 'zalo', 'tele', 'hook'].includes(n.type) || (n.type === 'speak' && n.cfg.where === 'remote');
+
+/** Blocks that send things outside this computer; voice is the one that reads where a block names none. */
+export const sendsOf = (g: Graph, voice = 'computer') => g.nodes.filter((n) => !n.off && (n.type === 'ask' || n.type === 'zalo' || n.type === 'tele' || n.type === 'hook' || (n.type === 'speak' && (n.cfg.where === 'remote' || (n.cfg.voice || voice) !== 'computer'))));
 
 /** A scenario written as a tree: [type, cfg, what follows]. */
 export type Tree = [FlowNodeType, FlowCfg?, (Tree | Tree[] | Record<string, Tree | Tree[]>)?];

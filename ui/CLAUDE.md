@@ -10,7 +10,7 @@
 ## Back button (fixed rule)
 
 - A button that goes back sits at the right end of the title's row, never on a line of its own and never left of the title. Use `BackHead.svelte`; a header with more controls puts it last.
-- Outside this rule: the arrow of the app's top bar, and Back in the footer of a step-by-step wizard.
+- Outside this rule: the scenario editor, whose bar starts with Back and then the scenario's name (maintainer's choice), the arrow of the app's top bar, and Back in the footer of a step-by-step wizard.
 
 ## Cards
 

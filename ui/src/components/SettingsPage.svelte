@@ -135,7 +135,7 @@
 </script>
 
 <div class="app-scroll">
-  <div class="app-page app-page--form">
+  <div class="app-page">
     <div class="vn-col" style:gap="var(--space-4)">
       <h1 class="vn-text-title-lg app-page__title">{t('Settings')}</h1>
       <div class="vn-tabs" role="tablist" aria-label={t('Settings')}>

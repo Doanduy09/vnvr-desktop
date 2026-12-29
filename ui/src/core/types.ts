@@ -1165,9 +1165,14 @@ export interface Methods {
   'flows.remove': [{ id: string }, Record<string, never>];
   'flows.runs': [{ id: string }, { runs: FlowRun[] }];
   'flows.try': [{ flow: Flow; event?: string; answers?: Record<string, string> }, { steps: FlowStep[] }];
-  'flows.speak': [{ text: string; volume: number }, Record<string, never>];
-  'flows.run': [{ flow: Flow; event?: string; cam?: FlowCam; plate?: string; accept?: boolean }, { run: number }];
+  'flows.speak': [{ text: string; volume: number; voice?: string; rate?: number }, { instead?: 'key' | 'nokey' | 'service' }];
+  'speech.get': [Record<string, never>, SpeechSettings];
+  'speech.set': [{ voice: string; rate: number }, SpeechSettings];
+  'speech.key.set': [{ service: SpeechService; key: string; region?: string; accept?: boolean }, SpeechSettings];
+  'speech.voices': [{ service: SpeechService }, { voices: SpeechVoice[] }];
+  'flows.run': [{ flow: Flow; event?: string; cam?: FlowCam; plate?: string; accept?: boolean; assume?: boolean }, { run: number }];
   'flows.stop': [{ run: number }, Record<string, never>];
+  'flows.picture': [{ run: number; node: string }, { jpeg?: string }];
   'ai.vehicles.list': [{ query?: string }, { vehicles: FleetVehicle[] }];
   'ai.vehicles.set': [{ vehicles: Omit<FleetVehicle, 'id' | 'created'>[] }, { added: number; updated: number }];
   'ai.vehicles.delete': [{ id: number }, Record<string, never>];
@@ -2449,7 +2454,7 @@ export interface Methods {
   'ai.lab.result': [{ id: string }, AILabResult];
   'ai.lab.frames': [{ id: string; from?: number; to?: number }, { frames: AILabFrame[] }];
   'ai.lab.picture': [{ id: string; object: number; n: number }, Snapshot];
-  'ai.lab.save': [{ name: string; text?: string; data?: string; folder?: 'gates' }, { path: string }];
+  'ai.lab.save': [{ name: string; text?: string; data?: string; folder?: 'gates' | 'scenarios' }, { path: string }];
 }
 
 // ---- Vehicle log of gates and car parks ----
@@ -2867,7 +2872,9 @@ export interface HandoverResult {
 // ---- Scenarios (flows.*, docs/reference/scenarios.md) ----
 export type FlowNodeType =
   | 'start' | 'see' | 'behave' | 'plate' | 'device' | 'clock' | 'face' | 'ask' | 'list' | 'hours'
-  | 'snap' | 'zalo' | 'tele' | 'notice' | 'hook' | 'mark' | 'speak' | 'end';
+  | 'snap' | 'zalo' | 'tele' | 'notice' | 'hook' | 'mark' | 'speak' | 'end'
+  | 'wait'
+  | 'once';
 export interface FlowCam {
   device: string;
   channel: number;
@@ -2907,6 +2914,36 @@ export interface FlowCfg {
   label?: string;
   where?: 'computer' | 'remote';
   volume?: number;
+  /** 'computer' or 'service:name'; none: the voice of the app. */
+  voice?: string;
+  /** Percent of the usual speed; none: as set for the app. */
+  rate?: number;
+  /** Wait: seconds. */
+  secs?: number;
+  /** Once: seconds before it goes on as yes again on the same camera. */
+  gap?: number;
+  /** Blocks that call something outside: seconds one try may take (0: as the service allows), and further tries. */
+  limit?: number;
+  retry?: number;
+}
+export interface SpeechVoice {
+  id: string;
+  name: string;
+  lang: string;
+  gender?: 'female' | 'male' | (string & {});
+}
+export type SpeechService = 'azure' | 'google';
+/** How sentences are read aloud on this computer. */
+export interface SpeechSettings {
+  /** Empty: Microsoft's once there is an Azure key, else the computer's. */
+  voice: string;
+  rate: number;
+  /** The one that makes. */
+  used: string;
+  lang: 'vi' | 'en';
+  hasAzure: boolean;
+  azureRegion?: string;
+  hasGoogle: boolean;
 }
 export interface FlowNode {
   id: string;
@@ -2958,6 +2995,12 @@ export interface FlowStep {
   skip?: boolean;
   /** Since the run began. */
   ms: number;
+  /** The block before it; none: the event started this one. */
+  from?: string;
+  /** What was known after it: camera, time, class, rule, person, plate, answer, and text for what it sent. */
+  data?: Record<string, string>;
+  /** It went on with a picture (flows.picture). */
+  picture?: boolean;
 }
 export interface FlowRun {
   id: number;

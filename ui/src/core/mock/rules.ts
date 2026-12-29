@@ -20,6 +20,11 @@ export const RULE_TYPES: AIRuleType[] = [
     type: 'crowd', group: 'behaviour', zone: 'area', classes: ['person'],
     params: [{ name: 'count', kind: 'number', min: 2, max: 100, step: 1, default: 5 }, { name: 'seconds', kind: 'number', unit: 's', min: 0, max: 3600, step: 1, default: 10 }], ready: true,
   },
+  { type: 'left_zone', group: 'behaviour', zone: 'area', classes: ['motorbike'], choices: ['motorbike', 'bicycle', 'car', 'truck', 'bus'], params: [{ name: 'still', kind: 'number', unit: 's', min: 5, max: 3600, step: 1, default: 30 }], ready: true },
+  {
+    type: 'near_vehicle', group: 'behaviour', zone: 'area', classes: ['motorbike'], choices: ['motorbike', 'bicycle', 'car', 'truck', 'bus'],
+    params: [{ name: 'seconds', kind: 'number', unit: 's', min: 1, max: 600, step: 1, default: 10 }, { name: 'still', kind: 'number', unit: 's', min: 5, max: 3600, step: 1, default: 30 }], ready: true,
+  },
   { type: 'no_helmet', group: 'traffic', zone: 'area', classes: ['motorbike'], params: [], ready: false },
   { type: 'no_parking', group: 'traffic', zone: 'area', classes: vehicles, params: [{ name: 'minutes', kind: 'number', unit: 'min', min: 1, max: 1440, default: 5 }], ready: false },
   { type: 'no_stopping', group: 'traffic', zone: 'area', classes: vehicles, params: [{ name: 'seconds', kind: 'number', unit: 's', min: 5, max: 3600, step: 1, default: 30 }], ready: false },
@@ -122,6 +127,13 @@ export class MockRules {
             start = new Date(at.getTime() - Number(detail.minutes) * 60e3);
           } else if (r.type === 'crowd') {
             detail.count = Number(p.count ?? 5) + i;
+            detail.seconds = Number(p.seconds ?? 10);
+            cls = 'person';
+          } else if (r.type === 'left_zone') {
+            detail.how = i % 2 ? 'gone' : 'left';
+            detail.minutes = 42 + 17 * i;
+            start = new Date(at.getTime() - Number(detail.minutes) * 60e3);
+          } else if (r.type === 'near_vehicle') {
             detail.seconds = Number(p.seconds ?? 10);
             cls = 'person';
           } else if (r.type === 'line_cross') {

@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/vnvr-app/vnvr-desktop/core/internal/speech"
 )
 
 // Limits.
@@ -45,6 +47,8 @@ const (
 	Hook   = "hook"
 	Mark   = "mark"
 	Speak  = "speak"
+	Wait   = "wait"
+	Once   = "once"
 	End    = "end"
 )
 
@@ -125,6 +129,18 @@ type Cfg struct {
 	// Speak: Text is read aloud.
 	Where  string `json:"where,omitempty"`
 	Volume int    `json:"volume,omitempty"` // percent
+	// Voice and Rate (percent of the usual speed) on this computer; empty and
+	// 0: as set for the whole app.
+	Voice string `json:"voice,omitempty"`
+	Rate  int    `json:"rate,omitempty"`
+	// Wait: how long, in seconds. Once: goes on as yes once in Gap seconds on
+	// each camera, else as no.
+	Secs int `json:"secs,omitempty"`
+	Gap  int `json:"gap,omitempty"`
+	// Blocks that Call: seconds one try may take (0: as long as the service
+	// itself allows), and how often a failed one is tried again.
+	Limit int `json:"limit,omitempty"`
+	Retry int `json:"retry,omitempty"`
 }
 
 // Node is one block on the canvas.
@@ -142,6 +158,12 @@ type Node struct {
 // UsesPlate reports whether the block works with the licence plate.
 func (n *Node) UsesPlate() bool {
 	return n.Type == List || blocks[n.Type].action && strings.Contains(n.Cfg.Text, "{plate}")
+}
+
+// Calls reports whether the block asks something outside VNVR, which may be
+// slow or fail.
+func (n *Node) Calls() bool {
+	return oneOf(n.Type, Ask, Snap, Zalo, Tele, Hook) || n.Type == Speak && n.Cfg.Where == OnRemote
 }
 
 // Edge joins an output of a block to another block.
@@ -187,6 +209,8 @@ var blocks = map[string]block{
 	Hook:   {action: true, ports: []string{Out}},
 	Mark:   {action: true, ports: []string{Out}},
 	Speak:  {action: true, ports: []string{Out}},
+	Wait:   {ports: []string{Out}},
+	Once:   {check: true, ports: []string{Yes, No}},
 	End:    {},
 }
 
@@ -346,7 +370,18 @@ func (c *Cfg) check(typ string) error {
 			return bad("time %q", s)
 		}
 	}
+	if c.Limit < 0 || c.Limit > 120 || c.Retry < 0 || c.Retry > 3 {
+		return bad("time limit")
+	}
 	switch typ {
+	case Wait:
+		if c.Secs < 1 || c.Secs > 3600 {
+			return bad("wait")
+		}
+	case Once:
+		if c.Gap < 10 || c.Gap > 86400 {
+			return bad("gap")
+		}
 	case Start:
 		if c.Busy == "" {
 			c.Busy = BusySkip
@@ -392,7 +427,7 @@ func (c *Cfg) check(typ string) error {
 		if c.Volume == 0 {
 			c.Volume = 70
 		}
-		if !oneOf(c.Where, OnComputer, OnRemote) || c.Volume < 1 || c.Volume > 100 {
+		if !oneOf(c.Where, OnComputer, OnRemote) || c.Volume < 1 || c.Volume > 100 || c.Voice != "" && !speech.ValidVoice(c.Voice) || c.Rate != 0 && (c.Rate < 50 || c.Rate > 200) {
 			return bad("speaker")
 		}
 	case Snap:

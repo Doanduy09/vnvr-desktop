@@ -36,6 +36,7 @@ Engine.Tick ──────────────────────�
 | `ui/src/lib/flows/blocks.ts` | Names, icons and one-line descriptions of the blocks |
 | `ui/src/lib/flows/flows.svelte.ts` | Editor state, undo, saving, following a run |
 | `ui/src/lib/flows/templates.ts` | Ready-made scenarios |
+| `ui/src/lib/flows/share.ts` | Scenarios as files to pass on |
 | `ui/src/components/flows/` | Page, canvas, palette, settings of a block |
 | `ui/src/core/mock/flows.ts` | The mock core (`pnpm dev:mock`) |
 
@@ -44,7 +45,7 @@ Engine.Tick ──────────────────────�
 1. `flow.go`: the type, its entry in `blocks`, its fields in `Cfg`, and their limits in `Normalize` and `Problems`.
 2. `engine.go`: what it does, in the runner. Anything outside the engine is a new method of `Deps`, done in `app/flows.go`.
 3. If it sends something off the computer, add it to `flowSends`, so turning on asks first. If the camera must have something on, add it to `flowNeeds`.
-4. `types.ts`, then `SHAPES`, `blocks.ts`, the form in `FlowBlockForm.svelte`, and the mock.
+4. `types.ts`, then `SHAPES`, `blocks.ts`, the form in `FlowBlockForm.svelte`, `FIELDS` in `share.ts`, and the mock.
 5. Tests in `flows_test.go` and `flows.spec.ts`, the table below, and `ui/locales/vi.json`.
 
 ## Format
@@ -55,7 +56,7 @@ Engine.Tick ──────────────────────�
 |---|---|---|---|
 | `start` | `cams` (≤ 64), `rest` s, `busy: skip\|queue\|both`, `from`, `to` | out | The one beginning. `rest` counts per camera; no hours is all day |
 | `see` | `class`, `zone?`, `hold` s | yes, no | Right after Start: the event (only `yes`). Further on: is it in view now? |
-| `behave` | `rule`, `zone?` | yes | Event: an AI rule of the camera |
+| `behave` | `rule`, `zone?` | yes | Event: an AI rule of the camera: `loiter`, `line_cross`, `crowd`, `parked`, `left_zone`, `near_vehicle`. `zone` is the area or line of the rule |
 | `plate` |  | yes | Event: a plate was read |
 | `device` | `kind: loss\|tamper\|motion` | yes | Event from the camera or recorder |
 | `clock` | `every` s (60–86400) | yes | Event: time has passed |
@@ -68,8 +69,12 @@ Engine.Tick ──────────────────────�
 | `notice` | `text`, `loud` | out | In the app |
 | `hook` | `url`, `text?`, `picture` | out | `vnvr.scenario` webhook |
 | `mark` | `label` | out | Stores an `other` event with the picture; it never starts a scenario |
-| `speak` | `where: computer\|remote`, `url`, `text`, `volume` % | out | This computer's speakers (macOS `say`, Windows speech, Linux `spd-say`), or a `vnvr.scenario` webhook with `speak: true` |
+| `speak` | `where: computer\|remote`, `url`, `text`, `volume` %, `voice?`, `rate?` (50–200 %) | out | This computer's speakers, read by the voice chosen (see Voices), or a `vnvr.scenario` webhook with `speak: true` |
+| `once` | `gap` s (10–86400) | yes, no | `yes` once in `gap` on each camera, else `no`. Counted in memory: a restart begins anew. A run by hand always goes on as `yes` and is not counted |
+| `wait` | `secs` (1–3600) | out | The run stands still, then goes on |
 | `end` |  |  | Ends the branch; optional |
+
+Blocks that call something outside (`ask`, `snap`, `zalo`, `tele`, `hook`, `speak` with `remote`) also take `limit`, the seconds one try may last (≤ 120; 0: as long as the service allows), and `retry`, further tries after a failure (≤ 3, 3 s apart). A message whose answer came too late may be sent twice.
 
 Texts may hold `{camera}`, `{time}`, `{person}`, `{plate}`, `{answer}`.
 
@@ -81,11 +86,13 @@ An unfinished scenario can be saved but not turned on. `problems` has `{node?, c
 
 ## Running
 
-- 16 runs at once and 64 waiting; more events are dropped. A run lasts at most 5 minutes.
+- 80 runs at once; more events are dropped. Of all their blocks 16 work at the same time, `wait` not counted. A run lasts at most 15 minutes plus its `wait` blocks.
+- Turning a scenario off or removing it stops its runs under way, except those started by hand.
 - `busy` says what a new event on the same camera does during a run: skip, wait, or run too.
 - Nothing starts while AI is paused, except `flows.run`.
 - Detections come from the camera's own AI settings: a scenario adds no detector. The camera's alerts and the scenario both act on the same detection.
 - A failed action is written in the history; the blocks after it still run.
+- A step has `from` (the block before it), `data` (`camera`, `time`, `class`, `rule`, `person`, `plate`, `answer`, and `text` for what was sent, each up to 300 characters; never an address) and `picture: true` when it went on with one. Pictures of the last 20 runs stay in memory only, for `flows.picture`.
 - `needs` tells what cameras lack: `ai`, `model`, `kind`, `rule`, `plates`, `people`, `camera`, or `module` (switched off for the whole computer, no `cam`).
 
 ## RPC (this computer only)
@@ -97,11 +104,19 @@ An unfinished scenario can be saved but not turned on. `problems` has `{node?, c
 | `flows.turn` | `{id, on, accept?}` |
 | `flows.remove` / `flows.runs` | `{id}` / `{id}` → `{runs}`, newest first |
 | `flows.try` | `{flow, event?, answers?}` → `{steps}`: walks the drawing and does nothing |
-| `flows.run` | `{flow, event?, cam?, plate?, accept?}` → `{run}`: runs it once now as if `event` had just happened on `cam`, on or off, saved or not. The blocks do their work for real |
+| `flows.run` | `{flow, event?, cam?, plate?, accept?, assume?}` → `{run}`: runs it once now on `cam`, on or off, saved or not. The blocks do their work for real. A `see` right after Start looks through the camera for up to 30 s and ends the run when it does not see the thing; `assume: true` takes it as seen. Any other event counts as having just happened. Refused at once when the camera's AI cannot see the thing |
+| `flows.picture` | `{run, node}` → `{jpeg?}`: the picture the block went on with, at most 960 wide; none when no longer kept |
 | `flows.stop` | `{run}`; what was already done stays done |
-| `flows.speak` | `{text, volume}`: read it now on this computer |
+| `flows.speak` | `{text, volume, voice?, rate?}`: read it now on this computer. `{instead?}`: why the computer's own voice stood in (`key`, `nokey`, `service`) |
+| `speech.get`, `speech.set` | `{voice, rate}` for the whole app |
+| `speech.key.set` | `{service: azure\|google, key, region?, accept}`: tried, then kept in the vault; an empty key removes it |
+| `speech.voices` | `{service}`: its voices for the app's language |
 
-`accept: true` is required when a scenario that is on sends something out (`sends`: `ask`, `zalo`, `tele`, `hook`, `speak`), else `1200`. An AI provider a scenario asks cannot be removed. Notifications: `flows.changed {id}`, and `flows.progress {run, flow, cam, test?, node?, step?, end?, done?}` when a block begins (`node`), ends (`node`, `step`) and when the run is over (`end`).
+`accept: true` is required when a scenario that is on sends something out (`sends`: `ask`, `zalo`, `tele`, `hook`, `speak` with `remote` or an online voice), else `1200`. An AI provider a scenario asks cannot be removed. Notifications: `flows.changed {id}`, and `flows.progress {run, flow, cam, test?, node?, step?, end?, done?}` when a block begins (`node`), ends (`node`, `step`) and when the run is over (`end`).
+
+## Sharing
+
+A scenario is passed on as JSON: `{vnvr: "scenario", version: 1, name, icon, nodes, edges}`. Written and read by `ui/src/lib/flows/share.ts`, which knows for each block what a file may hold. Cameras, areas, people, vehicle groups, AI providers, chats and addresses belong to one computer: they are neither written nor read, so a file from a stranger cannot make a scenario send anything to an address of theirs. An imported scenario is off and not saved. A block of a newer VNVR is refused with that reason.
 
 ## Encryption
 
@@ -114,9 +129,16 @@ cd core && go test -race ./internal/flows ./internal/speech && go test -run Flow
 cd ui && pnpm vitest run src/lib/flows src/core/mock/flows.spec.ts
 ```
 
+## Voices
+
+`core/internal/speech`. A voice is `computer` (macOS `say`, Windows speech, Linux `spd-say`), `azure:<name>` or `google:<name>`, the last two with the user's own key. With no voice chosen it is Azure's Hoài My (`vi-VN-HoaiMyNeural`; English: Ava) once there is an Azure key, else `computer`. The sound comes as WAV; the last 24 sentences stay in memory. When the service fails, the computer's voice reads.
+
+The voices Microsoft Edge reads pages with are the same ones, but that service is locked to Edge, so VNVR uses Azure Speech.
+
 ## Limits
 
-- `speak` reads text only, not sound files. On this computer it needs a voice for the language; without one the step fails and says so.
-- The speakers of cameras, sirens and lights, waiting, counting and saving a clip are not blocks yet. A webhook can do them through another system.
+- `speak` reads text only, not sound files. When neither an online voice nor one of the computer reads the language, the step fails and says so.
+- `left_zone` cannot tell the owner from a thief: only the `face` block can, when the face is clear. Vehicles parked close together may be mixed up. A vehicle that vanishes with nobody seen near it is not reported.
+- The speakers of cameras, sirens and lights, counting and saving a clip are not blocks yet. A webhook can do them through another system.
 - Whether a Zalo group can be linked depends on what Zalo allows its bots; it has not been tried with a real group.
 - Speech on Windows and Linux is covered by unit tests only.

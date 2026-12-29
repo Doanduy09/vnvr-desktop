@@ -12,12 +12,23 @@ export async function saveExportFile(core: CoreClient, f: ExportFile): Promise<s
     const bin = atob(f.xlsx);
     blob = new Blob([Uint8Array.from(bin, (c) => c.charCodeAt(0))], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
   } else blob = new Blob([f.csv ?? ''], { type: 'text/csv' });
+  download(blob, f.filename);
+  return f.filename;
+}
+
+/** Saves a scenario to share, in the media folder's "Scenarios" folder or as a download. */
+export async function saveShared(core: CoreClient, name: string, text: string): Promise<string> {
+  if (isTauri()) return core.saveScenario(name, text);
+  download(new Blob([text], { type: 'application/json' }), name);
+  return name;
+}
+
+function download(blob: Blob, name: string): void {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = f.filename;
+  a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  return f.filename;
 }
 
 /** Reads a picked file as base64 (for ai.vehicles.parse). */

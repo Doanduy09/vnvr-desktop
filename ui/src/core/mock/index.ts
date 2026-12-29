@@ -343,6 +343,10 @@ export class MockCore implements Transport {
       detectors: () => ({ list: this.ai.detectors, active: this.ai.active }),
       services: () => this.ai.extra.serviceList,
       paused: () => this.ai.paused,
+      camera: (id, ch) => {
+        const d = this.devices.find((x) => x.id === id);
+        return d?.channels.find((x) => x.index === ch)?.name || d?.name || '';
+      },
     });
     this.ai.peopleState = () => (this.people.people.some((p) => p.faces.length) ? 'on' : 'empty');
     this.ai.gateFeature = () => this.gates.feature(this.ai.paused);

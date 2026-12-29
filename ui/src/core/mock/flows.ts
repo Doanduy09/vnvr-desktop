@@ -6,7 +6,8 @@ import { defaultsOf } from '../../lib/flows/blocks.ts';
 import { templates } from '../../lib/flows/templates.ts';
 import { t } from '../../lib/i18n.svelte.ts';
 import { RpcError } from '../client.ts';
-import { ErrorCode, type AIChannelConfig, type AICloudService, type AIDetector, type Flow, type FlowNeed, type FlowRun, type FlowState, type FlowStep, type FlowsList, type Notification } from '../types.ts';
+import { drawScene } from './plates.ts';
+import { ErrorCode, type AIChannelConfig, type AICloudService, type AIDetector, type Flow, type FlowNeed, type FlowRun, type FlowState, type FlowStep, type FlowsList, type Notification, type SpeechSettings, type SpeechVoice } from '../types.ts';
 
 export interface MockFlowsDeps {
   emit: (n: Notification) => void;
@@ -16,10 +17,20 @@ export interface MockFlowsDeps {
   detectors: () => { list: AIDetector[]; active: string };
   services: () => readonly AICloudService[];
   paused: () => boolean;
+  camera: (deviceId: string, channel: number) => string;
 }
 
 const bad = (msg: string) => new RpcError(ErrorCode.Invalid, msg);
 const VEHICLES = ['bicycle', 'car', 'motorbike', 'motorcycle', 'bus', 'truck'];
+
+const VOICES: SpeechVoice[] = [
+  { id: 'azure:vi-VN-HoaiMyNeural', name: 'Hoài My', lang: 'vi-VN', gender: 'female' },
+  { id: 'azure:vi-VN-NamMinhNeural', name: 'Nam Minh', lang: 'vi-VN', gender: 'male' },
+  { id: 'google:vi-VN-Chirp3-HD-Aoede', name: 'Chirp3-HD-Aoede', lang: 'vi-VN', gender: 'female' },
+  { id: 'google:vi-VN-Chirp3-HD-Charon', name: 'Chirp3-HD-Charon', lang: 'vi-VN', gender: 'male' },
+  { id: 'google:vi-VN-Neural2-A', name: 'Neural2-A', lang: 'vi-VN', gender: 'female' },
+  { id: 'google:vi-VN-Wavenet-B', name: 'Wavenet-B', lang: 'vi-VN', gender: 'male' },
+];
 
 export class MockFlows {
   private list: Flow[] = [];
@@ -61,23 +72,50 @@ export class MockFlows {
       },
       'flows.runs': (p: { id: string }) => ({ runs: structuredClone(this.runs.get(p.id) ?? []) }),
       'flows.try': (p: { flow: Flow; event: string; answers: Record<string, string> }) => ({ steps: walk(p.flow, p.event, p.answers ?? {}) }),
-      'flows.run': (p: { flow: Flow; event: string; cam?: FlowRun['cam']; accept?: boolean }) => {
+      'flows.run': (p: { flow: Flow; event: string; cam?: FlowRun['cam']; accept?: boolean; assume?: boolean; plate?: string }) => {
         const f = structuredClone(p.flow), run = ++this.runSeq, cam = p.cam ?? startOf(f).cfg.cams![0]!;
         this.allow({ ...f, on: true }, p.accept);
-        void this.play(f, run, cam, walk(f, p.event, {}));
+        const first = nodeOf(f, p.event) ?? nodeOf(f, f.edges.find((e) => e.from === startOf(f).id)!.to)!;
+        if (first.type === 'see' && !p.assume && this.needs(f).some((x) => x.node === first.id)) throw bad('The AI of this camera does not look for this yet. Turn the scenario on to set the camera up, or run it as if it had been seen.');
+        void this.play(f, run, cam, this.fill(f, cam, walk(f, p.event, {}), p.plate));
         return { run };
+      },
+      'flows.picture': (p: { run: number; node: string }) => {
+        const all = [...this.runs.values()].flat().sort((a, b) => b.id - a.id), i = all.findIndex((r) => r.id === p.run);
+        // Kept for a while only, as in the core.
+        return i > 1 ? {} : { jpeg: drawScene(true, [0.42, 0.3, 0.56, 0.8]) };
       },
       'flows.stop': (p: { run: number }) => {
         this.stopped.add(p.run);
         return {};
       },
-      'flows.speak': async () => {
+      'flows.speak': async (p: { voice?: string }) => {
         await d.slow(900);
-        return {};
+        const v = p.voice || this.speech().used;
+        return v === 'computer' || this.keys[v.split(':')[0]!] ? {} : { instead: 'nokey' };
       },
+      'speech.get': () => this.speech(),
+      'speech.set': (p: { voice: string; rate: number }) => {
+        Object.assign(this.said, { voice: p.voice, rate: p.rate });
+        return this.speech();
+      },
+      'speech.key.set': async (p: { service: string; key: string; region?: string; accept?: boolean }) => {
+        await d.slow(700);
+        if (p.key && !p.accept) throw bad('Confirm that sentences may be sent to this service.');
+        if (p.key === 'wrong') throw bad('The service refused this key. Check the key, and for Azure its region.');
+        this.keys[p.service] = !!p.key;
+        if (p.service === 'azure' && p.key) this.said.azureRegion = p.region;
+        return this.speech();
+      },
+      'speech.voices': (p: { service: string }) => ({ voices: VOICES.filter((v) => v.id.startsWith(`${p.service}:`)) }),
     };
   }
 
+  private said: { voice: string; rate: number; azureRegion?: string } = { voice: '', rate: 100 };
+  private keys: Record<string, boolean> = {};
+  private speech(): SpeechSettings {
+    return { ...this.said, used: this.said.voice || (this.keys.azure ? 'azure:vi-VN-HoaiMyNeural' : 'computer'), lang: 'vi', hasAzure: !!this.keys.azure, hasGoogle: !!this.keys.google };
+  }
   private runSeq = 100;
   private stopped = new Set<number>();
   private async play(f: Flow, run: number, cam: FlowRun['cam'], way: FlowStep[]): Promise<void> {
@@ -85,7 +123,7 @@ export class MockFlows {
     for (const s of way) {
       const type = nodeOf(f, s.node)!.type;
       this.d.emit({ method: 'flows.progress', params: { ...base, node: s.node } });
-      await this.d.slow(type === 'ask' ? 1600 : type === 'speak' ? 1400 : 350);
+      await this.d.slow(type === 'ask' ? 1600 : type === 'speak' ? 1400 : type === 'wait' ? 2500 : 350);
       if (this.stopped.has(run)) break;
       const step = { ...s, ms: Date.now() - at };
       steps.push(step);
@@ -97,6 +135,21 @@ export class MockFlows {
     if (f.id) this.d.emit({ method: 'flows.changed', params: { id: f.id } });
   }
 
+  /** Made-up data for each step, as the core gives it. */
+  private fill(f: Flow, cam: FlowRun['cam'], way: FlowStep[], plate = ''): FlowStep[] {
+    const data: Record<string, Record<string, string>> = {};
+    const plated = f.nodes.some(usesPlate) ? plate || '51F-123.45' : '';
+    return way.map((s) => {
+      const n = nodeOf(f, s.node)!, before = f.edges.find((e) => e.to === n.id && way.some((w) => w.node === e.from && w.port === e.port))?.from;
+      const { text: _, ...known } = (before && data[before]) || { camera: this.d.camera(cam.device, cam.channel), time: new Date().toLocaleTimeString('en-GB'), ...(n.type === 'see' ? { class: n.cfg.class ?? '' } : {}), ...(plated ? { plate: plated } : {}) } as Record<string, string>;
+      const d: Record<string, string> = { ...known };
+      if (n.type === 'ask') d.answer = t('Somebody is standing by the gate.');
+      if (n.type === 'mark') d.text = n.cfg.label ?? '';
+      else if (n.cfg.text) d.text = n.cfg.text.replace(/\{(\w+)\}/g, (_, k: string) => (k === 'time' ? d.time!.slice(0, 5) : (d[k] ?? '')));
+      data[n.id] = d;
+      return { ...s, data: d, picture: true, ...(before ? { from: before } : {}) };
+    });
+  }
   private find(id: string): Flow {
     const f = this.list.find((x) => x.id === id);
     if (!f) throw new RpcError(ErrorCode.NotFound, 'This scenario no longer exists.');
@@ -105,10 +158,10 @@ export class MockFlows {
   private allow(f: Flow, accept?: boolean): void {
     if (!f.on) return;
     if (problems(f).some((p) => !p.warning)) throw bad('Finish the scenario before turning it on.');
-    if (sendsOf(f).length && !accept) throw bad('Confirm what this scenario sends out of this computer.');
+    if (sendsOf(f, this.speech().used).length && !accept) throw bad('Confirm what this scenario sends out of this computer.');
   }
   private state(f: Flow): FlowState {
-    return structuredClone({ ...f, problems: problems(f), needs: this.needs(f), sends: [...new Set(sendsOf(f).map((n) => n.type))] as FlowState['sends'], lastRun: this.runs.get(f.id)?.[0] });
+    return structuredClone({ ...f, problems: problems(f), needs: this.needs(f), sends: [...new Set(sendsOf(f, this.speech().used).map((n) => n.type))] as FlowState['sends'], lastRun: this.runs.get(f.id)?.[0] });
   }
   private needs(f: Flow): FlowNeed[] {
     const res: FlowNeed[] = [];
@@ -127,7 +180,7 @@ export class MockFlows {
         else if (n.type === 'see' && c.kinds.length && !has(c.kinds, cls)) add('kind', { class: cls });
         if (usesPlate(n) && !c.plates) add('plates');
         if (n.type === 'face' && !c.people) add('people');
-        if (n.type === 'behave' && !c.rules?.some((r) => r.type === n.cfg.rule)) add('rule', { rule: n.cfg.rule });
+        if (n.type === 'behave' && !c.rules?.some((r) => r.enabled && r.type === n.cfg.rule && (!n.cfg.zone || r.zones.includes(n.cfg.zone)))) add('rule', { rule: n.cfg.rule });
       }
     }
     return res;
@@ -156,7 +209,7 @@ export class MockFlows {
     const list = car!.nodes.find((n) => n.type === 'list')!;
     const plates = ['51F-123.45', '30A-678.90', '51F-123.45'];
     this.runs.set(car!.id, plates.map((plate, i) => {
-      const steps = walk(car!, '', { [list.id]: i === 1 ? 'yes' : 'no' }).map((s, j) => ({ ...s, ms: j * 420, ...(j === 0 ? { note: plate } : {}) }));
+      const steps = this.fill(car!, cam, walk(car!, '', { [list.id]: i === 1 ? 'yes' : 'no' }), plate).map((s, j) => ({ ...s, ms: j * 420, ...(j === 0 ? { note: plate } : {}) }));
       return { id: 9 - i, flow: car!.id, at: new Date(Date.now() - (i * 47 + 6) * 60_000).toISOString(), cam, steps, done: true };
     }));
   }

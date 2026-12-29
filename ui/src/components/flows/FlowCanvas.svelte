@@ -8,7 +8,7 @@
   import { toast } from '../../lib/toast.svelte.ts';
   import { flows } from '../../lib/flows/flows.svelte.ts';
   import {
-    SHAPES, along, closeBranches, connect, curve, edgeAt, insertInto, isFirst, nextSpot, nodeOf, pathD, portPos, portsOf, problems, ranEdges, removeNode, route, spread, startOf, tidy, widthOf,
+    SHAPES, along, closeBranches, connect, curve, edgeAt, insertInto, isFirst, nextSpot, nodeOf, outsideHours, pathD, portPos, portsOf, problems, ranEdges, removeNode, route, spread, startOf, tidy, widthOf,
     type Curve, type Point, type Spot,
   } from '../../lib/flows/graph.ts';
   import { camKey, detailOf, iconOf, portText, titleOf, toneOf } from '../../lib/flows/blocks.ts';
@@ -58,9 +58,18 @@
     const n = live.now.length ? nodeOf(f, live.now[0]!) : undefined, count = flows.steps?.length ?? 0;
     if (live.state === 'running') return n ? t('Running: {name}', { name: titleOf(n, isFirst(f, n.id), d) }) : t('Starting…');
     if (live.state === 'stopped') return live.kind === 'sim' ? t('Stopped') : t('Stopped. What was already done stays done.');
+    // It ended at the first block: say why instead of counting.
+    if (flows.steps?.length === 1 && flows.steps[0]!.error) return t(flows.steps[0]!.error);
     if (live.kind === 'sim') return t('Simulation finished: {count, plural, one {# block} other {# blocks}}. Nothing was sent or played.', { count });
     const bad = flows.steps?.filter((s) => s.error).length ?? 0;
     return bad ? t('Finished, but {count, plural, one {# block failed} other {# blocks failed}}.', { count: bad }) : t('Finished: {count, plural, one {# block} other {# blocks}} ran without an error.', { count });
+  });
+
+  // Hours come and go while the drawing is open.
+  let clock = $state(new Date());
+  $effect(() => {
+    const id = setInterval(() => (clock = new Date()), 20_000);
+    return () => clearInterval(id);
   });
 
   // The block at work stays in sight.
@@ -328,13 +337,14 @@
         data-node={n.id} role="button" tabindex="0" aria-label={titleOf(n, first, d)} aria-pressed={flows.sel === n.id}
         style:width="{widthOf(n)}px" style:transform="translate({n.x - widthOf(n) / 2}px, {n.y}px)" bind:offsetHeight={heights[n.id]}>
         {#if n.type !== 'start'}<i class="node__in"></i>{/if}
-        <FlowIcon icon={iconOf(n)} tone={toneOf(n.type)} round={n.type === 'start' || n.type === 'end'} small={n.type === 'end'} />
+        <FlowIcon icon={iconOf(n)} tone={toneOf(n.type)} round={n.type === 'end'} small={n.type === 'end'} />
         <span class="node__text"><b>{titleOf(n, first, d)}</b>{#if n.off}<span>{first ? t('Off: does not start it') : t('Off: passed over')}</span>{:else if detail}<span>{detail}</span>{/if}
-          {#if n.type === 'start' && asleep && needsAI}<span class="node__note">{t('{count, plural, one {AI is off on # camera} other {AI is off on # cameras}}', { count: asleep })}</span>{/if}</span>
+          {#if n.type === 'start' && asleep && needsAI}<span class="node__note">{t('{count, plural, one {AI is off on # camera} other {AI is off on # cameras}}', { count: asleep })}</span>{/if}
+          {#if n.type === 'start' && outsideHours(n.cfg, clock)}<span class="node__note">{t('Outside these hours now: it does not start by itself')}</span>{/if}</span>
         {#if now.has(n.id) || (s && !s.skip)}<span class="node__state">{#if now.has(n.id)}<LoaderCircle class="node__now app-spin" />{:else if s?.error}<CircleX class="node__err" />{:else}<CircleCheck class="node__ok" />{/if}</span>
         {:else if bad.has(n.id)}<TriangleAlert class="node__warn" />{/if}
         {#if n.type !== 'start' && n.type !== 'end'}
-          <span class="node__use" class:node__use--off={n.off} role="img" aria-label={n.off ? t('Block is off') : t('Block is on')} title={n.off ? t('Block is off') : t('Block is on')}>{#if n.off}<PowerOff />{:else}<Power />{/if}</span>
+          <button type="button" class="node__use" class:node__use--off={n.off} data-tool role="switch" aria-checked={!n.off} aria-label={t('Use this block')} title={n.off ? t('Block is off. Click to turn it on') : t('Block is on. Click to turn it off')} onclick={() => flows.flip(n.id)}>{#if n.off}<PowerOff />{:else}<Power />{/if}</button>
         {/if}
         {#each ps as p, i (p)}
           <button type="button" class="port" data-port={p} style:left="{((i + 0.5) / ps.length) * 100}%" tabindex="-1" aria-label={portText(n, p) ? t('Join from “{port}”', { port: portText(n, p) }) : t('Join to another block')}></button>
@@ -402,14 +412,26 @@
   .node:hover { border-color: var(--ink-muted); }
   .node:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
   .node--end { min-height: 44px; padding: 5px 16px 5px 8px; border-radius: 99px; }
-  .node--start { border-radius: 30px 30px 12px 12px; border-color: var(--tone-teal); }
+  /* Where it begins: the logo's colours as its border, and its gradient inside as a tint light enough to read on. */
+  .node--start, .node--start:hover {
+    border: 2px solid transparent;
+    background:
+      linear-gradient(120deg, color-mix(in srgb, #6366f1 20%, var(--bg-100)), color-mix(in srgb, #2563eb 11%, var(--bg-100)) 50%, color-mix(in srgb, #06b6d4 18%, var(--bg-100))) padding-box,
+      conic-gradient(from var(--start-turn), #6366f1, #2563eb 30%, #06b6d4 50%, #2563eb 70%, #6366f1) border-box;
+    animation: start-run 6s linear infinite;
+  }
+  /* The border's colours travel slowly round the block. Registered as an angle, or it would jump instead of turn. */
+  @property --start-turn { syntax: '<angle>'; inherits: false; initial-value: 300deg; }
+  @keyframes start-run { to { --start-turn: 660deg; } }
   .node--bad { border-color: var(--warn); }
   .node--skip { border-style: dashed; background: var(--bg-000); }
   .node--skip > :global(:first-child), .node--skip .node__text { opacity: .55; }
   .node--off { opacity: .38; }
   .node--now { border-color: var(--brand); animation: at-work 1.2s ease-in-out infinite; }
   @keyframes at-work { 50% { box-shadow: 0 0 0 6px var(--brand-soft); } }
-  .node__use { flex: none; display: flex; color: var(--ok); }
+  .node__use { flex: none; display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; margin: -4px -4px -4px 0; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ok); cursor: pointer; }
+  .node__use:hover { background: var(--bg-300); }
+  .node__use:focus-visible { outline: 2px solid var(--focus); }
   .node__use--off { color: var(--ink-muted); }
   .node__use :global(svg) { width: 16px; height: 16px; }
   .node__state { position: absolute; right: -10px; top: -11px; display: flex; border-radius: 50%; background: var(--bg-000); }

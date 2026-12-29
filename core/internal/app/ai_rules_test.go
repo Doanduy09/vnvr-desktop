@@ -23,7 +23,7 @@ func TestAIRulesAndViolations(t *testing.T) {
 	e.app.SetAI(&fakeAI{})
 
 	var types rpc.AIRulesTypesResult
-	if err := call(c, rpc.MethodAIRulesTypes, nil, &types); err != nil || len(types.Types) != 11 || !types.Types[0].Ready || types.Types[0].Type != "line_cross" {
+	if err := call(c, rpc.MethodAIRulesTypes, nil, &types); err != nil || len(types.Types) != 13 || !types.Types[0].Ready || types.Types[0].Type != "line_cross" {
 		t.Fatalf("types %+v %v", types, err)
 	}
 

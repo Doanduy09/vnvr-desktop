@@ -96,13 +96,15 @@ func init() {
 		ai.people.list ai.people.add ai.people.rename ai.people.remove ai.people.face.add
 		ai.people.face.remove ai.people.seen ai.people.review ai.people.recent ai.people.learn
 		ai.people.actions.set ai.people.actions.test
-		flows.list flows.save flows.turn flows.remove flows.runs flows.try flows.speak flows.run flows.stop
+		flows.list flows.save flows.turn flows.remove flows.runs flows.try flows.speak flows.run flows.stop flows.picture
+		speech.get speech.set speech.voices
 	`)
 	classify(confirm, `
 		devices.exportQr
 		hub.pair.start hub.handover.start
 		backup.set backup.restore storage.pictures.clear
 		devices.password.change notify.link.start ai.detectors.addHttp
+		speech.key.set
 		ai.cloud.service.set ai.cloud.checks.set ai.cloud.checks.test
 		hub.clients.update hub.cloud.login handover.receive.apply
 		site.store.backup site.store.restore

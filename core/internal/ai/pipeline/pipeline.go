@@ -231,6 +231,7 @@ func (e *Engine) RunPeople(ctx context.Context, f *zone.Filter, specs []rules.Sp
 		if multi != nil {
 			scope = multi.Scope
 		}
+		all := alive
 		alive, in := KeepIn(f, scope, alive, img.W, img.H)
 		for _, u := range agg.Push(appear.Frame{Time: now, Image: img, Alive: alive, Dropped: gone}) {
 			m := e.message(u)
@@ -249,7 +250,7 @@ func (e *Engine) RunPeople(ctx context.Context, f *zone.Filter, specs []rules.Sp
 		for _, m := range objs {
 			emit(m)
 		}
-		rl.push(e, now, img, alive, gone, cnt, emit)
+		rl.push(e, now, img, all, alive, gone, cnt, emit)
 		if e.Debug != nil {
 			f := debugFrame(now, img, alive, objs, cnt.CameraMoved(now))
 			for i := range f.Tracks {

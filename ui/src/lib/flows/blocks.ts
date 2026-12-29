@@ -1,6 +1,6 @@
 // The words, pictures and settings of each scenario block.
 import type { Component } from 'svelte';
-import type { AIDetector, AIModule, AICloudService, Device, FlowCam, FlowCfg, FlowNeed, FlowNode, FlowNodeType, FlowProblem, Zone } from '../../core/types.ts';
+import type { AIDetector, AIModule, AICloudService, Device, FlowCam, FlowCfg, FlowNeed, FlowNode, FlowNodeType, FlowProblem, SpeechSettings, SpeechVoice, Zone } from '../../core/types.ts';
 import { t } from '../i18n.svelte.ts';
 import { moduleLabel } from '../modules.ts';
 import { classLabel, ruleTypeLabel } from '../event-labels.ts';
@@ -30,6 +30,8 @@ import BellRing from '@lucide/svelte/icons/bell-ring';
 import Volume2 from '@lucide/svelte/icons/volume-2';
 import Webhook from '@lucide/svelte/icons/webhook';
 import Bookmark from '@lucide/svelte/icons/bookmark';
+import Hourglass from '@lucide/svelte/icons/hourglass';
+import BellMinus from '@lucide/svelte/icons/bell-minus';
 import Flag from '@lucide/svelte/icons/flag';
 
 /** What the blocks may refer to on this computer. */
@@ -45,10 +47,31 @@ export interface FlowData {
   tele: string[];
   /** Names the user knows the chats by. */
   chatNames: Record<string, string>;
-  /** Areas of the chosen cameras, by camera key. */
+  speech: SpeechSettings | null;
+  /** Voices of the services there is a key for. */
+  voices: SpeechVoice[];
+  /** Areas and lines of the chosen cameras, by camera key. */
   zones: Record<string, Zone[]>;
 }
-export const noData = (): FlowData => ({ devices: [], detectors: [], active: '', services: [], people: [], groups: [], zalo: [], tele: [], chatNames: {}, zones: {} });
+export const noData = (): FlowData => ({ devices: [], detectors: [], active: '', services: [], people: [], groups: [], zalo: [], tele: [], chatNames: {}, speech: null, voices: [], zones: {} });
+
+/** Reads where a block names no voice. */
+export const usedVoice = (d: FlowData) => d.speech?.used ?? 'computer';
+export const serviceLabel = (voice: string) => (voice.startsWith('azure:') ? 'Microsoft' : voice.startsWith('google:') ? 'Google' : t('This computer'));
+/** "Hoài My (female)". */
+export function voiceLabel(d: FlowData, id: string): string {
+  if (id === 'computer') return t('Voice of this computer');
+  const v = d.voices.find((x) => x.id === id);
+  const name = v?.name ?? id.replace(/^[a-z]+:[a-z]{2,3}-[A-Z]{2}-/, '').replace(/Neural$/, '');
+  return v?.gender === 'female' ? t('{name} (female)', { name }) : v?.gender === 'male' ? t('{name} (male)', { name }) : name;
+}
+/** The name of an area or a line, or its number among its kind. */
+export function zoneName(l: readonly Zone[], id: string): string {
+  const z = l.find((x) => x.id === id);
+  if (!z) return t('One zone');
+  const n = l.filter((x) => (x.type === 'line') === (z.type === 'line')).indexOf(z) + 1;
+  return z.name || (z.type === 'line' ? t('Line {n}', { n }) : t('Zone {n}', { n }));
+}
 
 export type Group = 'see' | 'event' | 'check' | 'data' | 'act' | 'flow';
 export const GROUPS: Group[] = ['see', 'event', 'check', 'data', 'act', 'flow'];
@@ -65,7 +88,7 @@ export function groupLabel(g: Group): string {
     case 'act':
       return t('Do something');
     default:
-      return t('Finish', { context: 'scenario' });
+      return t('Wait and finish');
   }
 }
 export function groupHint(g: Group): string {
@@ -83,16 +106,16 @@ export function groupHint(g: Group): string {
 
 const GROUP_OF: Record<FlowNodeType, Group> = {
   start: 'flow', see: 'see', behave: 'event', plate: 'event', device: 'event', clock: 'event', face: 'check', ask: 'check', list: 'check', hours: 'check',
-  snap: 'data', zalo: 'act', tele: 'act', notice: 'act', hook: 'act', mark: 'act', speak: 'act', end: 'flow',
+  snap: 'data', zalo: 'act', tele: 'act', notice: 'act', hook: 'act', mark: 'act', speak: 'act', wait: 'flow', once: 'check', end: 'flow',
 };
 export const groupOf = (type: FlowNodeType) => GROUP_OF[type];
-export type Tone = 'teal' | 'indigo' | 'amber' | 'violet' | 'green' | 'plain';
+export type Tone = 'brand' | 'indigo' | 'amber' | 'violet' | 'green' | 'plain';
 const TONES: Record<Group, Tone> = { see: 'indigo', event: 'indigo', check: 'amber', data: 'violet', act: 'green', flow: 'plain' };
-export const toneOf = (type: FlowNodeType): Tone => (type === 'start' ? 'teal' : TONES[GROUP_OF[type]]);
+export const toneOf = (type: FlowNodeType): Tone => (type === 'start' ? 'brand' : TONES[GROUP_OF[type]]);
 
 const ICONS: Record<FlowNodeType, Component<any>> = {
   start: Play, see: ScanEye, behave: Footprints, plate: RectangleEllipsis, device: Cctv, clock: AlarmClock, face: ScanFace, ask: Sparkles, list: ListChecks, hours: Clock,
-  snap: Camera, zalo: MessageCircle, tele: Send, notice: BellRing, hook: Webhook, mark: Bookmark, speak: Volume2, end: Flag,
+  snap: Camera, zalo: MessageCircle, tele: Send, notice: BellRing, hook: Webhook, mark: Bookmark, speak: Volume2, wait: Hourglass, once: BellMinus, end: Flag,
 };
 const CLASS_ICONS: Record<string, Component<any>> = {
   person: User, vehicle: Car, dog: Dog, cat: Cat, fire: Flame, smoke: Flame, phone: Smartphone, helmet: HardHat, 'no-helmet': HardHat, bag: Backpack, suitcase: Backpack,
@@ -145,6 +168,10 @@ export function defaultsOf(type: FlowNodeType): FlowCfg {
       return { label: t('Look again') };
     case 'speak':
       return { where: 'computer', text: '', volume: 70 };
+    case 'wait':
+      return { secs: 30 };
+    case 'once':
+      return { gap: 600 };
     default:
       return {};
   }
@@ -187,6 +214,10 @@ export function typeLabel(type: FlowNodeType): string {
       return t('Save to Events');
     case 'speak':
       return t('Play on a speaker');
+    case 'wait':
+      return t('Wait');
+    case 'once':
+      return t('Do not repeat');
     default:
       return t('End', { context: 'scenario' });
   }
@@ -199,6 +230,12 @@ export function everyText(s: number): string {
   if (s === 60) return t('Every minute');
   if (s === 3600) return t('Every hour');
   return t('Every {n} minutes', { n: Math.round(s / 60) });
+}
+/** A length of time in the largest whole unit. */
+export function spanText(s: number): string {
+  if (s >= 3600 && s % 3600 === 0) return s === 3600 ? t('1 hour') : t('{n} hours', { n: s / 3600 });
+  if (s >= 60 && s % 60 === 0) return t('{n} min', { n: s / 60 });
+  return t('{n} seconds', { n: s });
 }
 export const camKey = (c: FlowCam) => `${c.device}:${c.channel}`;
 export function camName(d: FlowData, c: FlowCam): string {
@@ -234,6 +271,10 @@ export function titleOf(n: Pick<FlowNode, 'type' | 'cfg'>, first: boolean, d: Fl
       return t('Is the plate on the list?');
     case 'hours':
       return t('Is it between these hours?');
+    case 'wait':
+      return t('Wait {time}', { time: spanText(c.secs ?? 30) });
+    case 'once':
+      return t('First time in {time}?', { time: spanText(c.gap ?? 600) });
     default:
       return typeLabel(n.type);
   }
@@ -249,7 +290,7 @@ export const stored = (s = '') => tokens().reduce((x, [k, l]) => x.replaceAll(`{
 /** The line under a block's name. */
 export function detailOf(n: Pick<FlowNode, 'type' | 'cfg'>, d: FlowData, cams: FlowCam[] = []): string {
   const c = n.cfg;
-  const zone = () => (c.zone ? (d.zones[cams[0] ? camKey(cams[0]) : '']?.find((z) => z.id === c.zone)?.name || t('One zone')) : '');
+  const zone = () => (c.zone ? zoneName(d.zones[cams[0] ? camKey(cams[0]) : ''] ?? [], c.zone) : '');
   const join = (...x: string[]) => x.filter(Boolean).join(' · ');
   switch (n.type) {
     case 'start':
@@ -286,6 +327,10 @@ export function detailOf(n: Pick<FlowNode, 'type' | 'cfg'>, d: FlowData, cams: F
       return t('Label: {label}', { label: c.label ?? '' });
     case 'speak':
       return join(c.text ? quote(shown(c.text)) : t('Nothing to say yet'), c.where === 'remote' ? host(c.url) || t('No address yet') : t('This computer'));
+    case 'wait':
+      return t('Then the next block');
+    case 'once':
+      return t('Counted on each camera');
     default:
       return '';
   }
@@ -415,6 +460,7 @@ export function needText(x: FlowNeed): string {
     case 'kind':
       return t('Report: {thing}', { thing: low(thingLabel(x.class ?? '')) });
     case 'rule':
+      if (x.rule === 'line_cross') return t('Draw a line and add the rule “{rule}”', { rule: ruleTypeLabel(x.rule) });
       return t('Draw a zone and add the rule “{rule}”', { rule: ruleTypeLabel(x.rule ?? '') });
     case 'plates':
       return t('Read licence plates');
@@ -425,6 +471,15 @@ export function needText(x: FlowNeed): string {
     default:
       return t('This camera was removed. Take it out of the scenario');
   }
+}
+
+/** What a block took in or passed on, as [name, value]. */
+export function dataRows(x: Record<string, string> | undefined): [label: string, value: string][] {
+  const names: Record<string, string> = { ...Object.fromEntries(tokens()), class: t('Detected'), rule: t('Behaviour'), text: t('Words sent') };
+  return ['camera', 'time', 'class', 'rule', 'person', 'plate', 'answer', 'text'].flatMap((k): [string, string][] => {
+    const v = x?.[k];
+    return v ? [[names[k]!, k === 'class' ? thingLabel(v) : k === 'rule' ? ruleTypeLabel(v) : v]] : [];
+  });
 }
 
 /** The scenario in sentences, nested as it branches. */

@@ -3,7 +3,7 @@
 import type { Flow, FlowCam, FlowCfg, FlowNode, FlowNodeType, FlowRun, FlowState, FlowStep } from '../../core/types.ts';
 import { app } from '../app.svelte.ts';
 import { errorText } from '../errors.ts';
-import { areasOf } from '../zones.ts';
+import { aiErrorText } from '../ai-text.ts';
 import { classesOf } from '../ai-models.ts';
 import { camKey, defaultsOf, noData, type FlowData } from './blocks.ts';
 import { MAX_NODES, SHAPES, insertInto, newId, nodeOf, prune, startOf, type Spot } from './graph.ts';
@@ -80,8 +80,8 @@ class Flows {
     const core = app.core;
     if (!core) return;
     const no = () => null;
-    const [det, cloud, people, fleet, notify, names] = await Promise.all([
-      core.aiDetectors().catch(no), core.aiCloud().catch(no), core.people().catch(no), core.fleet().catch(no), core.getNotifyConfig().catch(no), core.getSetting(CHAT_NAMES).catch(no),
+    const [det, cloud, people, fleet, notify, names, speech] = await Promise.all([
+      core.aiDetectors().catch(no), core.aiCloud().catch(no), core.people().catch(no), core.fleet().catch(no), core.getNotifyConfig().catch(no), core.getSetting(CHAT_NAMES).catch(no), core.speech().catch(no),
     ]);
     let chatNames: Record<string, string> = {};
     try {
@@ -100,7 +100,18 @@ class Flows {
       zalo: notify?.zalo.hasToken ? notify.zalo.chatIds : [],
       tele: notify?.telegram.hasToken ? notify.telegram.chatIds : [],
       chatNames,
+      speech,
     };
+    void this.loadVoices();
+  }
+
+  /** The voices of the services there is a key for. */
+  async loadVoices(speech = this.data.speech): Promise<void> {
+    const core = app.core;
+    if (!core || !speech) return;
+    this.data = { ...this.data, speech };
+    const l = await Promise.all((['azure', 'google'] as const).map((s) => ((s === 'azure' ? speech.hasAzure : speech.hasGoogle) ? core.speechVoices(s).catch(() => []) : [])));
+    this.data = { ...this.data, voices: l.flat() };
   }
 
   /** The AI and the areas of the cameras of the scenario. */
@@ -113,7 +124,7 @@ class Flows {
       const s = l[i];
       if (!s) return;
       const { config } = s, all = this.data.detectors.length ? classesOf(config.models ?? [], this.data.active, this.data.detectors) : (s.classes ?? []);
-      zones[camKey(c)] = areasOf(config.zones);
+      zones[camKey(c)] = [...config.zones];
       ai[camKey(c)] = { enabled: s.enabled, finds: [...(config.kinds.length ? config.kinds : all)] };
     });
     this.data = { ...this.data, zones };
@@ -132,7 +143,7 @@ class Flows {
     return ++this.turn;
   }
   /** Runs what is on the drawing once, for real. */
-  async run(event: string, cam: FlowCam | undefined, plate: string, accept: boolean): Promise<void> {
+  async run(event: string, cam: FlowCam | undefined, plate: string, accept: boolean, assume: boolean): Promise<void> {
     const core = app.core, f = this.flow;
     if (!core || !f) return;
     const me = this.begin('real'), id = f.id || 'new', at = Date.now();
@@ -151,12 +162,12 @@ class Flows {
       this.live = { ...this.live, now: [], state: !p.done ? 'stopped' : this.steps?.some((s) => s.error) ? 'failed' : 'ok' };
     });
     try {
-      const run = await core.runFlow($state.snapshot({ ...f, name: f.name.trim() || 'Test' }) as Flow, event, cam, plate, accept);
+      const run = await core.runFlow($state.snapshot({ ...f, name: f.name.trim() || 'Test' }) as Flow, event, cam, plate, accept, assume);
       if (this.turn === me && this.live && !this.live.run) this.live = { ...this.live, run };
       else if (this.turn !== me) void core.stopFlow(run).catch(() => {});
     } catch (e) {
       off();
-      if (this.turn === me && this.live) this.live = { ...this.live, state: 'failed', error: errorText(e) };
+      if (this.turn === me && this.live) this.live = { ...this.live, state: 'failed', error: aiErrorText(e) };
     }
   }
   /** Shows the way of a run block by block; nothing is done. */

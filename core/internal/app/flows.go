@@ -54,6 +54,9 @@ func (a *App) StartFlows(ctx context.Context, say *speech.Speaker) (stop func())
 	if say == nil {
 		say = &speech.Speaker{}
 	}
+	if say.Account == nil {
+		say.Account = a.speechAccount
+	}
 	h := &flowHost{a: a, say: say, runs: map[string][]flows.Run{}, events: map[int64]time.Time{}}
 	if v, err := a.d.Store.GetSetting(ctx, flowsKey); err == nil && v != "" {
 		var l []flows.Flow
@@ -91,6 +94,11 @@ func (a *App) registerFlows(s *rpc.Server) {
 	s.Handle(rpc.MethodFlowsSpeak, a.flowsSpeak)
 	s.Handle(rpc.MethodFlowsRun, a.flowsRun)
 	s.Handle(rpc.MethodFlowsStop, a.flowsStop)
+	s.Handle(rpc.MethodFlowsPicture, a.flowsPicture)
+	s.Handle(rpc.MethodSpeechGet, a.speechGet)
+	s.Handle(rpc.MethodSpeechSet, a.speechSet)
+	s.Handle(rpc.MethodSpeechKeySet, a.speechKeySet)
+	s.Handle(rpc.MethodSpeechVoices, a.speechVoices)
 }
 
 // ---- what happens, told to the engine ----
@@ -360,7 +368,11 @@ func (d flowDeps) Speak(ctx context.Context, c flows.Cfg, m flows.Message) error
 		p.Scenario.Speak, p.Scenario.Volume = true, c.Volume
 		return d.h.a.alerts.Call(ctx, c.URL, p)
 	}
-	return d.h.say.Say(ctx, m.Text, d.h.a.speechLanguage(ctx), c.Volume)
+	instead, err := d.h.say.Say(ctx, d.h.a.sentence(ctx, m.Text, c.Voice, c.Rate, c.Volume))
+	if instead != nil {
+		d.h.a.log.Warn("flows: read with the computer's voice", "err", instead)
+	}
+	return err
 }
 
 func (a *App) speechLanguage(ctx context.Context) string {
@@ -417,14 +429,17 @@ func (a *App) needFlows(raw json.RawMessage, p any) (*flowHost, error) {
 }
 
 // flowSends lists what of f leaves this computer.
-func flowSends(f flows.Flow) []string {
+func (a *App) flowSends(ctx context.Context, f flows.Flow) []string {
 	out := []string{}
+	aloud := func(c flows.Cfg) bool {
+		return c.Where == flows.OnRemote || speech.Online(a.sentence(ctx, "", c.Voice, 0, 0).Voice)
+	}
 	for _, n := range f.Nodes {
 		t := n.Type
 		if n.Off {
 			continue
 		}
-		if (t == flows.Ask || t == flows.Zalo || t == flows.Tele || t == flows.Hook || t == flows.Speak && n.Cfg.Where == flows.OnRemote) && !slices.Contains(out, t) {
+		if (t == flows.Ask || t == flows.Zalo || t == flows.Tele || t == flows.Hook || t == flows.Speak && aloud(n.Cfg)) && !slices.Contains(out, t) {
 			out = append(out, t)
 		}
 	}
@@ -497,7 +512,9 @@ func (a *App) flowNeeds(ctx context.Context, f flows.Flow) []rpc.FlowNeed {
 				}
 			case flows.Behave:
 				need.Rule = n.Cfg.Rule
-				if !slices.ContainsFunc(cs.Rules, func(r rules.Spec) bool { return r.Enabled && r.Type == n.Cfg.Rule }) {
+				if !slices.ContainsFunc(cs.Rules, func(r rules.Spec) bool {
+					return r.Enabled && r.Type == n.Cfg.Rule && (n.Cfg.Zone == "" || slices.Contains(r.Zones, n.Cfg.Zone))
+				}) {
 					need.What = "rule"
 				}
 			case flows.Plate:
@@ -529,7 +546,7 @@ func (a *App) flowNeeds(ctx context.Context, f flows.Flow) []rpc.FlowNeed {
 }
 
 func (h *flowHost) state(ctx context.Context, f flows.Flow) rpc.FlowState {
-	s := rpc.FlowState{Flow: f, Problems: f.Problems(), Needs: h.a.flowNeeds(ctx, f), Sends: flowSends(f)}
+	s := rpc.FlowState{Flow: f, Problems: f.Problems(), Needs: h.a.flowNeeds(ctx, f), Sends: h.a.flowSends(ctx, f)}
 	if l := h.runsOf(ctx, f.ID); len(l) > 0 {
 		s.LastRun = &l[0]
 	}
@@ -569,14 +586,14 @@ func (h *flowHost) put(ctx context.Context, l []flows.Flow) error {
 
 // allow checks that f may be on: finished, and the user agreed to what
 // leaves this computer.
-func (a *App) allowFlow(x *rpc.Session, method string, f flows.Flow, accept bool) error {
+func (a *App) allowFlow(ctx context.Context, x *rpc.Session, method string, f flows.Flow, accept bool) error {
 	if !f.On {
 		return nil
 	}
 	if !f.Ready() {
 		return invalid("Finish the scenario before turning it on.")
 	}
-	if len(flowSends(f)) == 0 {
+	if len(a.flowSends(ctx, f)) == 0 {
 		return nil
 	}
 	if !accept {
@@ -607,7 +624,7 @@ func (a *App) flowsSave(ctx context.Context, x *rpc.Session, raw json.RawMessage
 			return nil, invalid("The address must start with http:// or https://.")
 		}
 	}
-	if err := a.allowFlow(x, rpc.MethodFlowsSave, f, p.Accept); err != nil {
+	if err := a.allowFlow(ctx, x, rpc.MethodFlowsSave, f, p.Accept); err != nil {
 		return nil, err
 	}
 	f.Updated = time.Now().UTC()
@@ -628,7 +645,7 @@ func (a *App) flowsSave(ctx context.Context, x *rpc.Session, raw json.RawMessage
 	if err := h.put(ctx, l); err != nil {
 		return nil, err
 	}
-	a.flowChanged(ctx, x, f, map[string]any{"on": f.On, "blocks": len(f.Nodes), "sends": flowSends(f)})
+	a.flowChanged(ctx, x, f, map[string]any{"on": f.On, "blocks": len(f.Nodes), "sends": a.flowSends(ctx, f)})
 	return h.state(ctx, f), nil
 }
 
@@ -651,13 +668,13 @@ func (a *App) flowsTurn(ctx context.Context, x *rpc.Session, raw json.RawMessage
 		return nil, rpc.NewError(rpc.CodeNotFound, "This scenario no longer exists.")
 	}
 	l[i].On = p.On
-	if err := a.allowFlow(x, rpc.MethodFlowsTurn, l[i], p.Accept); err != nil {
+	if err := a.allowFlow(ctx, x, rpc.MethodFlowsTurn, l[i], p.Accept); err != nil {
 		return nil, err
 	}
 	if err := h.put(ctx, l); err != nil {
 		return nil, err
 	}
-	a.flowChanged(ctx, x, l[i], map[string]any{"on": p.On, "sends": flowSends(l[i])})
+	a.flowChanged(ctx, x, l[i], map[string]any{"on": p.On, "sends": a.flowSends(ctx, l[i])})
 	return h.state(ctx, l[i]), nil
 }
 
@@ -727,7 +744,7 @@ func (a *App) flowsRun(ctx context.Context, x *rpc.Session, raw json.RawMessage)
 	if !f.Ready() {
 		return nil, invalid("Finish the scenario before running it.")
 	}
-	if err := a.allowFlow(x, rpc.MethodFlowsRun, f, p.Accept); err != nil {
+	if err := a.allowFlow(ctx, x, rpc.MethodFlowsRun, f, p.Accept); err != nil {
 		return nil, err
 	}
 	var c flows.Cam
@@ -746,13 +763,22 @@ func (a *App) flowsRun(ctx context.Context, x *rpc.Session, raw json.RawMessage)
 	if p.Cam != nil {
 		c = *p.Cam
 	}
-	id, err := h.eng.Test(f, p.Event, c, p.Plate)
+	if i := slices.IndexFunc(f.Nodes, func(n flows.Node) bool { return n.ID == p.Event && n.Type == flows.See }); i >= 0 && !p.Assume {
+		// Say at once what waiting would not change.
+		if ai.Paused(ctx, a.d.Store) {
+			return nil, invalid("AI monitoring is paused, so the camera sees nothing. Resume it first.")
+		}
+		if slices.ContainsFunc(a.flowNeeds(ctx, f), func(x rpc.FlowNeed) bool { return x.Node == p.Event && (x.Cam == c || x.What == "module") }) {
+			return nil, invalid("The AI of this camera does not look for this yet. Turn the scenario on to set the camera up, or run it as if it had been seen.")
+		}
+	}
+	id, err := h.eng.Test(f, p.Event, c, p.Plate, !p.Assume)
 	if errors.Is(err, flows.ErrBusy) {
 		return nil, invalid("Too many scenarios are running. Try again in a moment.")
 	} else if err != nil {
 		return nil, invalid("Invalid parameters")
 	}
-	a.audit(ctx, x, "flows.test", f.Name, map[string]any{"sends": flowSends(f)})
+	a.audit(ctx, x, "flows.test", f.Name, map[string]any{"sends": a.flowSends(ctx, f)})
 	return rpc.FlowsRunResult{Run: id}, nil
 }
 
@@ -766,20 +792,39 @@ func (a *App) flowsStop(_ context.Context, _ *rpc.Session, raw json.RawMessage) 
 	return struct{}{}, nil
 }
 
+func (a *App) flowsPicture(_ context.Context, _ *rpc.Session, raw json.RawMessage) (any, error) {
+	var p rpc.FlowsPictureParams
+	h, err := a.needFlows(raw, &p)
+	if err != nil {
+		return nil, err
+	}
+	out := rpc.FlowsPictureResult{JPEG: h.eng.Picture(p.Run, p.Node)}
+	if img, err := jpeg.Decode(bytes.NewReader(out.JPEG)); err == nil {
+		if b, err := vision.FromImage(img).JPEG(80, 960); err == nil {
+			out.JPEG = b
+		}
+	}
+	return out, nil
+}
+
 func (a *App) flowsSpeak(ctx context.Context, _ *rpc.Session, raw json.RawMessage) (any, error) {
 	var p rpc.FlowsSpeakParams
 	h, err := a.needFlows(raw, &p)
 	if err != nil {
 		return nil, err
 	}
-	switch err := h.say.Say(ctx, p.Text, a.speechLanguage(ctx), p.Volume); {
+	if p.Voice != "" && !speech.ValidVoice(p.Voice) {
+		return nil, invalid("Invalid parameters")
+	}
+	instead, err := h.say.Say(ctx, a.sentence(ctx, p.Text, p.Voice, p.Rate, p.Volume))
+	switch {
 	case errors.Is(err, speech.ErrNoVoice):
 		return nil, rpc.NewError(rpc.CodeUnsupported, "This computer has no voice for this language. Add one in the system's speech settings, then try again.")
 	case err != nil:
 		a.log.Warn("flows: not spoken", "err", err)
 		return nil, rpc.NewError(rpc.CodeUnsupported, "This computer could not read the sentence aloud.")
 	}
-	return struct{}{}, nil
+	return rpc.FlowsSpeakResult{Instead: insteadWhy(instead)}, nil
 }
 
 // flowUses reports whether a scenario asks an AI provider.
