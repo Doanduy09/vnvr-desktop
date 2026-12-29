@@ -6,6 +6,8 @@ Bật AI cho một camera là dùng được ngay: VNVR nhận diện **người
 
 Mở **Giám sát › Camera**, bấm nút cài đặt AI của camera.
 
+Công tắc trên cùng bật AI cho camera này. Khi tắt, phần cài đặt bên dưới được ẩn nhưng vẫn giữ nguyên.
+
 1. Ba thẻ: cần phát hiện gì, vùng và đường đếm, quy tắc.
 2. Những gì camera báo. Bấm vào một mục để tắt hoặc bật lại.
 3. Model đang dùng. Muốn đổi thì chọn model khác ở đây.
@@ -27,6 +29,8 @@ Ví dụ: YOLOX-s xem toàn khung hình để thấy người và xe, còn model
 Vật quá nhỏ, như điện thoại trên tay, cần bật thêm **Nhìn vật nhỏ**: VNVR phân tích luồng chính nét hơn của camera, tốn thêm CPU và mạng.
 
 Nếu bạn xoá vùng duy nhất của một model, model đó bị bỏ khỏi camera. Nó không tự chuyển sang xem toàn khung hình.
+
+Muốn VNVR tự làm gì đó khi phát hiện, như phát ra loa hoặc gửi Zalo: xem [Kịch bản](scenarios.md).
 
 ## Các model trên máy này
 

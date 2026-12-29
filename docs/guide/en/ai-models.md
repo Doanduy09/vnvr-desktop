@@ -6,6 +6,8 @@ Turn on AI for a camera and it works straight away: VNVR detects **people and ve
 
 Open **Monitoring › Cameras** and click the camera's AI settings button.
 
+The switch at the top turns AI on for this camera. While it is off, the settings below are hidden but kept.
+
 1. Three tabs: what to detect, zones and counting lines, rules.
 2. What the camera reports. Click one to turn it off or on again.
 3. The model in use. Choose another one here to change it.
@@ -27,6 +29,8 @@ For example, YOLOX-s watches the whole picture for people and vehicles while a p
 Very small things, such as a phone in a hand, also need **Look for small things**: VNVR then analyses the camera's sharper main stream, which needs more CPU and network.
 
 If you delete a model's only zone, the model is removed from the camera. It does not start watching the whole picture by itself.
+
+To have VNVR do something when it detects, such as play on a speaker or send a message, see [Scenarios](scenarios.md).
 
 ## The models on this computer
 
