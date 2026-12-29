@@ -1013,6 +1013,7 @@ html[data-chrome] .app-setup__inner { padding-top: 48px; }
 .app-ctxmenu { position: fixed; right: auto; top: 0; left: 0; z-index: 900; min-width: 220px; }
 .app-ctxmenu:focus { outline: none; }
 .app-ctxmenu .app-ctxmenu__danger { color: var(--danger); }
+.app-ctxmenu__note { max-width: 280px; margin: 0; padding: var(--space-2) var(--space-3); font-size: 12px; line-height: 18px; color: var(--ink-muted); }
 .app-ctxmenu button:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
 .app-viewbar__default { margin-left: var(--space-1); font-size: 10px; height: 18px; padding: 0 6px; flex: none; }
 .app-viewbar__default + .app-viewbar__count { margin-left: auto; }

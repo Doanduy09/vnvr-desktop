@@ -14,6 +14,7 @@ import type { DeviceGroup, DeviceSecurity, Found, HubSession, HubStatus, Recordi
 import { toast } from './toast.svelte.ts';
 import { SetupKey, shouldOfferSetup } from './setup.ts';
 import { errorText } from './errors.ts';
+import { hubManageBlock } from './hub.ts';
 import { findingCopy } from './security.ts';
 import { groupCameras, isGroupUnit, soloNames, GROUP_PREFIX } from './device-tree.ts';
 
@@ -121,6 +122,8 @@ class AppState {
   }
   settingsTab = $state<SettingsTab>('general');
   addDeviceOpen = $state(false);
+  /** Where Add device puts the device: this computer, or the Hub it views. */
+  addDeviceTo = $state<'here' | 'hub'>('here');
   /**
    * Device configuration dialog: the device and, for video, the channel.
    * From Tools, deviceId is a tool login ("tool-…") and tool describes the
@@ -883,8 +886,9 @@ class AppState {
   }
 
   /** Opens Add device; with a group, a camera added goes straight into it. */
-  openAddDevice(tab: 'scan' | 'manual' | 'cloud' | 'webcam' = 'scan', groupId = ''): void {
+  openAddDevice(tab: 'scan' | 'manual' | 'cloud' | 'webcam' = 'scan', groupId = '', to: 'here' | 'hub' = 'here'): void {
     this.addDeviceTab = tab;
+    this.addDeviceTo = to;
     this.addDeviceGroupId = groupId;
     this.addDeviceOpen = true;
   }
@@ -1003,7 +1007,8 @@ class AppState {
 
   /** Opens the edit form of a device (Live list, tile, Settings). */
   openEditDevice(deviceId: string): void {
-    if (this.device(deviceId) && !this.device(deviceId)?.remote) this.editDeviceId = deviceId;
+    const d = this.device(deviceId);
+    if (d && (!d.remote || !hubManageBlock(this.hub))) this.editDeviceId = deviceId;
   }
 
   /** Opens the camera group dialog: rename a group, or make one (moving these cameras in). */

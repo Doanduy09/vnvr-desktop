@@ -1,10 +1,10 @@
 // Remote access helpers shared by the Settings screens: labels, channel
 // choices and the core's remote-access error messages.
 
-import { ErrorCode, type Device, type HubChan, type HubRole, type RemotePath } from '../core/types.ts';
+import { ErrorCode, type Device, type HubChan, type HubRole, type HubStatus, type RemotePath } from '../core/types.ts';
 import { RpcError } from '../core/client.ts';
 import { t } from './i18n.svelte.ts';
-import { unavailableText } from './errors.ts';
+import { deviceErrorText, isCloudMessage, unavailableText } from './errors.ts';
 
 export const HUB_ROLES: HubRole[] = ['viewer', 'operator', 'owner'];
 
@@ -51,6 +51,48 @@ export function channelsText(chans: HubChan[] | undefined, devices: Device[]): s
 /** Only this computer's own devices can be shared. */
 export const shareable = (devices: Device[]) => devices.filter((d) => !d.remote);
 
+/** The Hub this computer views, whose devices it may be able to manage. */
+export const viewedHub = (hub: HubStatus | null) => (hub?.role === 'client' && hub.remote && hub.remote.state !== 'revoked' ? hub.remote : undefined);
+
+/** Why the devices of the Hub this computer views cannot be managed now, in plain words; '' when they can. */
+export function hubManageBlock(hub: HubStatus | null): string {
+  const r = viewedHub(hub);
+  if (!r || r.state !== 'online') return t('The Hub is not connected. Its devices can be changed once it is online.');
+  switch (r.manage) {
+    case 'ok':
+      return '';
+    case 'role':
+      return t('Only an Owner of the Hub can change its devices. Your access is {role}. It is set on the Hub, under Paired devices.', { role: roleLabel(r.role) });
+    case 'cameras':
+      return t('Your access covers only some cameras of the Hub. To change its devices you need all of them. It is set on the Hub, under Paired devices.');
+    default:
+      return t('The Hub runs an older VNVR that cannot do this from another computer. Update VNVR on the Hub first.');
+  }
+}
+
+// Answers about the Hub itself (core/internal/hub/client/manage.go), and what
+// the Hub says about a change.
+const MANAGE_MESSAGES = new Set([
+  'The Hub is not connected',
+  'Only an owner of the Hub can manage its devices',
+  "This computer sees only some of the Hub's cameras, so it cannot manage its devices",
+  'The Hub runs an older VNVR that cannot do this. Update VNVR on the Hub',
+  'The Hub did not answer in time. Check its devices before trying again',
+  'The connection to the Hub was lost. Check its devices before trying again',
+  'Enter the password again to change the address',
+]);
+
+/** deviceErrorText for a device of the Hub: "this network" and "your list" are the Hub's. */
+export function hubDeviceErrorText(e: unknown, rtsp: boolean): string {
+  const err = RpcError.from(e);
+  if (MANAGE_MESSAGES.has(err.message)) return t(err.message);
+  if (err.code === ErrorCode.Unreachable && !isCloudMessage(err.message))
+    return t('The Hub cannot connect to the device. Check the address and that the device is on the network of the Hub.');
+  if (err.code === ErrorCode.Invalid && err.message === 'Device already added') return t('This device is already on the Hub.');
+  if (err.code === ErrorCode.Forbidden) return t('The Hub did not allow this. Your access may have changed.');
+  return deviceErrorText(e, rtsp);
+}
+
 /** Seconds left until an ISO time, never negative. */
 export function secondsLeft(iso: string, now = Date.now()): number {
   return Math.max(0, Math.round((Date.parse(iso) - now) / 1000));
@@ -92,4 +134,11 @@ export const hubMessages = () => [
   t('An answer was not signed by the Hub; the relay may be compromised'), t('Cannot reach the relay'),
   t('Cannot connect to the Hub'), t('The Hub is LAN only and was not found on this network'), t('The Hub is not connected'),
   t('The relay refused this Hub'), t("Another computer is using this Hub's identity"),
+  // MANAGE_MESSAGES.
+  t('Only an owner of the Hub can manage its devices'),
+  t("This computer sees only some of the Hub's cameras, so it cannot manage its devices"),
+  t('The Hub runs an older VNVR that cannot do this. Update VNVR on the Hub'),
+  t('The Hub did not answer in time. Check its devices before trying again'),
+  t('The connection to the Hub was lost. Check its devices before trying again'),
+  t('Enter the password again to change the address'),
 ];

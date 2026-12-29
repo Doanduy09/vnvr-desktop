@@ -5,7 +5,8 @@
   import DeviceBatch from './DeviceBatch.svelte';
   import { batchable, foundKey, type BatchState } from '../lib/device-batch.ts';
   // Add a recorder or camera: pick one found by discovery.scan, enter it by
-  // hand, or reach it through the vendor's cloud by serial number.
+  // hand, or reach it through the vendor's cloud by serial number. On a
+  // computer that views a Hub it first asks where to add: here or on the Hub.
   import { untrack } from 'svelte';
   import Dialog from './Dialog.svelte';
   import PasswordInput from './PasswordInput.svelte';
@@ -13,6 +14,7 @@
   import { app } from '../lib/app.svelte.ts';
   import { deviceErrorText, errorText } from '../lib/errors.ts';
   import { toast } from '../lib/toast.svelte.ts';
+  import { hubDeviceErrorText, hubManageBlock, viewedHub } from '../lib/hub.ts';
   import { CLOUD_PROVIDERS, LAN_BRANDS, VENDOR_LABELS, applyBrand, brandRtsp, emptyForm, lanBrand, fromFound, scanBrand, splitRtspUrl, toCloudParams, toParams, unreachableHint, validate, validateCloud, type DeviceForm, type FormErrors } from '../lib/device-form.ts';
   import type { Found, Vendor } from '../core/index.ts';
   import ScanSearch from '@lucide/svelte/icons/scan-search';
@@ -28,7 +30,36 @@
 
   type Tab = 'scan' | 'manual' | 'cloud' | 'webcam';
   // A browser elsewhere may not turn on the cameras of the computer VNVR runs on.
-  const TABS: Tab[] = isWeb ? ['scan', 'manual', 'cloud'] : ['scan', 'manual', 'cloud', 'webcam'];
+  // The Hub's own cameras are added on the Hub, too.
+  const TABS = $derived<Tab[]>(isWeb || app.addDeviceTo === 'hub' ? ['scan', 'manual', 'cloud'] : ['scan', 'manual', 'cloud', 'webcam']);
+
+  // ---- where to add: this computer, or the Hub it views ----
+  const hub = $derived(viewedHub(app.hub));
+  const toHub = $derived(app.addDeviceTo === 'hub');
+  const hubName = $derived(hub?.name ?? '');
+  /** Why the Hub cannot be added to now; '' when it can. */
+  const hubBlock = $derived(hubManageBlock(app.hub));
+  const blocked = $derived(toHub && !!hubBlock);
+
+  function setTarget(to: 'here' | 'hub') {
+    if (to === app.addDeviceTo || busy) return;
+    app.addDeviceTo = to;
+    // Nothing found or picked for one network is meant for the other.
+    form = { ...emptyForm(), name: form.name, groupId: to === 'here' ? app.addDeviceGroupId : '' };
+    errors = {};
+    submitError = '';
+    reportable = false;
+    source = 'manual';
+    found = [];
+    states = {};
+    ticked = [];
+    scanned = bulk = false;
+    scanError = '';
+    qrError = '';
+    qrDone = '';
+    if (!TABS.includes(tab)) tab = 'scan';
+    if (tab === 'scan') void scan();
+  }
   let tab = $state<Tab>('scan');
   let form = $state<DeviceForm>(emptyForm());
   let errors = $state<FormErrors>({});
@@ -47,7 +78,8 @@
   let scanError = $state('');
   let bulk = $state(false);
 
-  const added = $derived(new Set(app.devices.map((d) => d.host)));
+  // The Hub does not tell its devices' addresses; it refuses one it already has.
+  const added = $derived(new Set(toHub ? [] : app.devices.filter((d) => !d.remote).map((d) => d.host)));
   // VNVR Hubs answer the scan too; they are listed apart and connected to on the Hub page.
   const devicesFound = $derived(found.filter((f) => !f.hub));
   const hubsFound = $derived(found.filter((f) => f.hub));
@@ -89,6 +121,7 @@
       ticked = [];
       states = {};
       batchOpen = false;
+      confirming = false;
       webcam = '';
       qrError = '';
       qrDone = '';
@@ -99,18 +132,28 @@
     });
   });
 
+  let scanRun = 0;
   async function scan() {
+    const run = ++scanRun;
+    if (blocked) {
+      scanning = false;
+      return;
+    }
     scanning = true;
     scanError = '';
     states = {};
     ticked = [];
     try {
-      found = await app.core!.scan(3000);
+      const list = await (toHub ? app.core!.remoteScan(3000) : app.core!.scan(3000));
+      if (run === scanRun) found = list;
     } catch (e) {
-      scanError = errorText(e);
+      if (run === scanRun) scanError = toHub ? hubDeviceErrorText(e, false) : errorText(e);
     } finally {
-      scanning = false;
-      scanned = true;
+      // A scan of the other network, or an older one, does not end this one.
+      if (run === scanRun) {
+        scanning = false;
+        scanned = true;
+      }
     }
   }
 
@@ -133,8 +176,37 @@
     }
   }
 
-  async function submit(e: SubmitEvent) {
+  /** Adding to the Hub asks first: where it goes, and who sees it. */
+  let confirming = $state(false);
+
+  function submit(e: SubmitEvent) {
     e.preventDefault();
+    if (!toHub) return void add();
+    if (blocked) return;
+    errors = tab === 'cloud' ? validateCloud(form, provider) : validate(form);
+    submitError = '';
+    if (!Object.keys(errors).length) confirming = true;
+  }
+
+  async function addToHub() {
+    busy = true;
+    reportable = false;
+    const rtsp = tab !== 'cloud' && form.vendor === 'rtsp';
+    try {
+      const { groupId: _, ...p } = tab === 'cloud' ? toCloudParams(form, provider) : toParams(form);
+      const d = await app.core!.remoteAddDevice({ ...p, source });
+      await app.reloadDevices();
+      app.addDeviceOpen = false;
+      toast(t('{name} added to the Hub {hub}: {count, plural, one {# camera} other {# cameras}}.', { name: d.name, hub: hubName, count: d.channels.length }));
+    } catch (err) {
+      submitError = hubDeviceErrorText(err, rtsp);
+    } finally {
+      busy = false;
+      confirming = false;
+    }
+  }
+
+  async function add() {
     const cloud = tab === 'cloud';
     const local = tab === 'webcam';
     if (local && !webcam) return;
@@ -205,7 +277,7 @@
     const s = serial.replace(/\s+/g, '').toUpperCase();
     return s ? app.devices.find((d) => !d.remote && (d.cloudSerial ?? '').toUpperCase() === s) : undefined;
   }
-  const duplicate = $derived(tab === 'cloud' ? addedAs(form.serial) : undefined);
+  const duplicate = $derived(tab === 'cloud' && !toHub ? addedAs(form.serial) : undefined);
 
   /** Puts what a code holds into the form, and says what is left to do. */
   function fill(d: QrDevice) {
@@ -303,27 +375,48 @@
   </div>
 {/snippet}
 
-<Dialog open={app.addDeviceOpen} size="lg" title={t('Add device')} onclose={() => (app.addDeviceOpen = false)}>
+{#snippet passwordHelp()}{toHub ? t('Sent encrypted to the Hub and stored only there.') : t('Stored encrypted by the VNVR service on this computer.')}{/snippet}
+
+<Dialog open={app.addDeviceOpen} size="lg" title={toHub ? t('Add device to the Hub') : t('Add device')} onclose={() => (app.addDeviceOpen = false)}>
   {#snippet tabs()}
     <div class="vn-tabs" role="tablist" aria-label={t('How to add')}>
       <button id="tab-scan" role="tab" aria-selected={tab === 'scan'} aria-controls="panel-scan" tabindex={tab === 'scan' ? 0 : -1} onclick={() => selectTab('scan')} onkeydown={onTabKey}>{t('Scan network')}</button>
       <button id="tab-manual" role="tab" aria-selected={tab === 'manual'} aria-controls="panel-manual" tabindex={tab === 'manual' ? 0 : -1} onclick={() => selectTab('manual')} onkeydown={onTabKey}>{t('Enter manually')}</button>
       <button id="tab-cloud" role="tab" aria-selected={tab === 'cloud'} aria-controls="panel-cloud" tabindex={tab === 'cloud' ? 0 : -1} onclick={() => selectTab('cloud')} onkeydown={onTabKey}>{t('Via vendor cloud (P2P)')}</button>
-      {#if !isWeb}<button id="tab-webcam" role="tab" aria-selected={tab === 'webcam'} aria-controls="panel-webcam" tabindex={tab === 'webcam' ? 0 : -1} onclick={() => selectTab('webcam')} onkeydown={onTabKey}>{t('Webcam/Capture device')}</button>{/if}
+      {#if TABS.includes('webcam')}<button id="tab-webcam" role="tab" aria-selected={tab === 'webcam'} aria-controls="panel-webcam" tabindex={tab === 'webcam' ? 0 : -1} onclick={() => selectTab('webcam')} onkeydown={onTabKey}>{t('Webcam/Capture device')}</button>{/if}
     </div>
   {/snippet}
 
+  {#if hub}
+    <div class="vn-card app-add-to">
+      <div class="app-add-to__row">
+        <b id="add-to-label">{t('Add to')}</b>
+        <div class="vn-seg" role="group" aria-labelledby="add-to-label">
+          <button type="button" aria-pressed={!toHub} disabled={busy} onclick={() => setTarget('here')}>{t('This computer')}</button>
+          <button type="button" aria-pressed={toHub} disabled={busy || (!toHub && !!hubBlock)} onclick={() => setTarget('hub')}>{t('Hub {name}', { name: hub.name })}</button>
+        </div>
+      </div>
+      {#if toHub && hubBlock}
+        <div class="vn-banner vn-banner--warn" role="alert"><TriangleAlert /><div>{hubBlock}</div></div>
+      {:else}
+        <p>{toHub
+          ? t('The Hub {name} finds the device on its own network, signs in to it and keeps the login. Everyone who may see all of its cameras sees the new ones.', { name: hub.name })
+          : t('Only this computer gets the device. The Hub {name} and those who view it do not see it.', { name: hub.name })}</p>
+        {#if hubBlock}<p>{hubBlock}</p>{/if}
+      {/if}
+    </div>
+  {/if}
   {#if tab === 'scan'}
     <div id="panel-scan" role="tabpanel" aria-labelledby="tab-scan" class="vn-col">
       <div class="app-actions app-actions--end" style:align-items="center" style:flex-wrap="wrap">
-        <p style:flex-basis="100%">{t('Looks for recorders and cameras on the networks this computer is connected to. Nothing is sent outside your network.')}</p>
-        {#if devicesFound.some((f) => !added.has(f.host) && f.vendor && f.vendor !== 'rtsp' && f.activated !== false)}
+        <p style:flex-basis="100%">{toHub ? t('The Hub looks for recorders and cameras on the networks it is connected to.') : t('Looks for recorders and cameras on the networks this computer is connected to. Nothing is sent outside your network.')}</p>
+        {#if !toHub && devicesFound.some((f) => !added.has(f.host) && f.vendor && f.vendor !== 'rtsp' && f.activated !== false)}
           <button class="vn-btn vn-btn--ghost" aria-pressed={bulk} onclick={() => (bulk = !bulk)} title={t('Give several new devices their addresses at once, before adding them')}>{t('Set addresses')}</button>
         {/if}
         {#if tickable.length > 1 && !bulk}
           <button class="vn-btn vn-btn--soft" onclick={tickAll}>{allTicked ? t('Clear selection') : t('Select all')}</button>
         {/if}
-        <button class="vn-btn" onclick={scan} disabled={scanning}>
+        <button class="vn-btn" onclick={scan} disabled={scanning || blocked}>
           {#if scanning}<LoaderCircle class="app-spin" />{t('Scanning…')}{:else}<ScanSearch />{t('Scan again')}{/if}
         </button>
       </div>
@@ -359,11 +452,11 @@
           {/each}
         </div>
       {:else if scanned && !scanning && !scanError}
-        <div class="vn-card"><p>{t('No devices found. Check that this computer is on the same network, or enter the device by hand.')}</p>
+        <div class="vn-card"><p>{toHub ? t('No devices found. Check that the Hub is on the same network as the device, or enter the device by hand.') : t('No devices found. Check that this computer is on the same network, or enter the device by hand.')}</p>
           <div><button class="vn-btn vn-btn--soft" onclick={() => selectTab('manual')}>{t('Enter manually')}</button></div>
         </div>
       {/if}
-      {#if hubsFound.length && !bulk}
+      {#if hubsFound.length && !bulk && !toHub}
         <div class="vn-card app-found">
           <div class="vn-card__title">{t('VNVR Hubs on this network')}</div>
           {#each hubsFound as f (f.hub!.id)}
@@ -432,7 +525,7 @@
         <div class="vn-field">
           <label for="dev-password">{t('Password')}</label>
           <PasswordInput id="dev-password" bind:value={form.password} autocomplete="new-password" aria-describedby="dev-password-help" />
-          <span class="vn-field__help" id="dev-password-help">{t('Stored encrypted by the VNVR service on this computer.')}</span>
+          <span class="vn-field__help" id="dev-password-help">{@render passwordHelp()}</span>
         </div>
         <div class="vn-field">
           <label for="dev-name">{t('Name')}</label>
@@ -489,13 +582,13 @@
         <div class="vn-field">
           <label for="dev-password">{t('Password')}</label>
           <PasswordInput id="dev-password" bind:value={form.password} autocomplete="new-password" aria-describedby="dev-password-help" />
-          <span class="vn-field__help" id="dev-password-help">{t('Stored encrypted by the VNVR service on this computer.')}</span>
+          <span class="vn-field__help" id="dev-password-help">{@render passwordHelp()}</span>
         </div>
-        <div class="vn-field" style:grid-column={form.vendor === 'rtsp' || app.groups.length ? undefined : '1 / -1'}>
+        <div class="vn-field" style:grid-column={form.vendor === 'rtsp' || (app.groups.length && !toHub) ? undefined : '1 / -1'}>
           <label for="dev-name">{t('Name')}</label>
           <input id="dev-name" class="vn-input" placeholder={t('Optional')} bind:value={form.name} />
         </div>
-        {#if app.groups.length}
+        {#if app.groups.length && !toHub}
           <div class="vn-field" style:grid-column={form.vendor === 'rtsp' ? '1 / -1' : 'span 2'}>
             <label for="dev-group">{t('Camera group')}</label>
             <select id="dev-group" class="vn-input" bind:value={form.groupId} aria-describedby="dev-group-help">
@@ -516,25 +609,57 @@
   {/if}
 
   {#snippet footer()}
-    <button class="vn-btn vn-btn--ghost vn-btn--lg app-receive" onclick={() => app.openReceive()}><PackageOpen />{t('Receive handover')}</button>
+    {#if !toHub}<button class="vn-btn vn-btn--ghost vn-btn--lg app-receive" onclick={() => app.openReceive()}><PackageOpen />{t('Receive handover')}</button>{/if}
     <button class="vn-btn vn-btn--ghost vn-btn--lg" onclick={() => (app.addDeviceOpen = false)}>{t('Cancel')}</button>
     {#if tab !== 'scan'}
-      <button class="vn-btn vn-btn--primary vn-btn--lg" type="submit" form="add-device-form" disabled={busy || (tab === 'webcam' && !webcam)}>
-        {#if busy}<LoaderCircle class="app-spin" />{tab === 'cloud' ? t('Connecting through P2P…') : tab === 'webcam' ? t('Opening the camera…') : t('Connecting…')}{:else}{t('Add device')}{/if}
+      <button class="vn-btn vn-btn--primary vn-btn--lg" type="submit" form="add-device-form" disabled={busy || blocked || (tab === 'webcam' && !webcam)}>
+        {#if busy}<LoaderCircle class="app-spin" />{tab === 'cloud' ? t('Connecting through P2P…') : tab === 'webcam' ? t('Opening the camera…') : t('Connecting…')}{:else}{toHub ? t('Add to the Hub') : t('Add device')}{/if}
       </button>
     {:else if chosen.length && !bulk}
-      <button class="vn-btn vn-btn--primary vn-btn--lg" onclick={() => (batchOpen = true)}>{t('{count, plural, one {Add # device} other {Add # devices}}', { count: chosen.length })}</button>
+      <button class="vn-btn vn-btn--primary vn-btn--lg" disabled={blocked} onclick={() => (batchOpen = true)}>{t('{count, plural, one {Add # device} other {Add # devices}}', { count: chosen.length })}</button>
     {:else}
       <button class="vn-btn vn-btn--primary vn-btn--lg" onclick={() => selectTab('manual')}>{t('Enter manually')}</button>
     {/if}
   {/snippet}
 </Dialog>
 
-<DeviceBatch open={batchOpen} devices={chosen} bind:states onclose={batchDone} />
+<DeviceBatch open={batchOpen} devices={chosen} hub={toHub ? hubName : ''} bind:states onclose={batchDone} />
+
+<Dialog open={app.addDeviceOpen && confirming} title={t('Add this device to the Hub {hub}?', { hub: hubName })} onclose={() => !busy && (confirming = false)}>
+  <div class="vn-col">
+    <dl class="app-cfg__target">
+      <div class="vn-kv"><dt>{t('Hub')}</dt><dd>{hubName}</dd></div>
+      {#if tab === 'cloud'}
+        <div class="vn-kv"><dt>{t('Serial number')}</dt><dd class="vn-mono">{form.serial.trim()}</dd></div>
+      {:else}
+        <div class="vn-kv"><dt>{t('Address')}</dt><dd class="vn-mono">{form.vendor === 'rtsp' ? form.rtspUrl.trim() : `${form.host.trim()}${form.port.trim() ? `:${form.port.trim()}` : ''}`}</dd></div>
+      {/if}
+      <div class="vn-kv"><dt>{t('User name')}</dt><dd>{form.username.trim()}</dd></div>
+      {#if form.name.trim()}<div class="vn-kv"><dt>{t('Name')}</dt><dd>{form.name.trim()}</dd></div>{/if}
+    </dl>
+    <div class="vn-banner vn-banner--warn">
+      <TriangleAlert />
+      <div class="vn-col app-cfg__risk">
+        <span>{t('The Hub signs in to the device and stores this login. It is not kept on this computer.')}</span>
+        <span>{t('Everyone who may see all cameras of the Hub sees the new ones.')}</span>
+        <span>{t('Too many wrong tries can lock the login on the device.')}</span>
+      </div>
+    </div>
+  </div>
+  {#snippet footer()}
+    <button class="vn-btn vn-btn--ghost vn-btn--lg" disabled={busy} onclick={() => (confirming = false)}>{t('Back')}</button>
+    <button class="vn-btn vn-btn--primary vn-btn--lg" disabled={busy || blocked} onclick={addToHub}>
+      {#if busy}<LoaderCircle class="app-spin" />{t('Connecting…')}{:else}{t('Add to the Hub')}{/if}
+    </button>
+  {/snippet}
+</Dialog>
 
 <style>
   /* On the far side of the footer: another way in, not a step of this form. */
   .app-receive { margin-right: auto; }
+  .app-add-to { gap: var(--space-2); }
+  .app-add-to p { margin: 0; font-size: 13px; color: var(--ink-muted); }
+  .app-add-to__row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
   /* Two equal columns: serial | user name, password | name. */
   .app-add-error { flex-wrap: wrap; align-items: center; }
   .app-add-error > div { flex: 1; min-width: 200px; }

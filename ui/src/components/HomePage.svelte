@@ -109,12 +109,12 @@
   <button class="vn-btn vn-btn--ghost vn-btn--icon" title={t('Manage {name}', { name })} aria-label={t('Manage {name}', { name })} aria-haspopup="menu" onclick={(e) => openMenu(e, m)}><Settings2 /></button>
 {/snippet}
 
-{#snippet card(d: Device, c: Channel, m: MenuTarget, manageable: boolean)}
+{#snippet card(d: Device, c: Channel, m: MenuTarget)}
   {@const key = keyOf(d.id, c.index)}
   {@const th = thumbs[key]}
   {@const camera = d.channels.length === 1}
   {@const name = camera ? d.name : c.name}
-  <div class="app-home__card" oncontextmenu={manageable ? (e) => openMenu(e, m) : undefined} role="group" aria-label={name}>
+  <div class="app-home__card" oncontextmenu={(e) => openMenu(e, m)} role="group" aria-label={name}>
     <button class="app-home__open" onclick={() => openChannel(key)} aria-label={camera ? name : t('{name}, channel {channel}', { name: c.name, channel: c.index })}>
       <span class="app-home__thumb" class:app-home__thumb--off={!c.online}>
         {#if th && c.online}
@@ -129,9 +129,7 @@
       </span>
       <span class="app-home__name"><b>{name}</b><span>{camera ? (d.remote ? d.remote.hubName : deviceAddress(d, t).text) : `CH${String(c.index).padStart(2, '0')}`}</span></span>
     </button>
-    {#if manageable}
-      <button class="app-home__manage" title={t('Manage {name}', { name })} aria-label={t('Manage {name}', { name })} aria-haspopup="menu" onclick={(e) => openMenu(e, m)}><Settings2 size={15} /></button>
-    {/if}
+    <button class="app-home__manage" title={t('Manage {name}', { name })} aria-label={t('Manage {name}', { name })} aria-haspopup="menu" onclick={(e) => openMenu(e, m)}><Settings2 size={15} /></button>
   </div>
 {/snippet}
 
@@ -164,10 +162,10 @@
             <span class="app-home__meta">{t('{count, plural, one {# channel} other {# channels}}', { count: d.channels.length })} · {d.remote ? t('Via {name}', { name: d.remote.hubName }) : deviceAddress(d, t).text}</span>
             <span class="app-spacer"></span>
             {#if d.channels.length}<button class="vn-btn vn-btn--soft" onclick={() => openUnit(d.id)} title={t('Open on the live wall')}><Play />{t('Live')}</button>{/if}
-            {#if !d.remote}{@render manage({ unit: d.id }, d.name)}{/if}
+            {@render manage({ unit: d.id }, d.name)}
           </div>
           <div class="app-home__grid">
-            {#each d.channels as c (c.index)}{@render card(d, c, { unit: d.id, channel: c.index }, !d.remote)}{/each}
+            {#each d.channels as c (c.index)}{@render card(d, c, { unit: d.id, channel: c.index })}{/each}
           </div>
         {:else if sec.kind === 'group'}
           {@const unit = groupUnitId(sec.id)}
@@ -181,7 +179,7 @@
           </div>
           {#if sec.cameras.length}
             <div class="app-home__grid">
-              {#each sec.cameras as d (d.id)}{@render card(d, d.channels[0], { unit, camera: d.id }, true)}{/each}
+              {#each sec.cameras as d (d.id)}{@render card(d, d.channels[0], { unit, camera: d.id })}{/each}
             </div>
           {:else}
             <button class="vn-btn vn-btn--soft app-home__empty" onclick={() => app.openGroupDialog({ groupId: sec.id })}><Plus />{t('No cameras yet. Choose cameras')}</button>
@@ -193,7 +191,7 @@
             <span class="app-home__meta">{t('{count, plural, one {# camera} other {# cameras}}', { count: sec.cameras.length })}</span>
           </div>
           <div class="app-home__grid">
-            {#each sec.cameras as d (d.id)}{@render card(d, d.channels[0], { unit: d.id, camera: d.id }, !d.remote)}{/each}
+            {#each sec.cameras as d (d.id)}{@render card(d, d.channels[0], { unit: d.id, camera: d.id })}{/each}
           </div>
         {/if}
       </section>

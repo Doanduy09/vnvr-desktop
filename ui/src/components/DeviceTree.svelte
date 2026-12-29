@@ -50,7 +50,7 @@
 </script>
 
 
-{#snippet wallButtons(unit: string, name: string, keys: ChannelKey[], manageable: boolean)}
+{#snippet wallButtons(unit: string, name: string, keys: ChannelKey[])}
   {#if keys.length > 0}
     {@const only = app.wallDevice === unit}
     <button
@@ -63,7 +63,7 @@
       <Play size={13} />
     </button>
   {/if}
-  {#if manageable}{@render manage({ unit }, name)}{/if}
+  {@render manage({ unit }, name)}
   {#if keys.length > 0}
     {@const all = allOn(keys)}
     <button
@@ -84,9 +84,9 @@
   </button>
 {/snippet}
 
-{#snippet rowActions(key: ChannelKey, on: boolean, name: string, m: MenuTarget, manageable: boolean)}
+{#snippet rowActions(key: ChannelKey, on: boolean, name: string, m: MenuTarget)}
   <span class="app-tree__acts">
-    {#if manageable}{@render manage(m, name)}{/if}
+    {@render manage(m, name)}
     <button
       class="app-tree__play"
       class:app-tree__remove={on}
@@ -125,7 +125,7 @@
       <span class="app-visually-hidden">{tiles.listening === key ? `${t('Sound is on')}, ` : ''}{c.online ? t('Online') : t('Signal lost')}{on ? `, ${t('On the wall')}` : ''}</span>
       {#if on}<CircleCheck class="app-tree__tick" size={14} />{/if}
     </button>
-    {@render rowActions(key, on, d.name, { unit: inGroup && d.groupId ? groupUnitId(d.groupId) : d.id, camera: d.id }, !d.remote)}
+    {@render rowActions(key, on, d.name, { unit: inGroup && d.groupId ? groupUnitId(d.groupId) : d.id, camera: d.id })}
   </div>
 {/snippet}
 
@@ -160,7 +160,7 @@
           <ChevronDown class="app-tree__chev" size={14} />
           <span class="app-tree__text"><span class="app-tree__name">{e.group.name}</span></span>
         </button>
-        {@render wallButtons(unit, e.group.name, e.cameras.map(camKey), true)}
+        {@render wallButtons(unit, e.group.name, e.cameras.map(camKey))}
       </div>
       {#if open}
         {#each e.cameras as d (d.id)}{@render cameraRow(d, true)}{/each}
@@ -187,7 +187,7 @@
             <small>{sub(device)}</small>
           </span>
         </button>
-        {@render wallButtons(device.id, device.name, app.wallUnit(device.id)?.keys ?? [], !device.remote)}
+        {@render wallButtons(device.id, device.name, app.wallUnit(device.id)?.keys ?? [])}
       </div>
       {#if open}
         {#each e.channels as c (c.index)}
@@ -210,7 +210,7 @@
               <code>{ch(c.index)}</code>
               {#if on}<CircleCheck class="app-tree__tick" size={14} />{/if}
             </button>
-            {@render rowActions(key, on, c.name, { unit: device.id, channel: c.index }, !device.remote)}
+            {@render rowActions(key, on, c.name, { unit: device.id, channel: c.index })}
           </div>
         {/each}
       {/if}

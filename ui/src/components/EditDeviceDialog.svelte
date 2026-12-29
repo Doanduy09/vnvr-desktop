@@ -10,6 +10,7 @@
   import { app } from '../lib/app.svelte.ts';
   import { deviceErrorText } from '../lib/errors.ts';
   import { toast } from '../lib/toast.svelte.ts';
+  import { hubDeviceErrorText } from '../lib/hub.ts';
   import { VENDOR_LABELS, cloudProvider, deviceAddress, deviceKind, editFormOf, editPlan, splitRtspUrl, validateEdit, type EditErrors, type EditForm, type EditPlan } from '../lib/device-form.ts';
   import { isCamera } from '../lib/device-tree.ts';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
@@ -85,7 +86,7 @@
       close();
       toast(t('{name} saved.', { name: d.name }));
     } catch (err) {
-      saveError = deviceErrorText(err, kind === 'rtsp');
+      saveError = (device.remote ? hubDeviceErrorText : deviceErrorText)(err, kind === 'rtsp');
     } finally {
       busy = false;
     }
@@ -93,15 +94,19 @@
 
   const fieldError = (k: keyof EditForm) => (errors[k] ? t(errors[k]!) : '');
   const camera = $derived(!!device && isCamera(device));
+  // A device of the Hub: its address stays there, so an empty field keeps it.
+  const hub = $derived(device?.remote?.hubName ?? '');
 </script>
 
-<Dialog open={!!device && !plan} title={device ? t('Edit {name}', { name: device.name }) : ''} onclose={close}>
+<Dialog open={!!device && !plan} title={device ? (hub ? t('Edit {name} on the Hub', { name: device.name }) : t('Edit {name}', { name: device.name })) : ''} onclose={close}>
   {#if device}
     <form id="edit-device-form" class="vn-col" onsubmit={review} novalidate>
       <dl class="app-cfg__target">
+        {#if hub}<div class="vn-kv"><dt>{t('Hub')}</dt><dd>{hub}</dd></div>{/if}
         <div class="vn-kv"><dt>{t('Type')}</dt><dd>{kind === 'rtsp' ? t('RTSP stream address') : t(VENDOR_LABELS[device.info.vendor])}{device.info.model ? ` · ${device.info.model}` : ''}</dd></div>
         <div class="vn-kv"><dt>{t('Cameras')}</dt><dd>{device.channels.length}</dd></div>
       </dl>
+      {#if hub && kind !== 'attached'}<p class="app-edit__note">{t('The Hub does not show the address and login it uses. Fields left empty stay as they are on the Hub; a new address needs the password again.')}</p>{/if}
       <div class="vn-grid app-edit__grid">
         <div class="vn-field" class:vn-field--error={errors.name} style:grid-column="span 2">
           <label for="edit-name">{camera ? t('Camera name') : t('Device name')}</label>
@@ -111,25 +116,25 @@
         {#if kind === 'rtsp'}
           <div class="vn-field" class:vn-field--error={errors.rtspUrl} style:grid-column="span 2">
             <label for="edit-rtsp">{t('Stream address')}</label>
-            <input id="edit-rtsp" class="vn-input vn-input--mono" bind:value={form.rtspUrl} oninput={onRtspInput} aria-invalid={!!errors.rtspUrl} aria-describedby="edit-rtsp-help" autocomplete="off" spellcheck="false" />
+            <input id="edit-rtsp" class="vn-input vn-input--mono" placeholder={hub ? t('Unchanged') : undefined} bind:value={form.rtspUrl} oninput={onRtspInput} aria-invalid={!!errors.rtspUrl} aria-describedby="edit-rtsp-help" autocomplete="off" spellcheck="false" />
             <span class="vn-field__help" id="edit-rtsp-help">{fieldError('rtspUrl') || t('Enter the user name and password below, not in the address.')}</span>
           </div>
         {:else if kind === 'cloud'}
           <div class="vn-field" class:vn-field--error={errors.serial} style:grid-column="span 2">
             <label for="edit-serial">{t('Serial number')}</label>
-            <input id="edit-serial" class="vn-input vn-input--mono" bind:value={form.serial} aria-invalid={!!errors.serial} aria-describedby="edit-serial-help" autocomplete="off" spellcheck="false" />
+            <input id="edit-serial" class="vn-input vn-input--mono" placeholder={hub ? t('Unchanged') : undefined} bind:value={form.serial} aria-invalid={!!errors.serial} aria-describedby="edit-serial-help" autocomplete="off" spellcheck="false" />
             <span class="vn-field__help" id="edit-serial-help">{fieldError('serial') || t(cloudProvider(device.link)?.via ?? 'Via vendor cloud')}</span>
           </div>
         {:else if kind === 'direct'}
           <div class="vn-field" class:vn-field--error={errors.host}>
             <label for="edit-host">{t('IP address or host name')}</label>
-            <input id="edit-host" class="vn-input vn-input--mono" bind:value={form.host} aria-invalid={!!errors.host} aria-describedby="edit-host-help" autocomplete="off" spellcheck="false" />
+            <input id="edit-host" class="vn-input vn-input--mono" placeholder={hub ? t('Unchanged') : undefined} bind:value={form.host} aria-invalid={!!errors.host} aria-describedby="edit-host-help" autocomplete="off" spellcheck="false" />
             {#if errors.host}<span class="vn-field__help" id="edit-host-help">{fieldError('host')}</span>{/if}
           </div>
           <div class="vn-field" class:vn-field--error={errors.port}>
             <label for="edit-port">{t('Port')}</label>
-            <input id="edit-port" class="vn-input vn-input--mono" placeholder="80" inputmode="numeric" bind:value={form.port} aria-invalid={!!errors.port} aria-describedby="edit-port-help" />
-            <span class="vn-field__help" id="edit-port-help">{fieldError('port') || t('Leave empty for the default.')}</span>
+            <input id="edit-port" class="vn-input vn-input--mono" placeholder={hub ? t('Unchanged') : '80'} inputmode="numeric" bind:value={form.port} aria-invalid={!!errors.port} aria-describedby="edit-port-help" />
+            <span class="vn-field__help" id="edit-port-help">{fieldError('port') || (hub ? '' : t('Leave empty for the default.'))}</span>
           </div>
         {/if}
         {#if kind !== 'attached'}
@@ -137,10 +142,10 @@
           <label for="edit-user">{t('User name')}</label>
           <input id="edit-user" class="vn-input" bind:value={form.username} placeholder={t('Unchanged')} autocomplete="off" spellcheck="false" />
         </div>
-        <div class="vn-field">
+        <div class="vn-field" class:vn-field--error={errors.password}>
           <label for="edit-password">{t('Password')}</label>
-          <input id="edit-password" class="vn-input" type="password" bind:value={form.password} placeholder={t('Unchanged')} autocomplete="new-password" aria-describedby="edit-password-help" />
-          <span class="vn-field__help" id="edit-password-help">{t('Only to change the login VNVR uses. This does not change the password on the device.')}</span>
+          <input id="edit-password" class="vn-input" type="password" bind:value={form.password} placeholder={t('Unchanged')} autocomplete="new-password" aria-invalid={!!errors.password} aria-describedby="edit-password-help" />
+          <span class="vn-field__help" id="edit-password-help">{fieldError('password') || (hub ? t('Only to change the login the Hub uses. This does not change the password on the device.') : t('Only to change the login VNVR uses. This does not change the password on the device.'))}</span>
         </div>
         {/if}
         {#if camera && !device.remote}
@@ -166,12 +171,16 @@
 </Dialog>
 
 <!-- Every save asks here first: which device, what changes, old → new, and the risk. -->
-<Dialog open={!!device && !!plan} title={device ? t('Save changes to {name}?', { name: device.name }) : ''} onclose={() => !busy && (plan = null)}>
+<Dialog open={!!device && !!plan} title={device ? (hub ? t('Save changes to {name} on the Hub?', { name: device.name }) : t('Save changes to {name}?', { name: device.name })) : ''} onclose={() => !busy && (plan = null)}>
   {#if device && plan}
     <div class="vn-col">
       <dl class="app-cfg__target">
         <div class="vn-kv"><dt>{t('Device')}</dt><dd>{device.name}{device.info.model && device.info.model !== device.name ? ` · ${device.info.model}` : ''}</dd></div>
-        <div class="vn-kv"><dt>{t('Address')}</dt><dd class:vn-mono={!deviceAddress(device, t).cloud}>{kind === 'rtsp' ? device.rtspUrl : deviceAddress(device, t).text}</dd></div>
+        {#if hub}
+          <div class="vn-kv"><dt>{t('Hub')}</dt><dd>{hub}</dd></div>
+        {:else}
+          <div class="vn-kv"><dt>{t('Address')}</dt><dd class:vn-mono={!deviceAddress(device, t).cloud}>{kind === 'rtsp' ? device.rtspUrl : deviceAddress(device, t).text}</dd></div>
+        {/if}
       </dl>
       <table class="app-cfg__diff">
         <thead><tr><th>{t('Setting')}</th><th>{t('Now')}</th><th>{t('After saving')}</th></tr></thead>
@@ -179,18 +188,19 @@
           {#each plan.changes as c (c.label)}
             <tr>
               <td>{t(c.label)}</td>
-              <td class="vn-mono">{c.secret ? '••••••' : c.from || '—'}</td>
+              <td class="vn-mono">{c.secret ? '••••••' : c.from || (hub ? t('Kept on the Hub') : '—')}</td>
               <td class="vn-mono"><b>{c.secret ? t('New password') : c.to || '—'}</b></td>
             </tr>
           {/each}
         </tbody>
       </table>
+      {#if hub}<p class="app-edit__note">{t('The change is made on the Hub {hub}, for everyone who views it.', { hub })}</p>{/if}
       {#if plan.reconnects}
         <div class="vn-banner vn-banner--warn" role="alert">
           <TriangleAlert />
           <div class="vn-col app-cfg__risk">
             <b>{t('Live view of this device restarts')}</b>
-            <span>{t('VNVR first checks the new address and login with the device. If the device does not answer or refuses the login, nothing is saved.')}</span>
+            <span>{t('VNVR first checks the new address and login with the device. If the device does not answer or refuses the login, nothing is saved.')}{hub ? ` ${t('Too many wrong tries can lock the login on the device.')}` : ''}</span>
             <span>{t('A wrong address that reaches another device would show that device’s cameras under this name. Recordings already made stay where they are.')}</span>
             <span>{t('This changes only how VNVR connects. The address and password on the device itself stay as they are.')}</span>
           </div>
@@ -211,6 +221,7 @@
 <style>
   /* Two equal columns: full-width name and address, then user name | password. */
   .app-edit__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .app-edit__note { margin: 0; font-size: 13px; color: var(--ink-muted); }
   .app-edit__group { display: flex; gap: var(--space-2); align-items: center; }
   .app-edit__group select { flex: 1; min-width: 0; }
 </style>

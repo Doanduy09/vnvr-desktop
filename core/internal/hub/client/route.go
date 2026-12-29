@@ -20,8 +20,9 @@ var (
 	errNoTrack     = rpc.NewError(rpc.CodeNotFound, "Track not found")
 )
 
-// Methods forwarded to the Hub for r- devices; other methods naming an r-
-// device are refused with 1104.
+// Methods forwarded to the Hub for r- devices, besides devices.update and
+// devices.remove (manage.go); other methods naming an r- device are refused
+// with 1104.
 var forwarded = map[string]bool{
 	"live.open": true, "playback.open": true, "snapshot.get": true,
 	"recordings.search": true, "ptz.move": true, "ptz.stop": true, "ptz.preset.goto": true,
@@ -40,6 +41,8 @@ func (c *Client) wrap() {
 	if c.o.RPC == nil {
 		return
 	}
+	c.o.RPC.Handle(MethodDevicesScan, c.devicesScan)
+	c.o.RPC.Handle(MethodDevicesAdd, c.devicesAdd)
 	for _, m := range c.o.RPC.Methods() {
 		switch {
 		case m == "hello", strings.HasPrefix(m, "hub."), strings.HasPrefix(m, "settings."), strings.HasPrefix(m, "notify."), strings.HasPrefix(m, "alerts."),
@@ -92,6 +95,17 @@ func (c *Client) route(ctx context.Context, x *rpc.Session, method string, raw j
 	if !isRemote(t.DeviceID) || method == "image.save" {
 		return next(ctx, x, raw)
 	}
+	id := strings.TrimPrefix(t.DeviceID, Prefix)
+	switch method {
+	case "devices.update":
+		params := map[string]any{}
+		if err := json.Unmarshal(raw, &params); err != nil {
+			return nil, rpc.NewError(rpc.CodeInvalid, "Invalid parameters")
+		}
+		return c.deviceUpdate(ctx, x, id, params)
+	case rpc.MethodDevicesRemove:
+		return c.deviceRemove(ctx, x, id)
+	}
 	if !forwarded[method] {
 		return nil, errUnsupported
 	}
@@ -103,7 +117,7 @@ func (c *Client) route(ctx context.Context, x *rpc.Session, method string, raw j
 	if err := json.Unmarshal(raw, &params); err != nil {
 		return nil, rpc.NewError(rpc.CodeInvalid, "Invalid parameters")
 	}
-	params["deviceId"] = strings.TrimPrefix(t.DeviceID, Prefix)
+	params["deviceId"] = id
 	switch method {
 	case "live.open", "playback.open":
 		return c.open(ctx, x, s, method, params)

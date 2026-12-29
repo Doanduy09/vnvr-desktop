@@ -29,7 +29,11 @@ const CALL_TIMEOUT: Duration = Duration::from_secs(30);
 const DEVICE_CALL_TIMEOUT: Duration = Duration::from_secs(120);
 const DEVICE_METHODS: &[&str] = &[
     "devices.add",
+    "devices.update",
+    "devices.remove",
     "devices.refresh",
+    "hub.remote.devices.scan",
+    "hub.remote.devices.add",
     "diag.report",
     "live.open",
     "snapshot.get",
@@ -503,6 +507,7 @@ mod tests {
     fn device_calls_wait_longer() {
         assert_eq!(call_timeout("devices.add"), DEVICE_CALL_TIMEOUT);
         assert_eq!(call_timeout("live.open"), DEVICE_CALL_TIMEOUT);
+        assert_eq!(call_timeout("hub.remote.devices.add"), DEVICE_CALL_TIMEOUT);
         assert_eq!(call_timeout("devices.list"), CALL_TIMEOUT);
         assert_eq!(call_timeout("ai.market.install"), Duration::from_secs(3600));
         assert_eq!(call_timeout("ai.cloud.checks.test"), DEVICE_CALL_TIMEOUT);

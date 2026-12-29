@@ -214,6 +214,8 @@ Any other method returns `1002` before reaching a handler.
 | `hub.connect.forget` | → `HubStatus` |
 | `hub.handover.start` | `{maintenanceDays: 0\|7\|30\|90, installer?}` → `PairingState` |
 | `hub.remote.access.list` / `revoke` | — / `{id}` |
+| `hub.remote.devices.scan` | params and result of `discovery.scan`, run by the viewed Hub |
+| `hub.remote.devices.add` | params of `devices.add` without `groupId` (`1200` with it) → `{device}` with a `r-` id. Always adds to the Hub, never to this computer |
 | `hub.cloud*` | see [local-rpc.md](local-rpc.md#vnvr-cloud-hubcloud) |
 
 Notifications: `hub.changed`, `hub.clients.changed`, `hub.sessions.changed`, `hub.cloud.changed`.
@@ -224,7 +226,9 @@ Settings: `hub.role`, `hub.relay`, `hub.name`, `hub.remote`, `hub.discoverable`,
 - `devices.list` adds them with `id = "r-" + <id on the Hub>` and `remote: {hubId, hubName}`.
 - `live.open`/`playback.open` return a ticket of the local gateway (`mseUrl`; `webrtcUrl` empty).
 - Events get a `r-` device id and a negative event id.
-- Unsupported on remote devices (`1104`): `devices.remove/refresh`, `recording.*`, AI settings, `clip.start` on a remote track.
+- `devices.update` and `devices.remove` with a `r-` id change the device on the Hub.
+- While the Hub is online, `HubStatus.remote.manage` says whether this Client may manage its devices: `ok`, `role` (not an owner), `cameras` (an owner of some cameras only) or `version` (the Hub's VNVR is too old, before the `devices` permission). Absent when offline. The Client refuses the four calls on its own with `1002` or `1104` when it is not `ok`; the Hub checks again.
+- Unsupported on remote devices (`1104`): `devices.refresh`, `recording.*`, AI settings, `clip.start` on a remote track.
 - On network loss the core reconnects (1–60 s); playing tracks receive `stream.state` `reconnecting`, then `closed`.
 
 ## Errors

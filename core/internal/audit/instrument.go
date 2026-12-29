@@ -130,6 +130,9 @@ func (l *Log) hooks() map[string]hook {
 		},
 		rpc.MethodDevicesRemove: func(c *call) (string, string, map[string]any, bool) {
 			p, _ := decode[rpc.DeviceIDParams](c.raw)
+			if strings.HasPrefix(p.DeviceID, "r-") {
+				return "", "", nil, false // a device of another Hub: hub/client records it with its name
+			}
 			return KindDeviceRemove, target(p.DeviceID, 0, c.before), map[string]any{"deviceId": p.DeviceID}, true
 		},
 		rpc.MethodDevicesChannelsSet: func(c *call) (string, string, map[string]any, bool) {

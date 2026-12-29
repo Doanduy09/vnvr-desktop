@@ -73,6 +73,37 @@ Trên điện thoại, mở **Cài đặt**, bấm tên Hub rồi kéo xuống p
 
 Muốn dùng chính điện thoại làm camera của Hub, xem [Dùng điện thoại làm camera](phone-camera.md).
 
+## Quản lý thiết bị của Hub từ máy tính khác
+
+Máy tính đã ghép có vai trò **Chủ sở hữu** và được xem tất cả camera cũng thêm, sửa, gỡ được thiết bị trên Hub, từ bất cứ đâu. Việc quét và đăng nhập do Hub làm; mật khẩu được lưu trên Hub, không lưu trên máy này.
+
+Mở **Hub › Kết nối Hub khác**, kéo xuống phần **Thiết bị trên Hub**.
+
+### Thêm thiết bị
+
+1. Bấm **Thêm thiết bị vào Hub**. Ở mục **Thêm vào**, kiểm tra đang chọn **Hub <tên>**:
+   - **Hub <tên>**: thiết bị nằm trên Hub. Mọi người được xem tất cả camera của Hub đều thấy camera mới.
+   - **Máy này**: thiết bị chỉ có trên máy này; Hub và những người xem qua Hub không thấy.
+2. Hub quét mạng của nó. Chọn một thiết bị, hoặc đánh dấu nhiều thiết bị để thêm bằng cùng một tài khoản. Nếu không thấy, dùng **Nhập thủ công** với địa chỉ nhìn từ phía Hub, hoặc thẻ **Qua đám mây hãng (P2P)**.
+3. Nhập tên đăng nhập và mật khẩu của thiết bị rồi xác nhận. Nhập sai nhiều lần, thiết bị có thể khóa tài khoản.
+
+### Sửa hoặc gỡ
+
+Bấm nút tùy chỉnh của thiết bị thuộc Hub, ở trang Hub hoặc trong danh sách thiết bị:
+
+- **Sửa trên Hub**: ô để trống thì giữ nguyên như trên Hub. Đổi địa chỉ thì phải nhập lại mật khẩu.
+- **Gỡ khỏi Hub**: xóa thiết bị, các camera của nó và tài khoản đã lưu khỏi Hub, với tất cả mọi người. Không hoàn tác được.
+
+### Khi không thấy các nút này
+
+VNVR hiện lý do ngay tại chỗ:
+
+- **Bạn không phải Chủ sở hữu, hoặc chỉ được xem một số camera**: đổi quyền trên Hub, ở mục **Thiết bị đã ghép**.
+- **Chưa kết nối được với Hub**: chờ Hub trực tuyến.
+- **Hub đang dùng bản VNVR cũ**: cập nhật VNVR trên Hub.
+
+Nhóm camera, dùng webcam của máy tính và đổi địa chỉ IP của chính thiết bị thì làm trên máy Hub.
+
 ## Trên máy khách
 
 Sau khi ghép, camera của Hub hiện trong danh sách thiết bị với nhãn "Qua <tên Hub>", và xem được ở Trực tiếp, Sự kiện, và Xem lại nếu quyền cho phép. Mật khẩu camera vẫn chỉ nằm trên máy Hub.

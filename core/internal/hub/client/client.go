@@ -46,6 +46,8 @@ type Options struct {
 	// OnDirect is told the Hub's direct addresses after each connection, to
 	// be saved for the next start. Optional.
 	OnDirect func(hubID string, addrs []string)
+	// Audit records what this computer's user changed on the Hub. Optional.
+	Audit func(ctx context.Context, a rpc.Actor, kind, target string, detail map[string]any)
 	// ForceRelay uses TURN only (VNVR_HUB_FORCE_RELAY=1), for testing.
 	ForceRelay bool
 	TicketTTL  time.Duration
@@ -124,6 +126,9 @@ func (c *Client) Status() *rpc.RemoteHub {
 		}
 		for _, p := range c.hello.Perms {
 			st.Perms = append(st.Perms, string(p))
+		}
+		if c.sess != nil {
+			st.Manage = manageState(c.hello)
 		}
 	}
 	if st.State == "" {
@@ -347,15 +352,9 @@ func (c *Client) refreshDevices(ctx context.Context, s *session.Session) {
 		return
 	}
 	c.mu.Lock()
-	ref := &model.RemoteRef{HubID: s.Hello.HubID, HubName: s.Hello.HubName}
-	if ref.HubName == "" && c.link != nil {
-		ref.HubName = c.link.HubName
-	}
+	ref := c.hubRef(s)
 	for i := range r.Devices {
-		r.Devices[i].ID = Prefix + r.Devices[i].ID
-		r.Devices[i].Host, r.Devices[i].Port, r.Devices[i].RTSPURL = "", 0, ""
-		r.Devices[i].CloudSerial = ""
-		r.Devices[i].Remote = ref
+		localDevice(&r.Devices[i], ref)
 	}
 	c.devices = r.Devices
 	c.mu.Unlock()
@@ -373,6 +372,7 @@ func recode(in any, out any) error {
 func (c *Client) onNotify(ctx context.Context, s *session.Session, n rpc.Notification) {
 	switch n.Method {
 	case rpc.NotifyDevicesChanged:
+		c.accessChanged(s, n.Params)
 		go c.refreshDevices(ctx, s)
 	case rpc.NotifyEventsNew:
 		var ev rpc.EventNotice

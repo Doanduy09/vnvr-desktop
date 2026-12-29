@@ -73,6 +73,37 @@ Empty fields keep what the Hub has. Changing the **Address** asks for the passwo
 
 To use the phone itself as a camera of the Hub, see [Use a phone as a camera](phone-camera.md).
 
+## Managing the Hub's devices from another computer
+
+A paired computer with the **Owner** role that may see all cameras can add, change and remove the Hub's devices too, from anywhere. The Hub does the scanning and signs in; passwords are saved on the Hub, not on this computer.
+
+Open **Hub › Connect to another Hub** and scroll down to **Devices on the Hub**.
+
+### Adding a device
+
+1. Click **Add device to the Hub**. At **Add to**, check that **Hub <name>** is chosen:
+   - **Hub <name>**: the device goes on the Hub. Everyone who may see all cameras of the Hub sees the new ones.
+   - **This computer**: only this computer gets the device; the Hub and those who view it do not see it.
+2. The Hub scans its own network. Choose a device, or tick several to add them with one login. If it is not listed, use **Enter manually** with the address as seen from the Hub, or the **Via vendor cloud (P2P)** tab.
+3. Enter the device's username and password, then confirm. Too many wrong tries can lock the login on the device.
+
+### Changing or removing
+
+Click the settings button of a Hub's device, on the Hub page or in the device list:
+
+- **Edit on the Hub**: empty fields keep what the Hub has. Changing the address asks for the password again.
+- **Remove from the Hub**: deletes the device, its cameras and the saved login from the Hub, for everyone. This cannot be undone.
+
+### When the actions are not there
+
+VNVR says why in their place:
+
+- **Your access is not Owner, or covers only some cameras**: change it on the Hub, under **Paired devices**.
+- **The Hub is not connected**: wait until it is online.
+- **The Hub runs an older VNVR**: update VNVR on the Hub.
+
+Groups, sharing a computer's webcam and changing a device's own IP address are done on the Hub computer itself.
+
 ## On the client
 
 Once paired, the Hub's cameras appear in the device list as "Via <Hub name>", and play in Live, Events, and Playback when the access allows. Camera passwords stay on the Hub computer only.

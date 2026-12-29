@@ -5,6 +5,9 @@
 //
 // Demo rules: a link containing "expired" is refused as used or expired, one
 // containing "reject" is rejected on the Hub, any other vnvr://pair link pairs.
+// The link pairs as an operator; one containing "owner" as an owner who can
+// manage the Hub's devices, "owner-some" as an owner of some cameras only, and
+// "owner-old" with a Hub whose VNVR is too old for that.
 // VNVR Cloud: the free plan shows 4.2 of 5 GB used; a licence key "vnvr1.…"
 // switches to Cloud (one containing "expired" or "other" is refused), and
 // __vnvrMock.hub.cloudFull() uses up the free quota.
@@ -14,6 +17,9 @@ import {
   CLOUD_RELAY_URL,
   ErrorCode,
   type AccessEntry,
+  type AddDeviceParams,
+  type DeviceUpdate,
+  type Found,
   type Device,
   type HubChan,
   type HubClient,
@@ -55,6 +61,12 @@ const EMAIL_KEY = 'mock.hub.email';
 const GB = 1e9;
 
 const HUB_ID = 'k7q2m4x9a3b5c8d1';
+/** What the Hub's scan finds: its network is not this computer's. */
+const HUB_FOUND: Found[] = [
+  { via: 'dhip', vendor: 'dahua', host: '192.168.50.21', port: 80, mac: '02:00:00:00:50:21', model: 'NVR-8', interface: 'en0' },
+  { via: 'sadp', vendor: 'hikvision', host: '192.168.50.31', port: 80, mac: '02:00:00:00:50:31', model: 'IPC-4MP', interface: 'en0', activated: true },
+  { via: 'onvif', vendor: 'onvif', host: '192.168.50.32', port: 80, model: 'IPC-5MP', interface: 'en0' },
+];
 const ROLES: HubRole[] = ['owner', 'operator', 'viewer'];
 
 export class MockHub {
@@ -72,12 +84,22 @@ export class MockHub {
   private login?: { url: string; code: string; expires: string };
   freeUsed = 4.2 * GB;
   private pairGen = 0;
+  /** Why an owner cannot manage the Hub's devices (demo links). */
+  private access?: 'cameras' | 'version';
   /** Set by the mock core: pairings made while it is on are tagged "installer". */
   installerMode?: () => boolean;
   private sessionSeq = 0;
   private readonly h: HubHost;
   /** Set by the mock core: records an audit entry. */
   onAudit: (kind: string, target?: string, detail?: Record<string, unknown>) => void = () => {};
+  /** The Hub's cameras and recorders (ids as on the Hub). */
+  private hubDevices: Device[] = [
+    {
+      id: 'dhome1', name: 'Home NVR', host: '192.168.50.10', port: 80,
+      info: { vendor: 'dahua', model: 'NVR', channelCount: 4 },
+      channels: [1, 2, 3, 4].map((i) => ({ ...makeChannel(i, ['Gate', 'Garage', 'Kitchen', 'Backyard'][i - 1]), hasPtz: false })),
+    },
+  ];
   /** The Hub's other devices, as its owner sees them from this computer (client role). */
   private remoteAccess: AccessEntry[] = [
     { id: 'i9n2s4t6a8l1l3e5', name: 'Installer laptop', platform: 'desktop', role: 'operator', access: 'maintenance', expiresAt: Math.floor(Date.now() / 1000) + 30 * 86400, pairedAt: Math.floor(Date.now() / 1000) - 86400, online: false },
@@ -120,13 +142,71 @@ export class MockHub {
     if (this.role !== 'client' || !this.remote || this.remote.state === 'revoked') return [];
     const online = this.remote.state === 'online';
     const ref = { hubId: this.remote.hubId, hubName: this.remote.name };
-    return [
-      {
-        id: 'r-dhome1', name: 'Home NVR', host: '', port: 0, remote: ref,
-        info: { vendor: 'dahua', model: 'NVR', channelCount: 4 },
-        channels: [1, 2, 3, 4].map((i) => ({ ...makeChannel(i, ['Gate', 'Garage', 'Kitchen', 'Backyard'][i - 1]), online, hasPtz: false })),
-      },
-    ];
+    // As the core: the r- id, and nothing of how the Hub reaches the device.
+    return this.hubDevices.map(({ rtspUrl: _u, cloudSerial: _s, ...d }) => ({
+      ...structuredClone(d), id: `r-${d.id}`, host: '', port: 0, remote: ref,
+      channels: d.channels.map((c) => ({ ...c, online: c.online && online })),
+    }));
+  }
+
+  private managed(): void {
+    if (this.role !== 'client' || this.remote?.state !== 'online') throw new RpcError(ErrorCode.Unreachable, 'The Hub is not connected');
+    if (this.remote.manage === 'ok') return;
+    if (this.remote.manage === 'version') throw new RpcError(ErrorCode.Unsupported, 'The Hub runs an older VNVR that cannot do this. Update VNVR on the Hub');
+    throw new RpcError(ErrorCode.Forbidden, 'Only an owner of the Hub can manage its devices');
+  }
+
+  private hubDevice(id: string): Device {
+    const d = this.hubDevices.find((x) => `r-${x.id}` === id);
+    if (!d) throw new RpcError(ErrorCode.NotFound, 'Device not found');
+    return d;
+  }
+
+  /** devices.update of an r- device: password "wrong" is refused, 10.255.x does not answer. */
+  updateDevice(p: DeviceUpdate): Device {
+    this.managed();
+    const d = this.hubDevice(p.deviceId);
+    const moved = p.host !== undefined || p.port !== undefined || p.rtspUrl !== undefined || p.serial !== undefined;
+    if (moved && !p.password) throw new RpcError(ErrorCode.Invalid, 'Enter the password again to change the address');
+    this.checkLogin(p.host ?? '', p.password);
+    if (p.name) {
+      d.name = p.name;
+      if (d.channels.length === 1) d.channels[0].name = p.name;
+    }
+    if (p.host) d.host = p.host;
+    if (p.port) d.port = p.port;
+    this.h.emit({ method: 'devices.changed' });
+    return this.remoteDevices().find((x) => x.id === p.deviceId)!;
+  }
+
+  removeDevice(id: string): void {
+    this.managed();
+    this.hubDevice(id);
+    this.hubDevices = this.hubDevices.filter((x) => `r-${x.id}` !== id);
+    this.h.emit({ method: 'devices.changed' });
+  }
+
+  private checkLogin(host: string, password?: string): void {
+    if (password === 'wrong') throw new RpcError(ErrorCode.DeviceAuth, 'Wrong user name or password.');
+    if (host.startsWith('10.255.')) throw new RpcError(ErrorCode.Unreachable, 'Cannot connect to the device.');
+  }
+
+  private addToHub(p: AddDeviceParams): Device {
+    this.managed();
+    if (p.groupId) throw new RpcError(ErrorCode.Invalid, 'Camera groups are not shared with the Hub');
+    if (p.host && this.hubDevices.some((d) => d.host === p.host)) throw new RpcError(ErrorCode.Invalid, 'Device already added');
+    this.checkLogin(p.host, p.password);
+    const found = HUB_FOUND.find((f) => f.host === p.host);
+    const count = p.link || found?.model?.includes('NVR') ? 8 : 1;
+    const id = `h${++this.sessionSeq}${Date.now().toString(36)}`;
+    const name = p.name || found?.model || p.host || 'NVR';
+    this.hubDevices.push({
+      id, name, host: p.host, port: p.port ?? 80, ...(p.link ? { link: p.link, cloudSerial: p.serial } : {}),
+      info: { vendor: p.vendor || 'onvif', model: found?.model, channelCount: count },
+      channels: Array.from({ length: count }, (_, i) => makeChannel(i + 1, count === 1 ? name : `Camera ${i + 1}`)),
+    });
+    this.h.emit({ method: 'devices.changed' });
+    return this.remoteDevices().at(-1)!;
   }
 
   cloud(): HubCloud {
@@ -375,9 +455,10 @@ export class MockHub {
         hubId: l.hub,
         name: l.name || 'VNVR Hub',
         state: 'connecting',
-        role: l.handover ? 'owner' : 'operator',
+        role: l.handover || p.link.includes('owner') ? 'owner' : 'operator',
         ...(l.handover ? { handover: { at: iso(0), ...(l.handover.installer ? { installer: l.handover.installer } : {}), ...(md ? { maintenanceUntil: iso(md * 864e5) } : {}) } } : {}),
       };
+      this.access = p.link.includes('owner-old') ? 'version' : p.link.includes('owner-some') ? 'cameras' : undefined;
       if (l.handover && !md) this.remoteAccess = this.remoteAccess.filter((a) => a.self);
       this.onAudit('hub.connect', l.hub, { name: this.remote.name, role: this.remote.role, handover: l.handover ? true : undefined });
       this.h.save(REMOTE_KEY, JSON.stringify(this.remote));
@@ -400,6 +481,12 @@ export class MockHub {
       this.onAudit('hub.clientRevoke', p.id, { name: a.name, remote: true });
       return {};
     },
+    'hub.remote.devices.scan': async () => {
+      this.managed();
+      await new Promise((r) => setTimeout(r, 1200));
+      return { found: structuredClone(HUB_FOUND) };
+    },
+    'hub.remote.devices.add': (p: AddDeviceParams) => ({ device: this.addToHub(p) }),
     'hub.connect.forget': () => {
       this.remote = null;
       this.h.save(REMOTE_KEY, '');
@@ -458,7 +545,7 @@ export class MockHub {
     this.remote = { ...this.remote, state: 'connecting', error: undefined };
     this.h.later(1200, () => {
       if (this.role !== 'client' || !this.remote || this.remote.state === 'revoked') return;
-      this.remote = { ...this.remote, state: 'online', path: 'p2p' };
+      this.remote = { ...this.remote, state: 'online', path: 'p2p', manage: this.remote.role !== 'owner' ? 'role' : (this.access ?? 'ok') };
       this.changed();
       this.h.emit({ method: 'devices.changed' });
     });

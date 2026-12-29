@@ -14,6 +14,8 @@ const CLOUD_MESSAGES = new Set([
   'The camera did not answer. It checks the password before it connects: check the user name and password (the safety code on the label, unless you changed it), and that the camera is online.',
 ]);
 
+export const isCloudMessage = (m: string): boolean => CLOUD_MESSAGES.has(m);
+
 // The core's other sentences that say more than their code does.
 const RTSP_DIGEST = 'The camera only accepts SHA-256 sign-in for video, which VNVR cannot play yet. In the camera\'s settings, set RTSP authentication to MD5 (digest), then try again.';
 

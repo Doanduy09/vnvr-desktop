@@ -1227,6 +1227,16 @@ export class CoreClient {
     await this.call('hub.remote.access.revoke', { id });
   }
 
+  /** Like scan, on the networks of the Hub this computer views. */
+  async remoteScan(timeoutMs?: number): Promise<Found[]> {
+    return (await this.call('hub.remote.devices.scan', timeoutMs === undefined ? {} : { timeoutMs })).found ?? [];
+  }
+
+  /** Adds a device to that Hub, not to this computer: the Hub signs in and keeps the login. */
+  async remoteAddDevice(p: AddDeviceParams): Promise<Device> {
+    return (await this.call('hub.remote.devices.add', stripEmpty(p))).device;
+  }
+
   // ---- Installer mode ----
 
   async updateDevice(p: DeviceUpdate): Promise<Device> {
