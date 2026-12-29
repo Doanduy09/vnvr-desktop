@@ -15,7 +15,7 @@
   import type { Snippet } from 'svelte';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import { t } from '../lib/i18n.svelte.ts';
-  import { guard } from '../lib/guard.svelte.ts';
+  import { clipCopy, guard } from '../lib/guard.svelte.ts';
   import { app } from '../lib/app.svelte.ts';
   import { aiErrorText } from '../lib/ai-text.ts';
   import { aiCams, aiOn } from '../lib/ai-cams.svelte.ts';
@@ -63,6 +63,16 @@
     asking = { deviceId: camera.deviceId, channel: camera.channel, name };
   }
 
+  /** Asked before clips get a copy with boxes. */
+  let askCopy = $state(false);
+  function toggleCopy(e: Event & { currentTarget: HTMLInputElement }) {
+    if (!e.currentTarget.checked) return void (clipCopy.on = false);
+    // On only after the question.
+    e.currentTarget.checked = false;
+    close();
+    askCopy = true;
+  }
+
   let button = $state<HTMLButtonElement>();
   let pop = $state<HTMLDivElement>();
   const close = () => pop?.hidePopover();
@@ -102,6 +112,12 @@
       {/each}
     </ul>
     {#if allNo}<p class="gm-note gm-note--all">{allNo.no}{#if allNo.go}{' '}<button class="gm-link" onclick={allNo.go}>{t('Set up')}</button>{/if}</p>{/if}
+    {#if clipCopy.possible}
+      <label class="gm-ai gm-copy">
+        <span><b>{t('Clips with AI boxes')}</b><small>{t('Each clip gets a second file with what is shown here drawn on it.')}</small></span>
+        <span class="vn-switch"><input type="checkbox" role="switch" checked={clipCopy.on} aria-label={t('Clips with AI boxes')} onchange={toggleCopy} /><span class="vn-switch__track"></span></span>
+      </label>
+    {/if}
     {@render more?.(close)}
   </div>
 </div>
@@ -115,6 +131,16 @@
   {/snippet}
 </Dialog>
 
+<Dialog open={askCopy} size="sm" title={t('Save clips with AI boxes?')} onclose={() => (askCopy = false)}>
+  <p>{t('Each clip you record from live video is saved as now, unchanged. When you stop, VNVR also makes a second file, ending in ‑AI, with the boxes, names, plates, lines and zones shown under Monitoring.')}</p>
+  <p>{t('That file marks people and vehicles and spells out their plates. Look at it before you share it, and share it only with those who may see this.')}</p>
+  <p>{t('Making it takes time and keeps this computer busier. It stays on until you turn it off or close VNVR.')}</p>
+  {#snippet footer()}
+    <button class="vn-btn" onclick={() => (askCopy = false)}>{t('Cancel')}</button>
+    <button class="vn-btn vn-btn--primary" onclick={() => { clipCopy.on = true; askCopy = false; }}>{t('Turn on')}</button>
+  {/snippet}
+</Dialog>
+
 <style>
   .gm { display: flex; align-items: center; gap: var(--space-2); }
   .gm-more { padding-inline: 4px; gap: 4px; margin-left: calc(-1 * var(--space-1)); }
@@ -122,6 +148,7 @@
   .gm-pop ul { list-style: none; margin: var(--space-2) 0 0; padding: var(--space-2) 0 0; border-top: 1px solid var(--line-100); display: flex; flex-direction: column; gap: var(--space-2); }
   .gm-ai { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-3); padding-bottom: var(--space-3); border-bottom: 1px solid var(--line-100); cursor: pointer; }
   .gm-ai > span:first-child { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+  .gm-copy { margin: var(--space-3) 0 0; padding: var(--space-3) 0 0; border-top: 1px solid var(--line-100); border-bottom: 0; }
   .gm-ai small { font-size: 11px; color: var(--ink-muted); }
   .gm-row { display: flex; align-items: center; gap: var(--space-2); cursor: pointer; }
   .gm-row--no { color: var(--ink-muted); cursor: default; }

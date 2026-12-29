@@ -191,6 +191,8 @@ type App struct {
 
 	clipMu sync.Mutex
 	clips  map[string]*clip
+	boxes  boxCopies  // copies of clips with the AI's boxes
+	scenes seenScenes // where the last objects were seen
 
 	// streamMu serialises Ensure/Remove so idle removal never races a new open.
 	streamMu sync.Mutex
@@ -352,6 +354,7 @@ func (a *App) Register(s *rpc.Server) {
 	s.Handle(rpc.MethodRecordingsFind, a.recordingsSearch)
 	s.Handle(rpc.MethodPlaybackOpen, a.playbackOpen)
 	s.Handle(rpc.MethodClipStart, a.clipStart)
+	s.Handle(rpc.MethodClipBoxesCancel, a.clipBoxesCancel)
 	s.Handle(rpc.MethodClipStop, a.clipStop)
 	s.Handle(rpc.MethodImageSave, a.imageSave)
 	s.Handle(rpc.MethodSettingsGet, a.settingsGet)
@@ -387,6 +390,7 @@ func (a *App) Register(s *rpc.Server) {
 // stream now.
 func (a *App) Close() {
 	a.closeReceive()
+	a.boxes.close()
 	a.endTalks("")
 	a.folStop()
 	a.folWG.Wait()

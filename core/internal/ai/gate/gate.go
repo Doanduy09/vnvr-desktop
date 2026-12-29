@@ -405,6 +405,10 @@ func (s *Store) DeleteVehicle(ctx context.Context, id int64) error {
 	return err
 }
 
+// Find is the vehicle of list that a plate read by a camera is, nil when it
+// is not listed.
+func Find(list []Vehicle, text string) *Vehicle { return vehicleFor(list, plate.Normalize(text), nil) }
+
 // vehicleFor is the listed vehicle a plate is (exactly, or with only
 // look-alike characters different), or nil.
 func vehicleFor(list []Vehicle, text string, alts []string) *Vehicle {

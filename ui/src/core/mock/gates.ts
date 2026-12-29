@@ -66,7 +66,7 @@ const FLEET: Omit<FleetVehicle, 'id'>[] = [
 export class MockGates {
   now = () => Date.now();
   private gates: Gate[] = [];
-  private fleet: FleetVehicle[] = [];
+  fleet: FleetVehicle[] = [];
   private visits: Visit[] = [];
   private seq = 0;
   private fleetSeq = 0;

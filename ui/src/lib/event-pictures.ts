@@ -48,10 +48,32 @@ export function appearancePicture(core: CoreClient, id: number): Promise<string 
   return cached(scanCache, id, (i) => core.appearancePicture(i));
 }
 
+const violationCache = new Map<number, Promise<string | null>>();
+
+/** The frame of a violation (ai.violations.picture). */
+export function violationPicture(core: CoreClient, id: number): Promise<string | null> {
+  return cached(violationCache, id, (i) => core.violationPicture(i));
+}
+
+const sceneCache = new Map<number, Promise<string | null>>();
+const sceneBox = new Map<number, number[]>();
+
+/** The camera's whole view when an object was seen best (ai.seen.scene), and the object in it. */
+export async function seenScene(core: CoreClient, id: number): Promise<{ url: string; box: number[] } | null> {
+  const url = await cached(sceneCache, id, async (i) => {
+    const s = await core.seenScene(i);
+    sceneBox.set(i, s.box);
+    return s;
+  });
+  const box = sceneBox.get(id);
+  return url && box ? { url, box } : null;
+}
+
 /** Drops every picture kept here: some of them were deleted. */
 export function forgetPictures(): void {
-  for (const c of [cache, scanCache]) {
+  for (const c of [cache, scanCache, violationCache, sceneCache]) {
     for (const p of c.values()) void p.then((u) => u && URL.revokeObjectURL(u));
     c.clear();
   }
+  sceneBox.clear();
 }

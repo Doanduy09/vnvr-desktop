@@ -5,7 +5,8 @@
   import { app } from '../lib/app.svelte.ts';
   import { adjusted } from '../lib/counting.ts';
   import PencilLine from '@lucide/svelte/icons/pencil-line';
-  import { boxTrim, guard, guardBar, setBoxTrim, type GuardLayer } from '../lib/guard.svelte.ts';
+  import { boxTrim, clipCopy, guard, guardBar, setBoxTrim, type GuardLayer } from '../lib/guard.svelte.ts';
+  import { clipWords } from '../lib/clip-words.ts';
   import { boxesAt, push, type Sample } from '../lib/box-delay.ts';
   import { displayPlate } from '../lib/plates.ts';
   import { linesOutside } from '../lib/zones.ts';
@@ -14,7 +15,7 @@
   import Settings2 from '@lucide/svelte/icons/sliders-horizontal';
   import { moduleLabel } from '../lib/modules.ts';
   import { classLabel } from '../lib/event-labels.ts';
-  import type { AIChannelState, AIModule, AISettings, AITrackBox } from '../core/index.ts';
+  import type { AIChannelState, AIModule, AISettings, AITrackBox, ClipBoxes } from '../core/index.ts';
   import { PlateFeed, type PlateLine } from '../lib/plate-feed.ts';
   import PlateFloat from './PlateFloat.svelte';
   import GuardMenu, { type GuardChoice } from './GuardMenu.svelte';
@@ -100,11 +101,27 @@
       make('count', t('Counting lines and totals'), () => (!on('count') ? { no: off('count'), go: toAI('vehicles') } : !lines.length ? { no: t('No counting line drawn.'), go: toAI('cameras') } : null)),
       make('plates', t('Plates just read'), () => (!chan?.readPlates ? { no: t('This camera does not read plates.'), go: toAI('cameras') } : null)),
       make('zones', t('Zones'), () => (!areas.length ? { no: t('No zone drawn.'), go: toAI('cameras') } : null)),
-      make('events', t('Latest detections'), () => null),
+      make('events', t('Detections column on the right'), () => null),
     ];
   });
   /** Chosen and possible. */
   const shows = $derived(new Set(choices.filter((c) => !c.no && guard[c.id]).map((c) => c.id)));
+
+  /** What a clip's copy gets drawn on it: what shows here now. Null: nothing can. */
+  export async function clipBoxes(): Promise<ClipBoxes | null> {
+    if (!clipCopy.on || !guard.on || !chan?.enabled || !settings) return null;
+    const on = shows;
+    const drawn = zones.filter((z) => on.has(z.type === 'line' ? 'count' : 'zones'));
+    return {
+      people: on.has('person'),
+      vehicles: on.has('vehicle'),
+      others: on.has('other'),
+      zones: drawn.map((z) => ({ line: z.type === 'line', points: z.points.map((p): [number, number] => [p.x, p.y]) })),
+      trimMs: Math.round(trim * 1000),
+      plates: on.has('plates'),
+      ...(await clipWords(settings.config.kinds ?? [])),
+    };
+  }
 
   /** Why nothing is drawn, '' while the camera is analysed. */
   const why = $derived.by(() => {

@@ -39,9 +39,45 @@ Click the word **Monitoring** beside the switch to choose what to show:
 
 - **AI for this camera:** turns AI on or off for the camera you are watching; in the grid, for the selected one. VNVR asks before turning it off, because the camera then does not count, read plates or alert. Past results and settings are kept, and recording is not affected.
 - **Plates just read:** each new plate floats up at the bottom left of the picture with the kind of vehicle, and stays for about 20 seconds. One camera alone shows up to 5 plates, the grid up to 3. Very small tiles show none.
-- **People**, **Vehicles**, **Counting lines and totals**, **Zones:** show or hide each kind. A greyed entry says why below it.
+- **People**, **Vehicles**, **Other objects**, **Counting lines and totals**, **Zones:** show or hide each kind. A greyed entry says why below it.
 
 Boxes on many cameras at once take more processing power. Turn on AI, draw counting lines and turn on plate reading on the **Monitor** page: see [Events and AI](events-and-ai.md).
+
+### Detections column on the right
+
+People and vehicles that go past the cameras on screen appear at once in a column on the right, newest first. Turn on **Monitoring**, click the word **Monitoring** and choose **Detections column on the right**. The picture shrinks to make room. In the grid the column covers every camera on screen with AI on; with one camera shown alone, only that camera.
+
+- **Search and filter:** type part of a plate, or the name of a known vehicle or person. The button beside it opens the filters: kind, violations and day. VNVR searches every stored detection of the cameras on screen.
+- **In view now:** somebody or something the camera sees right now.
+- **A card with a plate:** the picture of the plate and what was read. Only on cameras that read plates.
+- **Close the column.** Open it again from the **Monitoring** menu.
+- The icon before the name tells a person, motorbike, car, truck, bus, bicycle and violation apart.
+- The column shows at most the newest 100. Choose 50, 100 or 200 at **Show at most** in the filters. Older ones can still be found by searching.
+- While you point at the column or have scrolled down, the list stays still. A button says how many new ones there are; press it to go back to the top.
+
+Click a card for the details. The ↑ and ↓ keys go to the detection above or below:
+
+- The **plate**, its picture and how sure the reading is. Without one, VNVR says whether it was unreadable or the camera does not read plates.
+- **Where and when:** camera, device, first and last seen, and the counting line crossed.
+- **Add to known vehicles:** gives the vehicle a name and group. Check the plate against the picture before saving. A vehicle already on the list does not have this button.
+- **Watch the recording** of that moment. The camera must have been recorded, on the recorder or on this computer.
+
+**Whole view of the camera** is the moment the person or vehicle was seen best, with a box around it. VNVR keeps this picture only for about the latest 200 detections, until VNVR closes.
+
+The details also name a known person, the colours worn and the rule that was broken, if any. All of this is found by the computer and may be wrong.
+
+### Clips with AI boxes
+
+To share or demonstrate what the AI sees, VNVR can make a second copy of a clip with the boxes, names, plates, lines and zones drawn on the picture. The plates just read float up at the bottom left, the lit **AI** sign is at the top right, and the VNVR logo with vnvr.app is at the bottom in the middle.
+
+1. Turn on **Monitoring**, click the word **Monitoring** and choose what to show.
+2. Turn on **Clips with AI boxes**. VNVR asks before turning it on.
+3. Record as usual. When you stop, VNVR also makes a file ending in `-AI.mp4`, in the same folder as the clip. The message at the bottom of the window shows how far it is.
+
+- The clip itself is unchanged, with nothing drawn on it. As evidence, use that one.
+- The copy marks people and vehicles and spells out their plates. Look at it before you share it, and share it only with those who may see it.
+- It works for clips recorded from live video, on cameras with AI on. If the AI saw nothing during the clip, there is no copy.
+- The option is off again after you close VNVR. If it is not in the menu, this computer cannot make the copy.
 
 ### HD and SD
 
@@ -79,7 +115,7 @@ The **GPU** meter is there only on a computer with a graphics card or chip. On W
 Show one camera alone to see the tabs under it: **Camera**, **Playback**, **Events**, **AI** and **Settings**. The Camera tab has its device, channel, model, address and the stream shown. These actions are beside the tabs or in that tab:
 
 - **Snapshot:** saves a picture of the current frame.
-- **Record:** starts and stops an MP4 clip from the live picture.
+- **Record:** starts and stops an MP4 clip from the live picture. For a second copy with the AI boxes drawn on it, see [Clips with AI boxes](#clips-with-ai-boxes).
 - **Control (PTZ):** for cameras that can move. Hold a button to move; the camera stops when you let go. The house button is preset 1; buttons 1–8 are presets. The arrow keys and + / − also move the selected camera.
 - **Detect people and vehicles**, **Record this camera:** see [Events and AI](events-and-ai.md) and [Recording](recording.md).
 

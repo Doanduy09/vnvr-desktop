@@ -241,6 +241,7 @@ func (a *App) storagePicturesClear(ctx context.Context, x *rpc.Session, raw json
 func (a *App) clearPictures(who rpc.Actor, p rpc.StoragePicturesClearParams) {
 	defer a.folWG.Done()
 	st := &a.storage
+	a.scenes.forget()
 	res, err := st.store.Clear(a.folCtx, p.Kinds, p.Before, func(r pictures.Result) {
 		st.mu.Lock()
 		st.info.Clearing.Result = r

@@ -75,6 +75,9 @@ type Hello struct {
 	// Tracks asks for a "tracks" line every analysed frame, to draw over
 	// the live picture.
 	Tracks bool `json:"tracks,omitempty"`
+	// Scenes asks for the whole frame each object was seen best in
+	// (Message.Scene).
+	Scenes bool `json:"scenes,omitempty"`
 	// Models are the detectors of this channel, run side by side; empty:
 	// the built-in one.
 	Models []ModelUse `json:"models,omitempty"`
@@ -240,6 +243,11 @@ type Message struct {
 	Color      string `json:"color,omitempty"`
 	Color2     string `json:"color2,omitempty"`
 	Confidence string `json:"confidence,omitempty"`
+
+	// Scene is the frame JPEG was cut from, unaltered, with the object at
+	// SceneBox (normalised x1, y1, x2, y2). Hello.Scenes only.
+	Scene    []byte    `json:"scene,omitempty"`
+	SceneBox []float64 `json:"sceneBox,omitempty"`
 
 	// violation (also Key, Class, Start, JPEG)
 	Rule     string         `json:"rule,omitempty"`

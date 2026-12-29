@@ -3,6 +3,7 @@
   import { t } from '../lib/i18n.svelte.ts';
   import CircleCheck from '@lucide/svelte/icons/circle-check';
   import CircleAlert from '@lucide/svelte/icons/circle-alert';
+  import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import X from '@lucide/svelte/icons/x';
 
   // A modal dialog is in the top layer, above any z-index. The toasts go there
@@ -23,7 +24,7 @@
 <div bind:this={el} class="app-toasts" popover="manual" role="status" aria-live="polite">
   {#each toasts as m (m.id)}
     <div class="app-toast" class:app-toast--danger={m.kind === 'danger'} class:app-toast--action={m.action}>
-      {#if m.kind === 'danger'}<CircleAlert />{:else}<CircleCheck />{/if}
+      {#if m.kind === 'danger'}<CircleAlert />{:else if m.kind === 'busy'}<LoaderCircle class="app-spin" />{:else}<CircleCheck />{/if}
       <span class="app-toast__text">{m.text}</span>
       {#if m.action}
         {@const act = m.action}

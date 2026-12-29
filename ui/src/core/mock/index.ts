@@ -13,6 +13,7 @@ import { MockScan } from './scan.ts';
 import { MockStats } from './stats.ts';
 import { MockRules } from './rules.ts';
 import { MockPlates } from './plates.ts';
+import { MockSeen } from './seen.ts';
 import { MockGates } from './gates.ts';
 import { MockPeople } from './people.ts';
 import { MockFlows } from './flows.ts';
@@ -170,6 +171,29 @@ export class MockCore implements Transport {
       }
     },
   });
+  readonly seen: MockSeen = new MockSeen({
+    plates: () => this.plates.live,
+    fleet: () => this.gates.fleet,
+    person: () => this.people.people[0],
+    channelOk: (id, ch) => {
+      try {
+        this.channel(id, ch);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    start: (id, ch, kind) => this.startEvent(id, ch, kind, kind === 'person' ? 'person' : 'car', 'ai').id,
+    end: (id) => this.endEvent(id),
+    emit: (deviceId, channel) => this.emit({ method: 'ai.seen.new', params: { deviceId, channel } }),
+    later: (ms, fn) => {
+      const t = setTimeout(() => {
+        this.timers.delete(t);
+        fn();
+      }, ms);
+      this.timers.add(t);
+    },
+  });
   readonly plates: MockPlates = new MockPlates({
     emit: () => this.emitLater({ method: 'ai.plates.changed', params: {} }),
     channelOk: (id, ch) => {
@@ -198,6 +222,23 @@ export class MockCore implements Transport {
   private zoneDemoInside = true;
   private recCfg = { enabled: false, dir: REC_DIR, retentionDays: 30, minFreePercent: 15 };
   private clipSeq = 0;
+  /** Clips that get a copy with the AI's boxes, and how far it is. */
+  private readonly boxClips = new Map<string, number>();
+  private drawBoxes(clipId: string): void {
+    const step = () => {
+      const progress = this.boxClips.get(clipId);
+      if (progress === undefined) return;
+      if (progress >= 1) {
+        this.boxClips.delete(clipId);
+        this.emit({ method: 'clip.boxes', params: { clipId, state: 'done', progress: 1, path: `/Users/demo/Movies/VNVR/demo-${clipId}-AI.mp4`, bytes: 6_400_000 } });
+        return;
+      }
+      this.emit({ method: 'clip.boxes', params: { clipId, state: 'running', progress } });
+      this.boxClips.set(clipId, Math.min(1, progress + 0.07));
+      setTimeout(step, 500);
+    };
+    setTimeout(step, 0);
+  }
   /** The notification center, newest last. */
   private notices: NoticeItem[] = [];
   private noticeSeq = 0;
@@ -312,6 +353,7 @@ export class MockCore implements Transport {
       if (this.opts.eventEveryMs > 0) this.plateTimer = setInterval(() => !this.ai.paused && this.plates.tick(), 9e3);
       this.people.seedDemo();
       this.flows.seedDemo();
+      this.seen.seedDemo();
       if (this.opts.eventEveryMs > 0) this.gateTimer = setInterval(() => !this.ai.paused && this.gates.tick(), 40e3);
       this.events.push(...seedAIEvents(Date.now(), this.eventSeq + 1));
       // Who was recognised, on a few person events.
@@ -386,6 +428,7 @@ export class MockCore implements Transport {
       ...this.stats.handlers,
       ...this.rules.handlers,
       ...this.plates.handlers,
+      ...this.seen.handlers,
       'ai.plates.search': (p: AIPlatesSearchParams) => {
         const found = this.plates.search(p);
         if (!p.scan) return found;
@@ -611,17 +654,25 @@ export class MockCore implements Transport {
         if (!p?.start || Number.isNaN(Date.parse(p.start))) throw new RpcError(ErrorCode.Invalid, 'Invalid parameters.');
         return this.open({ deviceId: p.deviceId, channel: p.channel, stream: p.stream, compat: p.compat });
       },
-      'clip.start': (p: { trackId: string }) => {
+      'clip.start': (p: { trackId: string; boxes?: unknown }) => {
         if (!this.tracks.has(p?.trackId)) throw new RpcError(ErrorCode.NotFound, 'Not found.');
         const clipId = `clip${++this.clipSeq}`;
         this.clips.set(clipId, Date.now());
+        if (p.boxes) this.boxClips.set(clipId, 0);
         return { clipId, path: `/Users/demo/Movies/VNVR/demo-${clipId}.mp4` };
       },
       'clip.stop': (p: { clipId: string }) => {
         const at = this.clips.get(p?.clipId);
         if (at === undefined) throw new RpcError(ErrorCode.NotFound, 'Not found.');
         this.clips.delete(p.clipId);
-        return { path: `/Users/demo/Movies/VNVR/demo-${p.clipId}.mp4`, bytes: Math.max(1, Date.now() - at) * 250 };
+        const boxes = this.boxClips.has(p.clipId);
+        if (boxes) this.drawBoxes(p.clipId);
+        return { boxes, path: `/Users/demo/Movies/VNVR/demo-${p.clipId}.mp4`, bytes: Math.max(1, Date.now() - at) * 250 };
+      },
+      'clip.boxes.cancel': (p: { clipId: string }) => {
+        if (!this.boxClips.delete(p?.clipId)) throw new RpcError(ErrorCode.NotFound, 'Not found.');
+        this.emit({ method: 'clip.boxes', params: { clipId: p.clipId, state: 'cancelled', progress: 0 } });
+        return {};
       },
       'image.save': (p: { deviceId: string; channel: number; data: string }) => {
         this.channel(p?.deviceId, p?.channel);
@@ -669,7 +720,7 @@ export class MockCore implements Transport {
         this.notices = [];
         return this.noticesChanged();
       },
-      'system.info': () => ({ coreVersion: '0.1.0-mock', go2rtcVersion: '1.9.9' }),
+      'system.info': () => ({ coreVersion: '0.1.0-mock', go2rtcVersion: '1.9.9', clipBoxes: true }),
       ...this.storage.handlers,
       'recording.config.get': () => this.recConfig(),
       'recording.folder.check': (p: { dir: string }) => {

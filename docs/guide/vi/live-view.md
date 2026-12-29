@@ -39,9 +39,45 @@ Bấm chữ **Giám sát** cạnh công tắc để chọn những gì cần hi�
 
 - **AI của camera này:** bật hoặc tắt AI cho camera đang xem; ở lưới thì cho camera đang chọn. Khi tắt, VNVR hỏi lại, vì lúc đó camera không đếm, không đọc biển số và không cảnh báo. Kết quả cũ và cấu hình được giữ nguyên, ghi hình không bị ảnh hưởng.
 - **Biển số vừa đọc:** mỗi biển mới nổi lên ở góc trái dưới của hình, kèm biểu tượng loại xe, và ở lại khoảng 20 giây. Xem riêng một camera hiện tối đa 5 biển, ở lưới tối đa 3. Ô quá nhỏ thì không hiện.
-- **Người**, **Xe**, **Vạch đếm và số đếm**, **Vùng:** hiện hoặc ẩn từng loại. Mục bị mờ có ghi lý do bên dưới.
+- **Người**, **Xe**, **Đối tượng khác**, **Vạch đếm và số đếm**, **Vùng:** hiện hoặc ẩn từng loại. Mục bị mờ có ghi lý do bên dưới.
 
 Hiện khung trên nhiều camera cùng lúc làm máy tốn thêm sức xử lý. Bật AI, vẽ vạch đếm và bật đọc biển số ở trang **Giám sát**: xem [Sự kiện và AI](events-and-ai.md).
+
+### Cột phát hiện bên phải
+
+Người và xe đi qua các camera trên màn hình hiện ngay ở một cột bên phải, cái mới nhất nằm trên. Bật **Giám sát**, bấm chữ **Giám sát** rồi chọn **Cột phát hiện bên phải**. Hình tự thu lại để nhường chỗ. Ở lưới, cột gồm mọi camera đang hiện và đã bật AI; khi xem riêng một camera thì chỉ có camera đó.
+
+- **Tìm và lọc:** gõ một phần biển số, tên xe hoặc tên người quen. Nút bên cạnh mở bộ lọc theo loại, vi phạm và ngày. VNVR tìm trong tất cả phát hiện đã lưu của các camera trên màn hình.
+- **Đang trong hình:** người hoặc xe camera đang thấy.
+- **Thẻ có biển số:** ảnh biển và biển đọc được. Chỉ có ở camera đã bật đọc biển số.
+- **Đóng cột.** Mở lại trong bảng **Giám sát**.
+- Biểu tượng trước tên cho biết là người, xe máy, ô tô, xe tải, xe buýt, xe đạp hay vi phạm.
+- Cột hiện tối đa 100 phát hiện mới nhất. Chọn 50, 100 hoặc 200 ở mục **Hiển thị tối đa** trong bộ lọc. Các phát hiện cũ hơn vẫn tìm được.
+- Khi bạn rê chuột vào cột hoặc cuộn xuống, danh sách đứng yên. Có thêm phát hiện thì hiện nút cho biết số lượng; bấm vào để về đầu danh sách.
+
+Bấm vào một thẻ để xem chi tiết. Phím ↑ và ↓ chuyển sang phát hiện phía trên hoặc phía dưới:
+
+- **Biển số**, ảnh biển và mức tin cậy. Nếu không có, VNVR cho biết là không đọc được hay camera chưa bật đọc biển số.
+- **Vị trí và thời gian:** camera, thiết bị, lúc thấy lần đầu và lần cuối, đường đếm đã qua.
+- **Thêm vào danh sách xe:** đặt tên và nhóm cho xe. Hãy so biển số với ảnh trước khi lưu. Xe đã có trong danh sách thì không có nút này.
+- **Xem lại đoạn ghi** lúc đó. Cần có bản ghi của camera trong đầu ghi hoặc trên máy này.
+
+Ảnh **Toàn cảnh camera** là lúc camera thấy rõ nhất người hoặc xe đó, có khung đánh dấu. VNVR chỉ giữ ảnh này cho khoảng 200 phát hiện mới nhất, đến khi tắt VNVR.
+
+Hộp này cũng ghi tên người quen, màu áo quần, và quy tắc bị vi phạm, nếu có. Máy tự nhận diện nên có thể sai.
+
+### Clip kèm khung AI
+
+Để chia sẻ hoặc giới thiệu những gì AI thấy, VNVR có thể tạo thêm một bản của clip với khung, tên, biển số, vạch và vùng vẽ sẵn trên hình. Biển số vừa đọc hiện nổi ở góc dưới bên trái, biểu tượng **AI** sáng ở phía trên bên phải, logo VNVR và địa chỉ vnvr.app ở giữa cạnh dưới.
+
+1. Bật **Giám sát**, bấm chữ **Giám sát** và chọn những gì cần hiện.
+2. Bật **Clip kèm khung AI**. VNVR hỏi lại trước khi bật.
+3. Ghi clip như bình thường. Khi bạn dừng, VNVR tạo thêm file có đuôi `-AI.mp4`, nằm cùng thư mục với clip. Thông báo ở cuối cửa sổ cho biết đã làm được bao nhiêu phần trăm.
+
+- Clip gốc được giữ nguyên, không vẽ gì lên hình. Khi cần làm bằng chứng, hãy dùng clip gốc.
+- Bản kèm khung AI đánh dấu người, xe và ghi rõ biển số. Hãy xem lại trước khi chia sẻ, và chỉ gửi cho người được phép xem.
+- Chỉ áp dụng cho clip ghi từ hình trực tiếp, trên camera đã bật AI. AI không thấy gì trong lúc ghi thì không có bản này.
+- Tùy chọn tắt lại khi bạn đóng VNVR. Không thấy tùy chọn này nghĩa là máy không tạo được bản kèm khung AI.
 
 ### HD và SD
 
@@ -79,7 +115,7 @@ Vạch **GPU** chỉ hiện khi máy có card hoặc chip đồ họa. Trên Win
 Xem riêng một camera để thấy các tab bên dưới: **Camera**, **Xem lại**, **Sự kiện**, **AI** và **Cài đặt**. Tab Camera có thiết bị, kênh, model, địa chỉ và luồng đang xem. Các thao tác nằm cạnh hàng tab hoặc trong tab đó:
 
 - **Chụp ảnh:** lưu ảnh của khung hình hiện tại.
-- **Ghi clip:** bắt đầu/dừng ghi một clip MP4 từ hình trực tiếp.
+- **Ghi clip:** bắt đầu/dừng ghi một clip MP4 từ hình trực tiếp. Muốn có thêm bản vẽ sẵn khung AI: xem [Clip kèm khung AI](#clip-kèm-khung-ai).
 - **Điều khiển (PTZ):** với camera quay quét được. Giữ nút để xoay, thả ra là dừng; nút nhà là preset 1; các nút 1–8 là preset. Phím mũi tên và + / − cũng điều khiển camera đang chọn.
 - **Nhận diện người và xe**, **Ghi camera này:** xem [Sự kiện và AI](events-and-ai.md) và [Ghi hình](recording.md).
 

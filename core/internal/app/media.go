@@ -35,6 +35,7 @@ type clip struct {
 	sha     string
 	err     error
 	once    sync.Once
+	boxes   *boxCopy // nil: no copy with boxes asked for
 }
 
 // mediaDir returns the folder for clips ("Movies"/"Videos") or pictures.
@@ -106,6 +107,10 @@ func (a *App) clipStart(ctx context.Context, s *rpc.Session, raw json.RawMessage
 	if !ok {
 		return nil, errUnsupported
 	}
+	look, err := a.boxLook(p.Boxes)
+	if err != nil {
+		return nil, err
+	}
 	a.streamMu.Lock()
 	tr := a.tracks[p.TrackID]
 	if tr == nil || tr.session.ID != s.ID {
@@ -120,6 +125,7 @@ func (a *App) clipStart(ctx context.Context, s *rpc.Session, raw json.RawMessage
 	}
 	ref.refs++
 	name, device, channel := tr.stream, tr.device, tr.channel
+	live := !tr.playback
 	a.streamMu.Unlock()
 	release := func() {
 		a.streamMu.Lock()
@@ -151,13 +157,22 @@ func (a *App) clipStart(ctx context.Context, s *rpc.Session, raw json.RawMessage
 	a.clipMu.Lock()
 	a.clips[c.id] = c
 	a.clipMu.Unlock()
+	if look != nil && live {
+		c.boxes = &boxCopy{clip: c.id, session: s.ID, device: device, channel: channel, look: *look,
+			tell: func(st rpc.ClipBoxesState) { _ = s.Notify(rpc.NotifyClipBoxes, st) }}
+		a.boxes.start(c.boxes, a.watchAI)
+	}
 	s.OnClose(func() { a.finishClip(c) })
 
 	go func() {
 		defer close(c.done)
 		defer release()
 		h := sha256.New()
-		fx := &tagFixer{w: io.MultiWriter(f, h)}
+		out := []io.Writer{f, h}
+		if c.boxes != nil {
+			out = append(out, c.boxes.line)
+		}
+		fx := &tagFixer{w: io.MultiWriter(out...)}
 		n, err := rec.Record(cctx, name, fx)
 		if ferr := fx.Flush(); err == nil {
 			err = ferr
@@ -181,6 +196,9 @@ func (a *App) finishClip(c *clip) {
 	c.once.Do(func() {
 		c.cancel()
 		<-c.done
+		if c.boxes != nil {
+			a.boxes.finish(c.boxes, c.path, c.bytes > 0, a.log)
+		}
 		a.clipMu.Lock()
 		delete(a.clips, c.id)
 		a.clipMu.Unlock()
@@ -206,7 +224,7 @@ func (a *App) clipStop(ctx context.Context, s *rpc.Session, raw json.RawMessage)
 		}
 		return nil, rpc.NewError(rpc.CodeUnsupported, "Nothing was recorded.")
 	}
-	return rpc.ClipStopResult{Path: c.path, Bytes: c.bytes, SHA256: c.sha}, nil
+	return rpc.ClipStopResult{Path: c.path, Bytes: c.bytes, SHA256: c.sha, Boxes: c.boxes != nil}, nil
 }
 
 func (a *App) imageSave(ctx context.Context, _ *rpc.Session, raw json.RawMessage) (any, error) {

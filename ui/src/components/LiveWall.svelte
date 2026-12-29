@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { guardBar } from '../lib/guard.svelte.ts';
+  import { guard, guardBar } from '../lib/guard.svelte.ts';
   import { followAI } from '../lib/ai-cams.svelte.ts';
   import GuardWall from './GuardWall.svelte';
   import { dropTarget, type DropZone } from '../lib/drag.ts';
@@ -12,6 +12,7 @@
   import { LAYOUTS, TEMPLATES, bigPicture, fitCells, panelUnder, removeRow, tileAt, MAX_EXTRA_ROWS, TOUR_CHOICES, filledSlots, pageCount, pageSlots, reconcileSlots, slotPages, tileForDigit, type ChannelKey, addToSlots, insertInSlot, moveInList, placeInSlot, type Slots } from '../lib/wall.ts';
   import WallViewBar from './WallViewBar.svelte';
   import LiveSearchPanel from './LiveSearchPanel.svelte';
+  import SeenPanel from './SeenPanel.svelte';
   import { liveSearch } from '../lib/liveSearch.svelte.ts';
   import ScanSearch from '@lucide/svelte/icons/scan-search';
   import { PtzHold, vectorForKey } from '../lib/ptz.ts';
@@ -372,6 +373,12 @@
     }
   }
 
+  const showSeen = $derived(guard.on && guard.events);
+  // One column at a time: the one asked for last. The search keeps running.
+  $effect(() => {
+    if (showSeen) liveSearch.open = false;
+  });
+
   // Keep the toolbar on one line: hide labels, one step at a time, only
   // while it does not fit; past that it takes a second line
   // (app.css, .app-toolbar--wall). Measured, so it
@@ -570,5 +577,7 @@
 
   {#if liveSearch.open}
     <LiveSearchPanel keys={onWall} />
+  {:else if showSeen}
+    <SeenPanel keys={app.maximized ? [app.maximized] : (slots.filter((k) => !!k) as ChannelKey[])} />
   {/if}
 </div>

@@ -48,6 +48,8 @@ const (
 	MethodPlaybackOpen    = "playback.open"
 	MethodClipStart       = "clip.start"
 	MethodClipStop        = "clip.stop"
+	MethodClipBoxesCancel = "clip.boxes.cancel"
+	NotifyClipBoxes       = "clip.boxes"
 	MethodImageSave       = "image.save"
 	MethodEventsList      = "events.list"
 	MethodEventsSnapshot  = "events.snapshot"
@@ -290,10 +292,60 @@ type PlaybackOpenParams struct {
 // ClipStartParams records what a track is playing into an MP4 file.
 type ClipStartParams struct {
 	TrackID string `json:"trackId"`
+	// Boxes asks for a second file once the clip is stopped: a copy with what
+	// the AI sees drawn on the picture. Only for a live track of a camera of
+	// this computer; clip.boxes notices follow.
+	Boxes *ClipBoxes `json:"boxes,omitempty"`
 }
+
+// ClipBoxes is what to draw on the copy, as on the live picture.
+type ClipBoxes struct {
+	People   bool       `json:"people"`
+	Vehicles bool       `json:"vehicles"`
+	Others   bool       `json:"others"`
+	Zones    []ClipZone `json:"zones,omitempty"`
+	// TrimMs moves the boxes later (+) or earlier (-).
+	TrimMs int `json:"trimMs,omitempty"`
+	// Labels (by class) and Glyphs (by character) are PNGs of the words, of
+	// which the opacity is used: the app has the fonts and the language.
+	Labels map[string][]byte `json:"labels,omitempty"`
+	Glyphs map[string][]byte `json:"glyphs,omitempty"`
+	// Plates floats the plates read up at the bottom left, each after the icon
+	// of its class; Badge, at the top right, says that the AI is on;
+	// Brand is at the bottom in the middle. PNGs in their own colours.
+	Plates bool              `json:"plates,omitempty"`
+	Icons  map[string][]byte `json:"icons,omitempty"`
+	Badge  []byte            `json:"badge,omitempty"`
+	Brand  []byte            `json:"brand,omitempty"`
+}
+
+// ClipZone is a counting line or an area, its points normalised.
+type ClipZone struct {
+	Line   bool         `json:"line,omitempty"`
+	Points [][2]float32 `json:"points"`
+}
+
 type ClipStartResult struct {
 	ClipID string `json:"clipId"`
 	Path   string `json:"path"`
+}
+
+// States of the copy with boxes (NotifyClipBoxes).
+const (
+	ClipBoxesRunning   = "running"
+	ClipBoxesDone      = "done"
+	ClipBoxesEmpty     = "empty" // the AI saw nothing: no copy
+	ClipBoxesFailed    = "failed"
+	ClipBoxesCancelled = "cancelled"
+)
+
+// ClipBoxesState is the clip.boxes notice, sent to the session that recorded.
+type ClipBoxesState struct {
+	ClipID   string  `json:"clipId"`
+	State    string  `json:"state"`
+	Progress float64 `json:"progress"` // 0..1
+	Path     string  `json:"path,omitempty"`
+	Bytes    int64   `json:"bytes,omitempty"`
 }
 type ClipStopParams struct {
 	ClipID string `json:"clipId"`
@@ -302,6 +354,8 @@ type ClipStopResult struct {
 	Path   string `json:"path"`
 	Bytes  int64  `json:"bytes"`
 	SHA256 string `json:"sha256"` // also recorded in the audit log
+	// Boxes: the copy with boxes is being made (clip.boxes).
+	Boxes bool `json:"boxes,omitempty"`
 }
 
 // ImageSaveParams saves a picture taken in the UI (JPEG or PNG, base64).

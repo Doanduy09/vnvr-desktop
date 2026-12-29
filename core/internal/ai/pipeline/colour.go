@@ -15,6 +15,9 @@ func objectMessages(objs []count.Object, pick *color.Picker, pl *plateRun) []pro
 		m := objectMessage(o)
 		if r, ok := pick.Finish(o.TrackID, o.Class); ok {
 			m.Color, m.Color2, m.JPEG = string(r.Color), string(r.Color2), r.Thumb
+			if len(r.Scene) > 0 {
+				m.Scene, m.SceneBox = r.Scene, r.At[:]
+			}
 			m.Confidence = color.Lower(scoreLevel(o.Score), r.Confidence)
 		}
 		out = append(out, pl.fill(m, o))

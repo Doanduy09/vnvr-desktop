@@ -14,8 +14,6 @@
   import { app } from '../lib/app.svelte.ts';
   import type { ChannelKey } from '../lib/wall.ts';
   import CameraInfoBand from './CameraInfoBand.svelte';
-  import GuardBand from './GuardBand.svelte';
-  import { guard } from '../lib/guard.svelte.ts';
   import Inspector from './Inspector.svelte';
   import CameraAIStats from './CameraAIStats.svelte';
   import CameraPlayback from './CameraPlayback.svelte';
@@ -103,9 +101,6 @@
       {/if}
     </div>
     <div class="cd-body" role="tabpanel">
-      {#if guard.on && guard.events && tab !== 'playback' && !device.remote}
-        <GuardBand deviceId={device.id} channel={channel.index} onplay={replayAt} />
-      {/if}
       {#if tab === 'playback'}
         <CameraPlayback {channelKey} />
       {:else if tab === 'camera'}

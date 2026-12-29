@@ -146,6 +146,48 @@ export function drawVehicle(s: Seed): string | undefined {
   return c.toDataURL('image/jpeg', 0.8).split(',')[1];
 }
 
+/** A yard, with somebody or something in the box. */
+export function drawScene(person: boolean, box: readonly number[]): string | undefined {
+  const cv = canvas(960, 540);
+  if (!cv) return undefined;
+  const [c, ctx] = cv;
+  ctx.fillStyle = '#8b939c';
+  ctx.fillRect(0, 0, 960, 540);
+  ctx.fillStyle = '#62686f';
+  ctx.fillRect(0, 210, 960, 330);
+  ctx.fillStyle = '#d6d1c7';
+  ctx.fillRect(700, 60, 260, 190);
+  const [x, y, w, h] = [box[0] * 960, box[1] * 540, (box[2] - box[0]) * 960, (box[3] - box[1]) * 540];
+  ctx.fillStyle = person ? '#1f2937' : '#ecf0f1';
+  ctx.beginPath();
+  ctx.roundRect(x + w * 0.08, y + h * 0.08, w * 0.84, h * 0.84, 24);
+  ctx.fill();
+  return c.toDataURL('image/jpeg', 0.85).split(',')[1];
+}
+
+/** Somebody walking, in the colours they wear. */
+export function drawFigure(top: string, bottom: string): string | undefined {
+  const cv = canvas(160, 160);
+  if (!cv) return undefined;
+  const [c, ctx] = cv;
+  ctx.fillStyle = '#737b84';
+  ctx.fillRect(0, 0, 160, 160);
+  ctx.fillStyle = '#5a6169';
+  ctx.fillRect(0, 118, 160, 42);
+  const part = (fill: string, x: number, y: number, w: number, h: number, r: number) => {
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, r);
+    ctx.fill();
+  };
+  part(bottom, 62, 86, 15, 60, 6);
+  part(bottom, 83, 86, 15, 60, 6);
+  part(top, 56, 42, 48, 52, 12);
+  part('#c98f6b', 66, 12, 28, 30, 14);
+  part('#2a211c', 66, 10, 28, 12, 6);
+  return c.toDataURL('image/jpeg', 0.85).split(',')[1];
+}
+
 export class MockPlates {
   /** The clock; tests may replace it. */
   now = () => Date.now();
@@ -154,7 +196,7 @@ export class MockPlates {
   constructor(private o: { channelOk: (deviceId: string, channel: number) => boolean; emit?: () => void }) {}
 
   /** What passed the demo's gate camera, oldest first; tick() adds one. */
-  private live: PlateHit[] = [];
+  readonly live: PlateHit[] = [];
 
   /** Another vehicle passes. */
   tick(at = this.now()): void {

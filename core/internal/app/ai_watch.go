@@ -34,4 +34,5 @@ func (a *App) LiveTracks(deviceID string, channel int, msg proto.Message) {
 		n.Boxes = append(n.Boxes, rpc.AITrackBox{ID: b.ID, Class: b.Class, Box: b.Box, Plate: b.Plate})
 	}
 	a.notify(rpc.NotifyAITracks, n)
+	a.boxes.see(deviceID, channel, msg)
 }
