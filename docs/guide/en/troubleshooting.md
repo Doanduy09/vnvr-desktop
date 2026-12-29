@@ -29,7 +29,7 @@ If you installed a test build from before December 2026, macOS may ask once whet
 
 - Device passwords are encrypted with Windows DPAPI, tied to this computer and the VNVR service.
 - The VNVR service is tied to **the Windows account that installed it**: only that account can open the app and connect to the service, and clips and pictures go to that account's `Videos\VNVR` folder. If Windows asked for the password of **another administrator account** during setup, the service is tied to that administrator account, and your account may see "This computer is not allowed to do that." or fail to reach the service. Then install again from the account you use (it needs administrator rights).
-- The service listens only on this computer (`127.0.0.1` and a named pipe), so Windows Firewall needs no open port for it. Only a Hub accepts connections from the local network; the installer adds the rule for private networks.
+- The service listens only on this computer (`127.0.0.1` and a named pipe), so Windows Firewall needs no open port for it. Only a Hub accepts connections from the local network; the installer adds the rule for every network type (also when Windows marks the network Public), for computers on the same local network only. If a phone still cannot find the Hub, allow VNVR in your antivirus firewall, if it has one, and put the phone on the same network as the Hub computer, not a guest Wi-Fi or a VPN.
 
 ## A camera does not play
 

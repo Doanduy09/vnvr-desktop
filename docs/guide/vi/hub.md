@@ -34,8 +34,8 @@ Lần ghép đầu tiên, **hai máy phải ở cùng một mạng**. Sau đó m
 
 1. Trên Hub: **Ghép thiết bị**. Chọn quyền và camera được xem:
    - **Người xem**: chỉ xem trực tiếp và sự kiện.
-   - **Người vận hành**: xem trực tiếp, xem lại, sự kiện, PTZ và nói qua camera.
-   - **Chủ**: như người vận hành, thêm quyền xem và gỡ thiết bị đã ghép.
+   - **Quản lý**: xem trực tiếp, xem lại, sự kiện, PTZ và nói qua camera.
+   - **Chủ sở hữu**: như Quản lý, thêm quyền xem và gỡ thiết bị đã ghép, và thêm, sửa, gỡ camera, đầu ghi của Hub từ xa (phải được xem **tất cả camera**). Chỉ cấp cho người bạn tin tưởng hoàn toàn.
 2. Bấm **Tạo liên kết**. VNVR hiện liên kết ghép và mã QR. Liên kết chỉ dùng được một lần và hết hạn sau ít phút.
 3. Trên máy kia: **Hub › Kết nối Hub khác**, dán liên kết. Máy đó hiện một mã.
 4. Trên Hub: kiểm tra mã giống hệt mã trên máy kia rồi bấm **Mã khớp, chấp nhận**. Nếu mã khác nhau, ai đó khác đang có liên kết: bấm **Từ chối**.
@@ -46,6 +46,30 @@ Lần ghép đầu tiên, **hai máy phải ở cùng một mạng**. Sau đó m
 - **Đang xem**: ai đang xem qua Hub lúc này, đi đường nào (trong LAN, trực tiếp hay qua relay). **Ngắt** dừng video của họ ngay; thiết bị vẫn giữ ghép.
 - Ô camera đang được xem từ xa hiện nhãn **Đang xem từ xa**.
 - **Tắt Hub**: mọi người đang xem bị ngắt, thiết bị đã ghép không kết nối được cho tới khi bật lại, nhưng vẫn giữ ghép.
+
+## Quản lý camera của Hub từ điện thoại
+
+Điện thoại có vai trò **Chủ sở hữu** và được xem tất cả camera có thể thêm, sửa, gỡ thiết bị trên Hub từ bất cứ đâu, không cần chung mạng. Việc quét và đăng nhập do Hub làm; mật khẩu được lưu trên Hub, không lưu trên điện thoại.
+
+Trên điện thoại, mở **Cài đặt**, bấm tên Hub rồi kéo xuống phần **Thiết bị trên Hub**.
+
+1. **Sửa**: đổi hoặc gỡ một thiết bị.
+2. **Thêm thiết bị vào Hub**.
+
+### Thêm thiết bị
+
+1. Bấm **Quét**: Hub tìm thiết bị trong mạng của nó.
+2. Bấm vào một thiết bị để điền sẵn địa chỉ. Nếu không thấy, tự nhập **Địa chỉ** (địa chỉ nhìn từ phía Hub), hoặc chọn **Dahua P2P** và nhập số serial.
+
+3. Nhập **Tên đăng nhập** và **Mật khẩu** của thiết bị.
+4. Bấm **Thêm thiết bị** rồi xác nhận. Nhập sai nhiều lần, thiết bị có thể khóa tài khoản.
+
+### Sửa hoặc gỡ
+
+Ô để trống thì giữ nguyên như trên Hub. Đổi **Địa chỉ** thì phải nhập lại mật khẩu.
+
+1. **Lưu** thay đổi.
+2. **Gỡ thiết bị**: xóa thiết bị, các camera của nó và tài khoản đã lưu khỏi Hub, với tất cả mọi người.
 
 ## Trên máy khách
 

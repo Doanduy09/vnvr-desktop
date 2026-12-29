@@ -11,11 +11,13 @@
     onclose: () => void;
     /** No close button, Esc or backdrop: only the dialog's own actions. */
     locked?: boolean;
+    /** Closed by its own buttons only, not by Esc or a click outside: what was typed or is running stays. */
+    persistent?: boolean;
     children: Snippet;
     footer?: Snippet;
     tabs?: Snippet;
   }
-  let { open, title, size = 'md', locked = false, onclose, children, footer, tabs }: Props = $props();
+  let { open, title, size = 'md', locked = false, persistent = false, onclose, children, footer, tabs }: Props = $props();
 
   let el: HTMLDialogElement;
   const id = `dlg-${Math.random().toString(36).slice(2, 8)}`;
@@ -32,9 +34,9 @@
   class:app-dialog--sm={size === 'sm'}
   class:app-dialog--lg={size === 'lg'}
   aria-labelledby={id}
-  oncancel={(e) => locked && e.preventDefault()}
-  onclose={() => { if (!open) return; if (locked) el.showModal(); else onclose(); }}
-  onclick={(e) => !locked && e.target === el && onclose()}
+  oncancel={(e) => (locked || persistent) && e.preventDefault()}
+  onclose={() => { if (!open) return; if (locked || persistent) el.showModal(); else onclose(); }}
+  onclick={(e) => !locked && !persistent && e.target === el && onclose()}
 >
   {#if open}
     <div class="app-dialog__inner">

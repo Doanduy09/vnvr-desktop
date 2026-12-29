@@ -44,4 +44,4 @@ signature = Ed25519(hub_key, "vnvr-disc-v1\n" ‖ nonce ‖ body)
 
 ## Windows Firewall
 
-The installer adds inbound TCP and UDP rules for `vnvr-core.exe`, Private profile and local subnet only; uninstall removes them.
+The installer adds inbound TCP and UDP rules for `vnvr-core.exe`, every network profile (Windows often marks a home or office network Public) and local subnet only; uninstall removes them. An update replaces them.

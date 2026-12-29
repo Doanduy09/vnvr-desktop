@@ -29,7 +29,7 @@ Nếu bạn từng cài bản thử nghiệm trước tháng 12/2026, macOS có 
 
 - Mật khẩu thiết bị được mã hóa bằng DPAPI của Windows, gắn với máy và dịch vụ VNVR.
 - Dịch vụ VNVR gắn với **tài khoản Windows đã cài**: chỉ tài khoản đó mở được ứng dụng và kết nối tới dịch vụ, và clip, ảnh được lưu vào thư mục `Videos\VNVR` của tài khoản đó. Nếu khi cài, Windows hỏi mật khẩu của **một tài khoản quản trị khác**, dịch vụ sẽ gắn với tài khoản quản trị kia và tài khoản của bạn có thể bị báo "Máy này không có quyền làm việc đó" hoặc không kết nối được dịch vụ. Khi đó hãy cài lại từ chính tài khoản bạn dùng (tài khoản đó cần quyền quản trị).
-- Dịch vụ chỉ nghe trên chính máy này (`127.0.0.1` và named pipe), nên Windows Firewall không cần mở cổng nào cho nó. Riêng khi bật Hub, VNVR nhận kết nối từ mạng nội bộ; bộ cài đã thêm sẵn quy tắc cho mạng riêng (Private).
+- Dịch vụ chỉ nghe trên chính máy này (`127.0.0.1` và named pipe), nên Windows Firewall không cần mở cổng nào cho nó. Riêng khi bật Hub, VNVR nhận kết nối từ mạng nội bộ; bộ cài đã thêm sẵn quy tắc cho mọi loại mạng (kể cả khi Windows đặt mạng là Public), chỉ cho máy trong cùng mạng nội bộ. Nếu điện thoại vẫn không tìm thấy Hub, hãy cho phép VNVR trong tường lửa của phần mềm diệt virus (nếu có) và nối điện thoại vào đúng mạng của máy Hub, không dùng Wi-Fi khách hay VPN.
 
 ## Camera không phát được
 

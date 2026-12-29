@@ -44,4 +44,4 @@ chữ ký = Ed25519(hub_key, "vnvr-disc-v1\n" ‖ nonce ‖ body)
 
 ## Tường lửa Windows
 
-Bộ cài thêm quy tắc vào (TCP, UDP) cho `vnvr-core.exe`, chỉ profile Private và cùng subnet; gỡ cài đặt thì xóa.
+Bộ cài thêm quy tắc vào (TCP, UDP) cho `vnvr-core.exe`, cho mọi profile mạng (Windows hay đặt mạng nhà hoặc văn phòng là Public), chỉ cùng subnet; gỡ cài đặt thì xóa. Bản cập nhật thay quy tắc cũ.

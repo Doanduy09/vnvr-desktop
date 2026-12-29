@@ -133,6 +133,10 @@ func (m *Manager) Analyse(ctx context.Context, spec ScanSpec, feed func(ctx cont
 	if ctx.Err() != nil {
 		return reached, ctx.Err()
 	}
+	if noVideo(serr) && spec.Path == "" {
+		m.log.Warn("ai: no video to analyse", "channel", spec.Label, "stream", errText(ferr), "decoder", serr)
+		return reached, errNoVideo
+	}
 	if serr != nil {
 		return reached, serr
 	}
