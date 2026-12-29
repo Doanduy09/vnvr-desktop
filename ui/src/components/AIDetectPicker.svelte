@@ -1,6 +1,6 @@
 <script lang="ts">
   // "What should this camera detect?" Things models know, on this computer or
-  // in the market, and situations an AI provider can be asked about.
+  // in the library, and situations an AI provider can be asked about.
   import { t } from '../lib/i18n.svelte.ts';
   import { app } from '../lib/app.svelte.ts';
   import { modelName } from '../lib/ai-text.ts';
@@ -67,7 +67,7 @@
           {#each list as x (x.cls)}
             <button type="button" class="pi-item" disabled={x.on || blocked(x)} onclick={() => onthing(x)}>
               <b>{classLabel(x.cls)}</b>{#if x.on}<CircleCheck />{/if}
-              <span>{x.on ? t('On', { context: 'state' }) : x.detector ? modelName(x.detector, model) : t('From the market, {size}', { size: formatBytes(x.market!.bytes) })}</span>
+              <span>{x.on ? t('On', { context: 'state' }) : x.detector ? modelName(x.detector, model) : t('From the library, {size}', { size: formatBytes(x.market!.bytes) })}</span>
             </button>
           {/each}
           {#if showPlates}<button type="button" class="pi-item" disabled={plates} onclick={onplates}><b>{t('Licence plates')}</b>{#if plates}<CircleCheck />{:else}<RectangleEllipsis />{/if}<span>{plates ? t('On', { context: 'state' }) : t('For a camera close to the road')}</span></button>{/if}

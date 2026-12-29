@@ -26,14 +26,12 @@ export interface GroupDialogTarget {
   oncreated?: (groupId: string) => void;
 }
 export type LiveStatus = 'connecting' | 'playing' | 'reconnecting' | 'offline' | 'login' | 'locked';
-export type SettingsTab = 'general' | 'devices' | 'ai' | 'recording' | 'storage' | 'notifications' | 'backup' | 'installer' | 'audit' | 'about';
+export type SettingsTab = 'general' | 'devices' | 'recording' | 'storage' | 'notifications' | 'backup' | 'installer' | 'audit' | 'about';
 
 export function settingsTabLabel(tab: SettingsTab): string {
   switch (tab) {
     case 'devices':
       return t('Devices');
-    case 'ai':
-      return t('AI');
     case 'recording':
       return t('Recording settings');
     case 'storage':
@@ -57,6 +55,8 @@ export type PlaybackSearch = 'objects' | 'color' | 'plate';
 export type HubTab = 'hub' | 'connect';
 /** AI page tabs. */
 export type AITab = 'overview' | 'cameras' | 'vehicles' | 'people';
+/** Tabs of the AI page: models, the library, AI providers, what is encrypted. */
+export type ModelsTab = 'models' | 'library' | 'providers' | 'vault';
 export type AIPeopleTab = 'people' | 'review' | 'history' | 'cameras';
 /** Sub-tabs of the AI page's Camera and Vehicle management tabs. */
 export type AICamTab = 'cameras' | 'remote' | 'local';
@@ -79,12 +79,13 @@ export interface Place {
   aiVehicleTab: AIVehicleTab;
   aiPeopleTab: AIPeopleTab;
   aiPersonId: string;
+  modelsTab: ModelsTab;
   maximized: ChannelKey | null;
   events: EventsView | null;
   scroll: number;
 }
 
-const placeKey = (p: Place) => (p.page === 'ai' ? `ai/${p.aiTab}/${p.aiVehicleTab}/${p.aiPeopleTab}/${p.aiCamTab}` : p.page);
+const placeKey = (p: Place) => (p.page === 'ai' ? `ai/${p.aiTab}/${p.aiVehicleTab}/${p.aiPeopleTab}/${p.aiCamTab}` : p.page === 'models' ? `models/${p.modelsTab}` : p.page);
 
 class AppState {
   core: CoreClient | null = null;
@@ -207,6 +208,7 @@ class AppState {
       aiVehicleTab: this.aiVehicleTab,
       aiPeopleTab: this.aiPeopleTab,
       aiPersonId: this.aiPersonId,
+      modelsTab: this.modelsTab,
       maximized: this.maximized,
       events: this.eventsView,
       scroll: typeof document === 'undefined' ? 0 : (document.querySelector('[data-keep-scroll]')?.scrollTop ?? 0),
@@ -241,6 +243,7 @@ class AppState {
     this.aiVehicleTab = p.aiVehicleTab;
     this.aiPeopleTab = p.aiPeopleTab;
     this.aiPersonId = p.aiPersonId;
+    this.modelsTab = p.modelsTab;
     this.maximized = p.maximized;
     this.eventsView = p.events;
     this.restoreScroll = p.scroll;
@@ -295,6 +298,15 @@ class AppState {
   aiCamTab = $state<AICamTab>('cameras');
   aiVehicleTab = $state<AIVehicleTab>('counting');
   aiPeopleTab = $state<AIPeopleTab>('people');
+  modelsTab = $state<ModelsTab>('models');
+
+  /** Opens the AI page: models, their library, AI providers or the encrypted store. */
+  openModels(tab: ModelsTab = 'models'): void {
+    this.follow(() => {
+      this.modelsTab = tab;
+      this.page = 'models';
+    });
+  }
 
   /** The person whose history is shown ('': everybody). */
   aiPersonId = $state('');
@@ -308,7 +320,7 @@ class AppState {
     });
   }
 
-  /** Opens the AI page on a tab. */
+  /** Opens the Monitoring page on a tab. */
   openAI(tab: AITab = 'overview'): void {
     this.follow(() => {
       this.aiTab = tab;

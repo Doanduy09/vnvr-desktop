@@ -58,13 +58,13 @@ const DEVICE_METHODS: &[&str] = &[
 fn call_timeout(method: &str) -> Duration {
     // A backup is downloaded from the user's storage before this answers.
     // A model is downloaded, copied and tried before this answers.
-    if matches!(method, "backup.fetch" | "ai.detectors.addPack" | "ai.market.install") {
+    if matches!(method, "backup.fetch" | "ai.detectors.addPack" | "ai.detectors.draft" | "ai.detectors.export" | "ai.market.install") {
         return Duration::from_secs(3600);
     }
     // Models are loaded and tried; cloud services answer in their own time.
     if matches!(
         method,
-        "backup.connect" | "backup.remoteFiles" | "ai.detectors.addHttp" | "ai.detectors.test" | "ai.market.list" | "ai.cloud.service.set" | "ai.cloud.checks.test"
+        "backup.connect" | "backup.remoteFiles" | "ai.detectors.addHttp" | "ai.detectors.test" | "ai.detectors.draftTry" | "ai.detectors.draftAdd" | "ai.market.list" | "ai.cloud.service.set" | "ai.cloud.checks.test"
     ) {
         return DEVICE_CALL_TIMEOUT;
     }

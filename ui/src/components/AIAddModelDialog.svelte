@@ -3,7 +3,7 @@
 </script>
 
 <script lang="ts">
-  // Everything that can look at a camera is added here: a model of the market,
+  // Everything that can look at a camera is added here: a model of the library,
   // the user's own from this computer or a link, or an AI provider.
   import { t } from '../lib/i18n.svelte.ts';
   import { app } from '../lib/app.svelte.ts';
@@ -14,17 +14,17 @@
   import AIPackForm from './AIPackForm.svelte';
   import AIPluginForm from './AIPluginForm.svelte';
   import AIServiceForm from './AIServiceForm.svelte';
-  import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+  import BackHead from './BackHead.svelte';
   import CircleCheck from '@lucide/svelte/icons/circle-check';
   import Cloud from '@lucide/svelte/icons/cloud';
   import HardDrive from '@lucide/svelte/icons/hard-drive';
   import Link from '@lucide/svelte/icons/link';
-  import Store from '@lucide/svelte/icons/store';
+  import Library from '@lucide/svelte/icons/library-big';
 
   interface Props {
     open: boolean;
     from?: AddFrom;
-    /** Open this model of the market at once. */
+    /** Open this model of the library at once. */
     model?: string;
     /** Added for this camera: it is used there without asking where. */
     camera?: string;
@@ -50,8 +50,8 @@
     service = '';
   });
 
-  const TABS: { id: AddFrom; icon: typeof Store; label: () => string }[] = [
-    { id: 'market', icon: Store, label: () => t('Model market') },
+  const TABS: { id: AddFrom; icon: typeof Library; label: () => string }[] = [
+    { id: 'market', icon: Library, label: () => t('Model library') },
     { id: 'local', icon: HardDrive, label: () => t('From this computer') },
     { id: 'link', icon: Link, label: () => t('From a link') },
     { id: 'service', icon: Cloud, label: () => t('AI provider') },
@@ -112,7 +112,7 @@
         {#if tab === 'market'}
           <AIMarket start={model} bind:busy onadded={(d) => (done = { d })} />
         {:else if tab === 'service' && lan}
-          <div class="addm-back"><button type="button" class="vn-btn vn-btn--ghost" disabled={busy} onclick={() => (lan = false)}><ArrowLeft />{t('All providers')}</button></div>
+          <BackHead title={t('Detector on your network')} back={t('All providers')} disabled={busy} onback={() => (lan = false)} />
           <AIPluginForm bind:busy onadded={(d, n) => (done = { d, ...n })} />
         {:else if tab === 'service'}
           <AIServiceForm bind:busy onlan={() => (lan = true)} onsaved={(c, name) => { onservice?.(c); service = name; }} />
@@ -137,6 +137,5 @@
 <style>
   .vn-tabs button { display: inline-flex; align-items: center; gap: var(--space-2); }
   .vn-tabs button :global(svg) { width: 17px; height: 17px; }
-  .addm-back { margin-left: calc(-1 * var(--space-4)); }
   .addm { display: flex; flex-direction: column; gap: var(--space-4); min-height: 420px; }
 </style>

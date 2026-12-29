@@ -1150,6 +1150,10 @@ html[data-chrome] .app-setup__inner { padding-top: 48px; }
   .app-rail__item { min-height: 44px; padding: 3px 2px; gap: 2px; }
   .app-usage__stat { padding: 1px 0; }
 }
+/* The smallest windows: every item stays in view. */
+@media (max-height: 680px) {
+  .app-rail__item { min-height: 38px; padding: 1px 2px; gap: 0; }
+}
 .app-usage__panel { position: fixed; z-index: 70; left: 80px; bottom: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); width: 320px; padding: var(--space-3); background: var(--bg-100); border: 1px solid var(--line-100); border-radius: var(--radius-lg); box-shadow: var(--shadow-overlay); color: var(--ink); font-size: 13px; }
 .app-usage__panel table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .app-usage__panel th, .app-usage__panel td { padding: 3px 0; text-align: right; font-weight: 400; }

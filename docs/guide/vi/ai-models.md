@@ -14,7 +14,7 @@ Công tắc trên cùng bật AI cho camera này. Khi tắt, phần cài đặt 
 4. **Phát hiện thêm thứ khác** mở danh sách bên dưới.
 
 1. Gõ thứ bạn cần tìm, ví dụ "điện thoại" hoặc "chó".
-2. **Người và vật**: model trên máy theo dõi liên tục. Thứ nào chưa có model thì ghi **Từ chợ model** kèm dung lượng. Bấm vào để xem và cài, VNVR tự gắn model vào camera.
+2. **Người và vật**: model trên máy theo dõi liên tục. Thứ nào chưa có model thì ghi **Từ thư viện** kèm dung lượng. Bấm vào để xem và cài, VNVR tự gắn model vào camera.
 3. **Tình huống**: model của nhà cung cấp AI xem một ảnh theo chu kỳ và trả lời câu hỏi, ví dụ có ai đang ngủ không. Cần khoá API của nhà cung cấp đó.
 
 Xong thì bấm **Lưu**. Nhiều model chạy cùng lúc được trên một camera, tối đa 4 model và 4 câu hỏi.
@@ -34,11 +34,11 @@ Muốn VNVR tự làm gì đó khi phát hiện, như phát ra loa hoặc gửi 
 
 ## Các model trên máy này
 
-**Cài đặt › AI › Model trên máy** liệt kê mọi model và số camera đang dùng.
+**AI › Model trên máy** liệt kê mọi model và số camera đang dùng.
 
-1. **Thêm model** từ chợ, từ máy hoặc từ đường dẫn.
-2. **Cập nhật** khi chợ có bản mới. VNVR không tự cập nhật.
-3. Nhà cung cấp AI nằm ở **Cài đặt › AI › Nhà cung cấp AI**.
+1. **Thêm model** từ thư viện, từ máy hoặc từ đường dẫn.
+2. **Cập nhật** khi thư viện có bản mới. VNVR không tự cập nhật.
+3. Nhà cung cấp AI nằm ở **AI › Nhà cung cấp AI**.
 
 Hai model có sẵn:
 
@@ -49,9 +49,9 @@ Hai model có sẵn:
 
 **Dùng làm mặc định** đổi model cho mọi camera chưa chọn riêng.
 
-## Thêm model từ chợ
+## Thêm model từ thư viện
 
-[Chợ model](https://github.com/vnvr-app/vnvr-market) là nơi mọi người chia sẻ model. Model ở đây đã được chạy thử, có người duyệt, và giấy phép cho dùng trong công việc.
+[Thư viện model](https://github.com/vnvr-app/vnvr-market) là nơi mọi người chia sẻ model. Model ở đây đã được chạy thử, có người duyệt, và giấy phép cho dùng trong công việc.
 
 1. Bốn cách thêm model.
 2. Tìm theo tên hoặc theo thứ model phát hiện.
@@ -61,56 +61,54 @@ Hai model có sẵn:
 2. Đọc và đánh dấu ô chịu trách nhiệm.
 3. **Cài model này**. VNVR tải về, so mã kiểm tra, chạy thử rồi mới lưu.
 
-Chợ chỉ xác nhận model chạy được, không đo model nhận diện đúng đến đâu. Hãy thử trên một camera trước.
+Thư viện chỉ xác nhận model chạy được, không đo model nhận diện đúng đến đâu. Hãy thử trên một camera trước.
 
 ## Thêm model của bạn
 
-1. Thả thư mục hoặc file `.zip` vào, hay bấm nút để chọn. Nếu gói model nằm trên mạng, mở thẻ **Từ đường dẫn** và dán địa chỉ `https://` tải thẳng file `.zip`, tối đa 500 MB.
-2. Đánh dấu ô chịu trách nhiệm, rồi bấm **Kiểm tra và thêm**.
+Bạn chỉ cần file model dạng `.onnx`. VNVR chạy model **phát hiện vật thể** loại YOLOX, YOLOv5, YOLOv8 và YOLO11.
 
-VNVR kiểm tra file mô tả, mở model và chạy thử. Chỉ model đạt mới được lưu, lỗi thì hiện rõ lý do.
+1. Thả file `.onnx` vào, hoặc bấm **Chọn file**. File nằm trên mạng thì mở thẻ **Từ đường dẫn** và dán địa chỉ `https://` tải thẳng file, tối đa 500 MB.
+2. Đã có sẵn gói model thì chọn file `.zip` hoặc thư mục của gói.
 
-### Tạo gói model
+VNVR đọc tên lớp, loại model và cỡ ảnh ghi trong file, rồi hỏi phần còn thiếu.
 
-Gói là một thư mục có hai file: model dạng ONNX và file mô tả `vnvr-model.json`. VNVR đọc được YOLOX, YOLOv5, YOLOv8 và YOLO11.
+1. Đặt tên và kiểm tra loại model. Nếu file không ghi tên các lớp, hãy nhập mỗi dòng một tên **đúng thứ tự khi train**, hoặc đọc từ file `.txt`, `data.yaml`.
+2. Chọn những thứ cần phát hiện.
+3. Thử trên ảnh của một camera hoặc ảnh của bạn. Khung phải nằm đúng trên vật thể.
+4. Kéo **Độ tin cậy tối thiểu** lên nếu có nhiều khung nhầm, xuống nếu bỏ sót.
 
-Ví dụ với model YOLOv8 tìm điện thoại, ảnh vào 640 × 640:
+Đánh dấu ô chịu trách nhiệm rồi bấm **Thêm model này**.
 
-```json
-{
-  "schema": 1,
-  "id": "dien-thoai",
-  "name": "Tìm điện thoại",
-  "version": "1.0.0",
-  "license": "Giấy phép của model",
-  "file": "model.onnx",
-  "format": "yolov8",
-  "input": { "width": 640, "height": 640 },
-  "labels": ["phone"],
-  "classes": { "phone": "phone" },
-  "threshold": 0.35
-}
-```
+Nếu không thấy khung nào hoặc khung lệch hẳn, thường là sai loại model: chọn loại khác rồi bấm **Thử lại trên ảnh này**. Mục **Nâng cao** chỉ cần khi model được xuất theo cách khác thường.
 
-- `labels`: tên các nhãn, đúng thứ tự lúc train.
-- `classes`: nhãn nào được báo, và tên hiện trong VNVR. Tên chỉ gồm chữ thường không dấu, số, `-` và `_`.
-- `threshold`: độ chắc chắn tối thiểu. Tăng lên nếu báo nhầm nhiều.
-- Model YOLOX gốc cần thêm vào `input`: `"color": "bgr", "scale": 1, "letterbox": "topleft"`.
+### Xuất model sang ONNX
 
-Nén hai file này thành một file `.zip` nếu muốn gửi cho người khác. Các trường đầy đủ có trong [tài liệu kỹ thuật](../../reference/ai-detectors.vi.md).
+File `.pt` phải xuất sang ONNX trước, trên máy bạn dùng để train:
+
+| Model | Lệnh |
+|---|---|
+| YOLOv8, YOLO11 (Ultralytics) | `yolo export model=best.pt format=onnx` |
+| YOLOv5 | `python export.py --weights best.pt --include onnx` |
+| YOLOX | `python tools/export_onnx.py -f exp.py -c best.pth --output-name model.onnx` |
+
+Đừng bật `nms`, `half` hay `int8`: VNVR không đọc được các bản đó. Model phân đoạn, phân loại và tư thế cũng chưa dùng được.
+
+### Lưu thành gói
+
+Ở **AI › Model trên máy**, bấm **Lưu thành gói** để có một file `.zip` gồm model và mọi thông tin bạn đã điền. Thêm file này vào VNVR trên máy khác là dùng được, không phải điền lại. Muốn tự viết file mô tả thì xem [tài liệu kỹ thuật](../../reference/ai-detectors.vi.md).
 
 ### Bạn chịu trách nhiệm về model mình thêm
 
 Gồm giấy phép, nguồn gốc, những gì model phát hiện và cách dùng kết quả. Nhiều model YOLO dùng giấy phép AGPL-3.0, có điều kiện riêng khi dùng trong kinh doanh. Chỉ thêm model từ nơi bạn tin tưởng. Nếu theo dõi nhân viên, hãy báo cho họ và làm đúng quy định nơi bạn ở.
 
-## Đưa model của bạn lên chợ
+## Đóng góp model vào thư viện
 
-1. Đặt file `.onnx` ở một địa chỉ `https://` lâu dài, ví dụ GitHub Release hoặc Hugging Face.
+1. Bấm **Lưu thành gói** để có sẵn file mô tả, điền thêm giấy phép và nguồn, rồi đặt file `.onnx` ở một địa chỉ `https://` lâu dài, ví dụ GitHub Release hoặc Hugging Face.
 2. Fork [vnvr-market](https://github.com/vnvr-app/vnvr-market), thêm thư mục `models/<id>/` với `vnvr-model.json`, `market.json` và `README.md`. Chép một model có sẵn ra làm mẫu.
 3. Mở pull request. Hệ thống tự tải model, so mã kiểm tra và chạy thử, sai chỗ nào ghi rõ chỗ đó.
 4. Người duyệt đọc rồi merge. Vài phút sau model có trong app của mọi người.
 
-Chợ chỉ nhận giấy phép cho dùng trong kinh doanh như Apache-2.0 hoặc MIT, không nhận AGPL, GPL hay phi thương mại. Yêu cầu đầy đủ nằm trong [hướng dẫn của chợ](https://github.com/vnvr-app/vnvr-market/blob/main/README.vi.md).
+Thư viện chỉ nhận giấy phép cho dùng trong kinh doanh như Apache-2.0 hoặc MIT, không nhận AGPL, GPL hay phi thương mại. Yêu cầu đầy đủ nằm trong [hướng dẫn của thư viện](https://github.com/vnvr-app/vnvr-market/blob/main/README.vi.md).
 
 ## Hỏi nhà cung cấp AI
 
@@ -118,11 +116,13 @@ Một số tình huống khó train thành model: ngủ trong giờ làm, cửa 
 
 ### Thêm nhà cung cấp AI
 
-1. Chọn nhà cung cấp: **Claude**, **Google Gemini**, **OpenAI**, **OpenRouter**, **Google Cloud Vision**, hoặc máy chủ riêng tương thích OpenAI như Ollama và LM Studio.
+1. Chọn nhà cung cấp: **Claude**, **Google Gemini**, **Gemini Decisions**, **OpenAI**, **OpenRouter**, **Google Cloud Vision**, hoặc máy chủ riêng tương thích OpenAI như Ollama và LM Studio.
 2. Dán khoá API. **Lấy khoá** mở đúng trang của nhà cung cấp. Khoá được khoá trên máy này.
 3. Số ảnh tối đa mỗi ngày, tính chung mọi camera. Hết số này thì VNVR dừng hỏi tới ngày hôm sau, để chi phí không vượt dự tính.
 
-Với Claude, bạn chọn thêm một trong ba model: Haiku rẻ nhất, Opus nhìn kỹ nhất và đắt nhất, Sonnet ở giữa. Nhà cung cấp khác thì nhập tên model đọc được ảnh.
+Ở ô **Model**, bấm một gợi ý hoặc nhập mã của bất kỳ model nào đọc được ảnh, kể cả model mới ra sau này. Với Claude, Haiku rẻ nhất, Opus nhìn kỹ nhất và đắt nhất, Sonnet ở giữa.
+
+**Gemini Decisions** của Google chỉ trả lời có hoặc không, kèm độ tin cậy, nên rẻ và hợp với việc hỏi thường xuyên. Dưới 70% thì VNVR ghi là "không chắc" và không tạo sự kiện. Dùng khoá API lấy ở Google AI Studio. Google có gói miễn phí giới hạn theo ngày; ở gói này, Google dùng dữ liệu bạn gửi để cải thiện sản phẩm của họ, nên với hình ảnh có người, hãy cân nhắc gói trả phí.
 
 Google Cloud Vision chỉ tìm vật theo tên tiếng Anh, không trả lời câu hỏi.
 
@@ -150,14 +150,15 @@ Nếu một model hỏng hoặc trả lời chậm, các model khác vẫn chạ
 
 ## Xoá model
 
-Bấm thùng rác ở **Cài đặt › AI › Model trên máy**. Model đang là mặc định hoặc đang được camera dùng thì phải chọn model khác ở đó trước. Sự kiện và ảnh cũ được giữ lại.
+Bấm thùng rác ở **AI › Model trên máy**. Model đang là mặc định hoặc đang được camera dùng thì phải chọn model khác ở đó trước. Sự kiện và ảnh cũ được giữ lại.
 
 ## Khi gặp lỗi
 
 | Thấy | Làm gì |
 |---|---|
-| Không mở được chợ | Kiểm tra internet. VNVR vẫn hiện danh sách lần trước. |
-| Model không nạp được | Đọc lý do trong thông báo. Thường là sai `format`, sai kích thước ảnh vào hoặc thiếu nhãn. |
+| Không mở được thư viện model | Kiểm tra internet. VNVR vẫn hiện danh sách lần trước. |
+| Model không nạp được | Đọc lý do trong thông báo. Thường là file không phải model phát hiện vật thể, hoặc được xuất kèm `nms`, `half` hay `int8`. |
+| Model chạy nhưng không thấy gì | Chọn loại model khác rồi thử lại trên cùng ảnh, và kiểm tra thứ tự tên lớp. |
 | Nhà cung cấp AI từ chối, mã 401 hoặc 403 | Khoá sai hoặc hết hạn. Bấm **Thay đổi** ở nhà cung cấp và dán khoá mới. |
 | Hết số ảnh trong ngày | Hỏi thưa hơn, thu hẹp giờ, hoặc tăng số ảnh tối đa. |
 | Báo nhầm nhiều | Hạ **Độ nhạy**, giới hạn vào một vùng, hoặc viết câu hỏi cụ thể hơn. |

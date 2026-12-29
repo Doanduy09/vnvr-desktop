@@ -456,7 +456,7 @@
               <span>{t('Default AI model')}: <b>{modelName(status.detector, status.model)}</b></span>
               {#if status.provider}<span class="app-ai-muted">{providerLabel(status.provider)}</span>{/if}
               <span class="app-spacer"></span>
-              <button class="vn-btn vn-btn--ghost" onclick={() => app.follow(() => app.openSettings('ai'))}>{t('AI models')}</button>
+              <button class="vn-btn vn-btn--ghost" onclick={() => app.openModels()}>{t('AI models')}</button>
             </div>
           </div>
         {/if}

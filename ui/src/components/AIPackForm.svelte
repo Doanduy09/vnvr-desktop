@@ -1,15 +1,18 @@
 <script lang="ts">
-  // Add a model pack: a folder or .zip on this computer, or the address of a
-  // .zip. On the desktop it is chosen in a window or dropped here; a browser
+  // Add a model of the user's own: an .onnx file, which is then described and
+  // tried (AIOwnModelForm), or a finished pack as a .zip or folder; from this
+  // computer or an https address. On the desktop it is chosen in a window or dropped here; a browser
   // names a path on the computer VNVR runs on.
   import { t, currentLanguage } from '../lib/i18n.svelte.ts';
   import { app } from '../lib/app.svelte.ts';
   import { aiErrorText } from '../lib/ai-text.ts';
   import { guideUrl } from '../lib/help.ts';
   import { isTauri } from '../core/tauri.ts';
-  import { openExternal, RpcError, type AIDetector } from '../core/index.ts';
+  import { openExternal, RpcError, type AIDetector, type AIDraft } from '../core/index.ts';
   import AIAccept from './AIAccept.svelte';
+  import AIOwnModelForm from './AIOwnModelForm.svelte';
   import AIProgress from './AIProgress.svelte';
+  import FileBox from '@lucide/svelte/icons/file-box';
   import CircleHelp from '@lucide/svelte/icons/circle-question-mark';
   import FileArchive from '@lucide/svelte/icons/file-archive';
   import FolderOpen from '@lucide/svelte/icons/folder-open';
@@ -33,19 +36,45 @@
   let exists = $state(false);
   let over = $state(false);
 
+  /** The .onnx file being described. */
+  let draft = $state.raw<AIDraft | null>(null);
+
+  const isOnnx = (s: string) => /\.onnx$/i.test(s.trim().replace(/[?#].*$/, ''));
+  const onnx = $derived(isOnnx(from === 'local' ? path : url));
   const urlBad = $derived(url.trim() !== '' && !/^https:\/\/[^/\s]+\/\S*$/i.test(url.trim()));
-  const ready = $derived(accept && (from === 'local' ? !!path.trim() : !!url.trim() && !urlBad));
+  const ready = $derived((accept || onnx) && (from === 'local' ? !!path.trim() : !!url.trim() && !urlBad));
   const fileName = $derived(path.split(/[/\\]/).filter(Boolean).pop() ?? '');
 
   function choose(p: string) {
     path = p;
     error = '';
     exists = false;
+    if (isOnnx(p)) void openOnnx();
   }
 
-  async function pick(what: 'folder' | 'zip') {
+  /** Reads what the file says about itself. */
+  async function openOnnx() {
+    if (!app.core || busy) return;
+    busy = true;
+    error = '';
+    try {
+      draft = await app.core.aiDraftOpen(from === 'local' ? { path: path.trim() } : { url: url.trim() });
+    } catch (e) {
+      error = aiErrorText(e);
+    } finally {
+      busy = false;
+    }
+  }
+  function dropDraft() {
+    if (draft) void app.core?.aiDraftDrop(draft.id).catch(() => {});
+    draft = null;
+    path = '';
+  }
+  $effect(() => () => dropDraft());
+
+  async function pick(what: 'folder' | 'file') {
     const { invoke } = await import('@tauri-apps/api/core');
-    const p = await invoke<string | null>(what === 'zip' ? 'pick_model_zip' : 'pick_folder', { title: what === 'zip' ? t('Choose the .zip of the model') : t('Choose the model’s folder') }).catch(() => null);
+    const p = await invoke<string | null>(what === 'file' ? 'pick_model_file' : 'pick_folder', { title: what === 'file' ? t('Choose the model’s .onnx or .zip file') : t('Choose the model’s folder') }).catch(() => null);
     if (p) choose(p);
   }
 
@@ -62,7 +91,7 @@
           else if (p.type === 'leave') over = false;
           else if (p.type === 'drop') {
             over = false;
-            if (p.paths[0] && !busy) choose(p.paths[0]);
+            if (p.paths[0] && !busy && !draft) choose(p.paths[0]);
           }
         }),
       )
@@ -79,6 +108,7 @@
 
   async function add(replace = false) {
     if (!app.core || !ready || busy) return;
+    if (onnx) return openOnnx();
     busy = true;
     error = '';
     exists = false;
@@ -93,41 +123,44 @@
   }
 </script>
 
+{#if draft}
+  <AIOwnModelForm {draft} bind:busy onback={dropDraft} {onadded} />
+{:else}
 {#if from === 'local'}
   {#if desktop}
     <div class="pk-drop" class:pk-drop--over={over} class:pk-drop--has={!!path}>
       {#if path}
-        {#if /\.zip$/i.test(path)}<FileArchive />{:else}<FolderOpen />{/if}
+        {#if onnx}<FileBox />{:else if /\.zip$/i.test(path)}<FileArchive />{:else}<FolderOpen />{/if}
         <b>{fileName}</b>
         <span class="pk-path">{path}</span>
       {:else}
         <PackagePlus />
-        <b>{t('Drop a folder or .zip file here')}</b>
-        <span>{t('or choose it on this computer')}</span>
+        <b>{t('Drop the model’s .onnx file here')}</b>
+        <span>{t('A model pack works too: a .zip or a folder')}</span>
       {/if}
       <div class="pk-pick">
-        <button type="button" class="vn-btn vn-btn--secondary" disabled={busy} onclick={() => void pick('zip')}><FileArchive />{t('Choose .zip file')}</button>
-        <button type="button" class="vn-btn vn-btn--secondary" disabled={busy} onclick={() => void pick('folder')}><FolderOpen />{t('Choose folder')}</button>
+        <button type="button" class="vn-btn vn-btn--primary" disabled={busy} onclick={() => void pick('file')}><FileBox />{t('Choose a file')}</button>
+        <button type="button" class="vn-btn vn-btn--secondary" disabled={busy} onclick={() => void pick('folder')}><FolderOpen />{t('Choose a pack’s folder')}</button>
       </div>
     </div>
   {:else}
     <div class="vn-field">
-      <label for="ai-pack-path">{t('Folder or .zip on the computer VNVR runs on')}</label>
+      <label for="ai-pack-path">{t('.onnx file, .zip or folder on the computer VNVR runs on')}</label>
       <input id="ai-pack-path" class="vn-input vn-input--mono" bind:value={path} spellcheck="false" autocomplete="off" disabled={busy} oninput={() => (exists = false)} onkeydown={(e) => e.key === 'Enter' && void add()} />
     </div>
   {/if}
 {:else}
   <div class="vn-field" class:vn-field--error={urlBad}>
-    <label for="ai-pack-url">{t('Address of the .zip file')}</label>
-    <input id="ai-pack-url" class="vn-input vn-input--mono" type="url" bind:value={url} spellcheck="false" autocomplete="off" placeholder="https://example.com/model.zip" disabled={busy} oninput={() => (exists = false)} onkeydown={(e) => e.key === 'Enter' && void add()} />
+    <label for="ai-pack-url">{t('Address of the .onnx or .zip file')}</label>
+    <input id="ai-pack-url" class="vn-input vn-input--mono" type="url" bind:value={url} spellcheck="false" autocomplete="off" placeholder="https://example.com/model.onnx" disabled={busy} oninput={() => (exists = false)} onkeydown={(e) => e.key === 'Enter' && void add()} />
     <span class="vn-field__help">{urlBad ? t('Enter an address that starts with https://.') : t('A link that downloads the file itself, up to 500 MB. Only use an address you trust.')}</span>
   </div>
 {/if}
-<div class="pk-help">
-  <span>{t('A pack holds an ONNX model (YOLOX, YOLOv5, YOLOv8, YOLO11) and its description vnvr-model.json. VNVR tries the model before keeping it.')}</span>
-  <button type="button" class="vn-btn vn-btn--ghost" onclick={() => void openExternal(`${guideUrl(currentLanguage())}/ai-models.md`)}><CircleHelp />{t('How to make a model pack')}</button>
+<div class="vn-card pk-help">
+  <span>{t('VNVR runs models that find objects: YOLOX, YOLOv5, YOLOv8 and YOLO11, as an .onnx file. A .pt file must be exported to ONNX first. The .onnx file is enough: what it does not say is asked in the next step.')}</span>
+  <button type="button" class="vn-btn vn-btn--ghost" onclick={() => void openExternal(`${guideUrl(currentLanguage())}/ai-models.md`)}><CircleHelp />{t('How to export a model to ONNX')}</button>
 </div>
-<AIAccept bind:checked={accept} disabled={busy} />
+{#if !onnx && (from === 'local' ? path.trim() : url.trim())}<AIAccept bind:checked={accept} disabled={busy} />{/if}
 {#if exists}
   <div class="vn-banner vn-banner--warn" role="alert"><TriangleAlert />
     <div><b>{t('This model is already on this computer.')}</b> {t('Replacing it changes every camera that uses it. The old file is deleted.')}</div>
@@ -136,9 +169,10 @@
 {#if busy && from === 'link'}<AIProgress />{/if}
 <div class="pk-end">
   <button type="button" class="vn-btn vn-btn--primary" disabled={busy || !ready} onclick={() => void add()}>
-    {#if busy}<LoaderCircle class="app-spin" />{t('Checking…')}{:else}{t('Check and add')}{/if}
+    {#if busy}<LoaderCircle class="app-spin" />{onnx ? t('Reading the file…') : t('Checking…')}{:else if onnx}{t('Continue')}{:else}{t('Check and add')}{/if}
   </button>
 </div>
+{/if}
 
 <style>
   .pk-drop { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-1); min-height: 176px; padding: var(--space-5); border: 1.5px dashed var(--line-200); border-radius: var(--radius-md); color: var(--ink-muted); font-size: 13px; text-align: center; transition: border-color .15s ease, background .15s ease; }

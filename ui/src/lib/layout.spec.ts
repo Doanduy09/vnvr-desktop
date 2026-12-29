@@ -16,7 +16,7 @@ describe('layout settings', () => {
   });
 
   it('has every rail destination, later ones marked', () => {
-    expect(PAGES).toEqual(['home', 'live', 'playback', 'events', 'ai', 'scenarios', 'hub', 'tools', 'site', 'settings', 'account']);
+    expect(PAGES).toEqual(['home', 'live', 'playback', 'events', 'ai', 'scenarios', 'models', 'hub', 'tools', 'site', 'settings', 'account']);
     expect(LATER_PAGES).not.toContain('live');
     expect(LATER_PAGES).not.toContain('settings');
     expect(LATER_PAGES).not.toContain('events');

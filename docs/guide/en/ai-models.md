@@ -14,7 +14,7 @@ The switch at the top turns AI on for this camera. While it is off, the settings
 4. **Detect something else** opens the list below.
 
 1. Type what you are looking for, such as "phone" or "dog".
-2. **Things**: a model on this computer watches all the time. When no model here knows it, the item says **From the market** and its size. Click it to read about the model and install it; VNVR adds it to the camera.
+2. **Things**: a model on this computer watches all the time. When no model here knows it, the item says **From the library** and its size. Click it to read about the model and install it; VNVR adds it to the camera.
 3. **Situations**: a model of an AI provider looks at a picture from time to time and answers a question, such as whether someone is asleep. You need an API key of that provider.
 
 Then click **Save**. Several models can run at once on one camera: up to 4 models and 4 questions.
@@ -34,11 +34,11 @@ To have VNVR do something when it detects, such as play on a speaker or send a m
 
 ## The models on this computer
 
-**Settings › AI › Models on this computer** lists every model and how many cameras use it.
+**AI › Models on this computer** lists every model and how many cameras use it.
 
-1. **Add a model** from the market, this computer or a link.
-2. **Update** when the market has a new version. VNVR does not update by itself.
-3. AI providers are in **Settings › AI › AI providers**.
+1. **Add a model** from the library, this computer or a link.
+2. **Update** when the library has a new version. VNVR does not update by itself.
+3. AI providers are in **AI › AI providers**.
 
 Two models are built in:
 
@@ -49,9 +49,9 @@ Two models are built in:
 
 **Use by default** changes the model of every camera without a choice of its own.
 
-## Add a model from the market
+## Add a model from the library
 
-The [model market](https://github.com/vnvr-app/vnvr-market) is where people share models. Each one was run and reviewed, and its licence allows use at work.
+The [model library](https://github.com/vnvr-app/vnvr-market) is where people share models. Each one was run and reviewed, and its licence allows use at work.
 
 1. Four ways to add a model.
 2. Search by name or by what the model finds.
@@ -61,56 +61,54 @@ The [model market](https://github.com/vnvr-app/vnvr-market) is where people shar
 2. Read and tick the responsibility box.
 3. **Install this model**. VNVR downloads it, compares its checksum and tries it before keeping it.
 
-The market confirms that a model runs, not how well it detects. Try it on one camera first.
+The library confirms that a model runs, not how well it detects. Try it on one camera first.
 
 ## Add your own model
 
-1. Drop a folder or `.zip` file, or click a button to choose one. If the pack is online, open the **From a link** tab and paste an `https://` address that downloads the `.zip` itself, up to 500 MB.
-2. Tick the responsibility box, then click **Check and add**.
+All you need is the model as an `.onnx` file. VNVR runs models that **find objects**: YOLOX, YOLOv5, YOLOv8 and YOLO11.
 
-VNVR checks the description, opens the model and runs it once. Only a model that passes is saved; otherwise the reason is shown.
+1. Drop the `.onnx` file, or click **Choose a file**. If it is online, open the **From a link** tab and paste an `https://` address that downloads the file itself, up to 500 MB.
+2. If you already have a model pack, choose its `.zip` or its folder.
 
-### Make a model pack
+VNVR reads the class names, the kind of model and the picture size from the file, and asks for what is missing.
 
-A pack is a folder with two files: the model as ONNX and a description, `vnvr-model.json`. VNVR reads YOLOX, YOLOv5, YOLOv8 and YOLO11.
+1. Name it and check the kind of model. If the file has no class names, enter one per line **in the order used for training**, or read them from a `.txt` or `data.yaml` file.
+2. Choose what to detect.
+3. Try it on a camera or on a picture of your own. The boxes must sit on the objects.
+4. Move **Lowest confidence** up if there are many wrong boxes, down if it misses things.
 
-An example for a YOLOv8 model that finds phones, with 640 × 640 input:
+Tick the responsibility box, then click **Add this model**.
 
-```json
-{
-  "schema": 1,
-  "id": "phones",
-  "name": "Phone finder",
-  "version": "1.0.0",
-  "license": "The model's licence",
-  "file": "model.onnx",
-  "format": "yolov8",
-  "input": { "width": 640, "height": 640 },
-  "labels": ["phone"],
-  "classes": { "phone": "phone" },
-  "threshold": 0.35
-}
-```
+No boxes at all, or boxes far off, usually means the wrong kind of model: choose another one and click **Try again on this picture**. **Advanced** is only for models exported in an unusual way.
 
-- `labels`: the label names, in the order used in training.
-- `classes`: which labels are reported, and the name VNVR shows. Names use lower-case letters, digits, `-` and `_`.
-- `threshold`: the least confidence. Raise it if there are many false alarms.
-- Original YOLOX models also need this in `input`: `"color": "bgr", "scale": 1, "letterbox": "topleft"`.
+### Export a model to ONNX
 
-Zip the two files to pass the pack on to someone. Every field is in the [technical reference](../../reference/ai-detectors.md).
+A `.pt` file must be exported to ONNX first, on the computer you train on:
+
+| Model | Command |
+|---|---|
+| YOLOv8, YOLO11 (Ultralytics) | `yolo export model=best.pt format=onnx` |
+| YOLOv5 | `python export.py --weights best.pt --include onnx` |
+| YOLOX | `python tools/export_onnx.py -f exp.py -c best.pth --output-name model.onnx` |
+
+Leave `nms`, `half` and `int8` off: VNVR cannot read those. Models for segmentation, classification and poses do not work either.
+
+### Save it as a pack
+
+In **AI › Models on this computer**, click **Save as a pack** to get a `.zip` with the model and everything you filled in. Add it to VNVR on another computer and there is nothing to fill in again. To write the description yourself, see the [technical reference](../../reference/ai-detectors.md).
 
 ### You are responsible for the models you add
 
 That covers their licence, where they come from, what they detect and what is done with the results. Many YOLO models are under AGPL-3.0, which has conditions for business use. Only add models from sources you trust. If you monitor staff, tell them and follow the rules where you are.
 
-## Share your model in the market
+## Contribute your model to the library
 
-1. Put the `.onnx` file at a lasting `https://` address, such as a GitHub Release or Hugging Face.
+1. Click **Save as a pack** to get the description file, add the licence and the source, then put the `.onnx` file at a lasting `https://` address, such as a GitHub Release or Hugging Face.
 2. Fork [vnvr-market](https://github.com/vnvr-app/vnvr-market) and add a folder `models/<id>/` with `vnvr-model.json`, `market.json` and `README.md`. Copy an existing model to start from.
 3. Open a pull request. The model is downloaded, compared with its checksum and run; anything wrong is spelled out.
 4. A reviewer reads it and merges. Minutes later it is in everyone's app.
 
-The market takes licences that allow business use, such as Apache-2.0 or MIT, not AGPL, GPL or non-commercial ones. The full requirements are in the [market's guide](https://github.com/vnvr-app/vnvr-market#readme).
+The library takes licences that allow business use, such as Apache-2.0 or MIT, not AGPL, GPL or non-commercial ones. The full requirements are in the [library's guide](https://github.com/vnvr-app/vnvr-market#readme).
 
 ## Ask an AI provider
 
@@ -118,11 +116,13 @@ Some situations are hard to train a model for: asleep at work, a door left open,
 
 ### Add an AI provider
 
-1. Choose the provider: **Claude**, **Google Gemini**, **OpenAI**, **OpenRouter**, **Google Cloud Vision**, or a server of your own that speaks the OpenAI API, such as Ollama or LM Studio.
+1. Choose the provider: **Claude**, **Google Gemini**, **Gemini Decisions**, **OpenAI**, **OpenRouter**, **Google Cloud Vision**, or a server of your own that speaks the OpenAI API, such as Ollama or LM Studio.
 2. Paste the API key. **Get a key** opens the right page of the provider. The key is kept locked on this computer.
 3. The most pictures a day, for all cameras together. After that VNVR stops asking until the next day, so the cost stays within what you planned.
 
-For Claude you also choose one of three models: Haiku costs least, Opus sees the most and costs the most, Sonnet is in between. For other providers, enter the name of a model that can read pictures.
+Under **Model**, click a suggestion or type the ID of any model that reads pictures, including ones that come out later. For Claude, Haiku costs least, Opus sees the most and costs the most, Sonnet is in between.
+
+Google's **Gemini Decisions** answers only yes or no, with a confidence, so it costs little and suits frequent questions. Below 70% VNVR records "not sure" and makes no event. It uses an API key from Google AI Studio. Google has a free tier with daily limits; on it, Google uses what you send to improve its products, so consider the paid tier for pictures of people.
 
 Google Cloud Vision only finds objects by their English names; it does not answer questions.
 
@@ -150,14 +150,15 @@ If a model fails or answers slowly, the others go on. The error is shown under t
 
 ## Remove a model
 
-Click the bin in **Settings › AI › Models on this computer**. If the model is the default or a camera uses it, choose another one there first. Past events and their pictures are kept.
+Click the bin in **AI › Models on this computer**. If the model is the default or a camera uses it, choose another one there first. Past events and their pictures are kept.
 
 ## When something goes wrong
 
 | You see | What to do |
 |---|---|
-| The market cannot be reached | Check the internet connection. VNVR still shows the last list. |
-| A model does not load | Read the reason shown. It is usually a wrong `format`, a wrong input size or missing labels. |
+| The model library cannot be reached | Check the internet connection. VNVR still shows the last list. |
+| A model does not load | Read the reason shown. Usually the file is not a model that finds objects, or was exported with `nms`, `half` or `int8`. |
+| A model runs but finds nothing | Choose another kind of model and try again on the same picture, and check the order of the class names. |
 | The AI provider refused, 401 or 403 | The key is wrong or expired. Click **Change** at the provider and paste a new one. |
 | The day's pictures are used up | Ask less often, narrow the hours, or raise the daily maximum. |
 | Many false alarms | Lower **Sensitivity**, limit it to a zone, or make the question more exact. |

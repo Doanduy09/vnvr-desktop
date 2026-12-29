@@ -11,6 +11,7 @@
   import Bell from '@lucide/svelte/icons/bell';
   import ShieldCheck from '@lucide/svelte/icons/shield-check';
   import Workflow from '@lucide/svelte/icons/workflow';
+  import BrainCircuit from '@lucide/svelte/icons/brain-circuit';
   import Network from '@lucide/svelte/icons/network';
   import Wrench from '@lucide/svelte/icons/wrench';
   import Settings from '@lucide/svelte/icons/settings';
@@ -20,7 +21,7 @@
   import type { AIState } from '../core/index.ts';
   import { aiStateLabel } from '../lib/ai-text.ts';
 
-  // A dot on the AI item says at a glance whether AI is running or stopped.
+  // A dot on the Monitor item says at a glance whether AI is running or stopped.
   let aiState = $state<AIState | null>(null);
   $effect(() => {
     const core = app.core;
@@ -56,6 +57,7 @@
     { page: 'events', icon: Bell, label: () => t('Events') },
     { page: 'ai', icon: ShieldCheck, label: () => t('Monitor', { context: 'navigation' }) },
     { page: 'scenarios', icon: Workflow, label: () => t('Scenarios') },
+    { page: 'models', icon: BrainCircuit, label: () => t('AI') },
     { page: 'hub', icon: Network, label: () => t('Hub') },
     { page: 'tools', icon: Wrench, label: () => t('Tools') },
     { page: 'site', icon: HardHat, label: () => t('Installer') },

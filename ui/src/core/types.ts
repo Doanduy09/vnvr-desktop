@@ -585,6 +585,52 @@ export interface AIPackParams {
   replace?: boolean;
   accept: boolean;
 }
+export type AIModelFormat = 'yolox' | 'yolov5' | 'yolov8';
+/** An .onnx file being added and what it says about itself (ai.detectors.draft). */
+export interface AIDraft {
+  id: string;
+  file: string;
+  bytes: number;
+  name?: string;
+  /** What its output can be, the likeliest first. */
+  formats: AIModelFormat[];
+  /** Classes it would have in each format; 0: not known. */
+  counts: Partial<Record<AIModelFormat, number>>;
+  width?: number;
+  height?: number;
+  /** It takes no other picture size. */
+  fixed?: boolean;
+  labels?: string[];
+}
+/** What the user says about a draft; what is left out is usual for the format. */
+export interface AIOwnModel {
+  draft: string;
+  name: string;
+  format: AIModelFormat;
+  width: number;
+  height: number;
+  labels: string[];
+  /** Labels to report; none: all. */
+  detect?: string[];
+  color?: 'rgb' | 'bgr';
+  letterbox?: 'center' | 'topleft';
+  scale?: number;
+  threshold?: number;
+}
+/** Runs a draft on a picture (base64 JPEG or PNG), else on one of the camera now. */
+export interface AIDraftTryParams {
+  model: AIOwnModel;
+  deviceId?: string;
+  channel?: number;
+  picture?: string;
+}
+export interface AIDraftTry {
+  /** base64 JPEG */
+  picture: string;
+  /** box: x1, y1, x2, y2 as shares of the picture; score: the model's own, from 0.05. */
+  seen: { class: string; score: number; box: [number, number, number, number] }[];
+  ms: number;
+}
 /** How far the model being added is downloaded; total 0: not known. id: a model of the market. */
 export interface AIAddProgress {
   id?: string;
@@ -614,7 +660,7 @@ export interface AIMarket {
   at: string;
   offline?: boolean;
 }
-export type AICloudKind = 'claude' | 'openai' | 'gemini' | 'openrouter' | 'custom' | 'gvision';
+export type AICloudKind = 'claude' | 'openai' | 'gemini' | 'gdecision' | 'openrouter' | 'custom' | 'gvision';
 /** An account at a cloud AI. Its key never comes back from the core. */
 export interface AICloudService {
   id: string;
@@ -1088,6 +1134,11 @@ export interface Methods {
   'ai.settings.setMany': [{ items: AIChannelSwitch[] }, AIStatus];
   'ai.detectors.list': [Record<string, never>, { active: string; detectors: AIDetector[] }];
   'ai.detectors.addPack': [AIPackParams, AIDetector];
+  'ai.detectors.draft': [{ path?: string; url?: string }, AIDraft];
+  'ai.detectors.draftDrop': [{ id: string }, unknown];
+  'ai.detectors.draftTry': [AIDraftTryParams, AIDraftTry];
+  'ai.detectors.draftAdd': [{ model: AIOwnModel; accept: boolean }, AIDetector];
+  'ai.detectors.export': [{ id: string; folder: string }, { path: string }];
   'ai.detectors.addCancel': [Record<string, never>, Record<string, never>];
   'ai.market.list': [{ refresh?: boolean }, AIMarket];
   'ai.market.install': [{ id: string; version: string; accept: boolean }, AIDetector];

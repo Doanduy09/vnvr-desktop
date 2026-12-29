@@ -7,6 +7,15 @@
 - Stacked blocks in a card share one left edge.
 - Fields in a form line up in columns: labels on one line, inputs at the same height. Give a field the full row (`grid-column: 1 / -1`) when its label or help would otherwise wrap, and let the last field of a row fill the remaining width.
 
+## Back button (fixed rule)
+
+- A button that goes back sits at the right end of the title's row, never on a line of its own and never left of the title. Use `BackHead.svelte`; a header with more controls puts it last.
+- Outside this rule: the arrow of the app's top bar, and Back in the footer of a step-by-step wizard.
+
+## Cards
+
+- Related content sits in a card (`.vn-card`), not directly on the page's background; split it into several cards when it has several parts (what it is, what to do).
+
 ## Text
 
 - Never cut words with an ellipsis. Reword or change the layout.

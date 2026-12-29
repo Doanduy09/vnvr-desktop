@@ -54,6 +54,11 @@ folder on Windows), next to FFmpeg's licence text and build notes.
 - https://github.com/AlexxIT/go2rtc (version pinned in
   `core/third_party/go2rtc.lock`).
 
+## Logos of AI providers
+
+- Drawn from Simple Icons (https://simpleicons.org), CC0 1.0. The logos are
+  trademarks of their owners and only show which provider is meant.
+
 ## ONNX Runtime (`libonnxruntime.dylib`, `onnxruntime.dll`, `libonnxruntime.so`)
 
 - Licence: MIT. Copyright (c) Microsoft Corporation.

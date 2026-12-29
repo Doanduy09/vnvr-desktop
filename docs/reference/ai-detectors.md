@@ -73,7 +73,7 @@ Request per analysed frame: `POST <url>`, `multipart/form-data` with `image` (JP
 - Recording scans use the default detector.
 - If one model crashes ONNX Runtime the whole sidecar goes down, and the core restarts it.
 
-## Model market
+## Model library
 
 The app reads `index.json` on the `index` branch of [vnvr-market](https://github.com/vnvr-app/vnvr-market), downloads files only from that repository's `models` release and compares their `sha256`. A model then goes through the same checks as any pack.
 
@@ -85,6 +85,7 @@ Source: `core/internal/ai/ask`. The user adds an account at a provider with its 
 |---|---|
 | `claude` | Anthropic's Messages API, JSON by schema, low `effort` |
 | `openai`, `gemini`, `openrouter`, `custom` | OpenAI-style chat completions; `custom` is a server of one's own, `http://` only on the LAN |
+| `gdecision` | Google's Decisions API (`POST /v1beta/decisions`), question type `noul`: a probability of yes from 0 to 1. At least 0.7 is yes, at most 0.3 is no, between them unsure. `choice` and `score` are not used yet |
 | `gvision` | Google Cloud Vision, finds objects by name |
 
 Keys are kept in the core's vault and never appear in RPC answers, logs or error messages. Redirects are not followed. `dailyMax` limits a provider's pictures a day and survives a restart. Questions wait while AI is paused or off for the camera.
@@ -96,6 +97,7 @@ Keys are kept in the core's vault and never appear in RPC answers, logs or error
 | `-detector <file.json>` | `{"type":"pack","dir":"…"}` or `{"type":"http", …}` |
 | `-no-models` | run without ONNX Runtime and the built-in models, when every channel only uses HTTP plugins |
 | `-check-pack <dir>`, `-check-http <file.json>` | test, print one JSON line `{"ok":…}`, exit 0 on success |
+| `-try-pack <dir>` | run the pack on `picture.jpg` in its folder, print `{"ok":…,"seen":[…]}` |
 
 ## GPU, and the CPU when it fails
 
@@ -122,8 +124,12 @@ Detection must not stop because of the GPU:
 | `ai.settings.setMany` | `{items: [{deviceId, channel, enabled}]}` (≤ 256) |
 | `ai.detectors.list` | → `{active, detectors}` |
 | `ai.detectors.addPack` | `{path \| url, replace?, accept: true}` → `AIDetector`; `path` is a folder or `.zip`, `url` an `https://` address of a `.zip` (≤ 500 MB, no LAN address, on this computer only). Progress comes as `ai.detectors.addProgress` `{id?, done, total}` |
+| `ai.detectors.draft` | `{path \| url}` of an `.onnx` file → `AIDraft`: what the file says (`formats`, `counts`, picture size, `labels`). No code of the model runs |
+| `ai.detectors.draftTry` | `{model, deviceId?, channel?, picture?}` → `{picture, seen, ms}`; `seen` holds everything from 0.05 up |
+| `ai.detectors.draftAdd` / `draftDrop` | `{model, accept: true}` → `AIDetector` (a pack is written for it); `{id}` forgets the file |
+| `ai.detectors.export` | `{id, folder}` → `{path}` of the `.zip` |
 | `ai.detectors.addCancel` | stops the download that is running |
-| `ai.market.list` | → the market's list (the last one when offline) |
+| `ai.market.list` | → the library's list (the last one when offline) |
 | `ai.market.install` | `{id, version, replace?, accept: true}` → `AIDetector` |
 | `ai.cloud.list` | → `{services, checks}`, never with a key |
 | `ai.cloud.service.set` / `remove` | add, change or remove an AI provider. A drawn picture is sent first to try it |

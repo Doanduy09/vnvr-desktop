@@ -43,7 +43,9 @@ Thanh bên trái có các trang:
 - **Trực tiếp**: màn hình giám sát nhiều camera (xem [Xem trực tiếp](live-view.md)).
 - **Xem lại**: bản ghi của đầu ghi, và của máy này nếu có ghi (xem [Xem lại](playback.md)).
 - **Sự kiện**: chuyển động, người, xe… theo ngày (xem [Sự kiện và AI](events-and-ai.md)).
-- **AI**: nội dung đang phân tích, tìm kiếm và cảnh báo. Bật nhận diện cho từng camera (xem [Sự kiện và AI](events-and-ai.md)).
+- **Giám sát**: nội dung đang phân tích, tìm kiếm và cảnh báo. Bật nhận diện cho từng camera (xem [Sự kiện và AI](events-and-ai.md)).
+- **Kịch bản**: việc VNVR tự làm khi phát hiện, như phát ra loa hoặc gửi tin nhắn (xem [Kịch bản](scenarios.md)).
+- **AI**: model trên máy, thư viện model, nhà cung cấp AI và kho mã hoá (xem [Chọn AI cho từng camera](ai-models.md)).
 - **Hub**: truy cập từ xa (xem [Hub](hub.md)).
 - **Trợ giúp** và **Cài đặt** ở dưới cùng.
 

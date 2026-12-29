@@ -5,7 +5,7 @@ import type { NoticeItem } from '../core/types.ts';
 import { PAGES, type Page } from './layout.ts';
 import { t } from './i18n.svelte.ts';
 
-export const SETTINGS_TABS = ['general', 'devices', 'ai', 'recording', 'storage', 'notifications', 'backup', 'installer', 'audit', 'about'] as const;
+export const SETTINGS_TABS = ['general', 'devices', 'recording', 'storage', 'notifications', 'backup', 'installer', 'audit', 'about'] as const;
 export type NoticeTab = (typeof SETTINGS_TABS)[number];
 
 /** Where a notification leads: a page, and a Settings tab for "settings/<tab>". */

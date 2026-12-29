@@ -73,7 +73,7 @@ Mỗi khung: `POST <url>`, `multipart/form-data` gồm `image` (JPEG, cạnh dà
 - Quét bản ghi dùng bộ mặc định.
 - ONNX Runtime sập vì một model thì cả sidecar sập theo, rồi core khởi động lại.
 
-## Chợ model
+## Thư viện model
 
 App đọc `index.json` ở nhánh `index` của [vnvr-market](https://github.com/vnvr-app/vnvr-market) và chỉ tải file từ release `models` của repo đó, rồi so `sha256`. Model đi qua đúng các bước kiểm tra của một gói model.
 
@@ -85,6 +85,7 @@ Mã nguồn: `core/internal/ai/ask`. Người dùng thêm tài khoản ở nhà 
 |---|---|
 | `claude` | Messages API của Anthropic, JSON theo schema, `effort` thấp |
 | `openai`, `gemini`, `openrouter`, `custom` | chat completions kiểu OpenAI; `custom` là máy chủ riêng, `http://` chỉ trong mạng LAN |
+| `gdecision` | Decisions API của Google (`POST /v1beta/decisions`), câu hỏi kiểu `noul`: xác suất "có" từ 0 đến 1. Từ 0,7 là có, tới 0,3 là không, ở giữa là không chắc. Chưa dùng `choice` và `score` |
 | `gvision` | Google Cloud Vision, tìm vật theo tên |
 
 Khoá nằm trong kho mật khẩu của core, không có trong trả lời RPC, log hay thông báo lỗi. Không theo chuyển hướng. `dailyMax` giới hạn số ảnh mỗi ngày của một nhà cung cấp, còn nguyên sau khi khởi động lại. Câu hỏi dừng khi AI đang tạm ngừng hoặc đang tắt ở camera đó.
@@ -96,6 +97,7 @@ Khoá nằm trong kho mật khẩu của core, không có trong trả lời RPC,
 | `-detector <tệp.json>` | `{"type":"pack","dir":"…"}` hoặc `{"type":"http", …}` |
 | `-no-models` | chạy không có ONNX Runtime và model có sẵn, khi mọi kênh chỉ dùng plugin HTTP |
 | `-check-pack <thư mục>`, `-check-http <tệp.json>` | kiểm tra, in một dòng JSON `{"ok":…}`, mã thoát 0 khi đạt |
+| `-try-pack <thư mục>` | chạy gói trên `picture.jpg` trong thư mục đó, in `{"ok":…,"seen":[…]}` |
 
 ## GPU, và CPU khi GPU hỏng
 
@@ -122,8 +124,12 @@ Nhận diện không được dừng vì GPU:
 | `ai.settings.setMany` | `{items: [{deviceId, channel, enabled}]}` (≤ 256) |
 | `ai.detectors.list` | → `{active, detectors}` |
 | `ai.detectors.addPack` | `{path \| url, replace?, accept: true}` → `AIDetector`; `path` là thư mục hoặc `.zip`, `url` là `https://` tới `.zip` (≤ 500 MB, không phải địa chỉ LAN, chỉ trên máy này). Báo tiến độ bằng `ai.detectors.addProgress` `{id?, done, total}` |
+| `ai.detectors.draft` | `{path \| url}` của file `.onnx` → `AIDraft`: những gì file ghi (`formats`, `counts`, cỡ ảnh, `labels`). Bước này không chạy model |
+| `ai.detectors.draftTry` | `{model, deviceId?, channel?, picture?}` → `{picture, seen, ms}`; `seen` gồm mọi kết quả từ 0.05 trở lên |
+| `ai.detectors.draftAdd` / `draftDrop` | `{model, accept: true}` → `AIDetector` (VNVR tự viết gói); `{id}` bỏ file đang mở |
+| `ai.detectors.export` | `{id, folder}` → `{path}` của file `.zip` |
 | `ai.detectors.addCancel` | dừng lần tải đang chạy |
-| `ai.market.list` | → danh sách của chợ (bản lưu lần trước khi mất mạng) |
+| `ai.market.list` | → danh sách của thư viện (bản lưu lần trước khi mất mạng) |
 | `ai.market.install` | `{id, version, replace?, accept: true}` → `AIDetector` |
 | `ai.cloud.list` | → `{services, checks}`, không bao giờ kèm khoá |
 | `ai.cloud.service.set` / `remove` | thêm, sửa hoặc bỏ một nhà cung cấp AI. Khi thêm, một ảnh vẽ sẵn được gửi thử trước |

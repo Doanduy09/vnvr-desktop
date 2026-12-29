@@ -1,15 +1,20 @@
 <script lang="ts">
-  // Settings › AI: the models on this computer, the AI providers, and what
-  // of all this is kept encrypted.
-  import type { Component } from 'svelte';
+  // AI: the models on this computer, the library to get more from, the AI
+  // providers, and what of all this is kept encrypted.
+  import { untrack, type Component } from 'svelte';
   import { t } from '../lib/i18n.svelte.ts';
-  import { app } from '../lib/app.svelte.ts';
+  import { app, type ModelsTab } from '../lib/app.svelte.ts';
+  import { toast } from '../lib/toast.svelte.ts';
+  import { keepScroll } from '../lib/keep-scroll.ts';
   import { aiErrorText } from '../lib/ai-text.ts';
   import { enabledCount, formatBytes } from '../lib/ai.ts';
   import { camerasPerModel } from '../lib/ai-models.ts';
-  import type { AIStatus } from '../core/index.ts';
+  import type { AIDetector, AIStatus } from '../core/index.ts';
   import Dialog from './Dialog.svelte';
   import AIDetectors from './AIDetectors.svelte';
+  import AIMarket from './AIMarket.svelte';
+  import Cloud from '@lucide/svelte/icons/cloud';
+  import Library from '@lucide/svelte/icons/library-big';
   import Trash from '@lucide/svelte/icons/trash';
   import Lock from '@lucide/svelte/icons/lock';
   import LockOpen from '@lucide/svelte/icons/lock-open';
@@ -20,8 +25,9 @@
   import Boxes from '@lucide/svelte/icons/boxes';
   import ShieldCheck from '@lucide/svelte/icons/shield-check';
 
-  type Part = 'models' | 'online' | 'vault';
-  let part = $state<Part>('models');
+  const part = $derived(app.modelsTab);
+  /** A model of the library is being installed. */
+  let installing = $state(false);
   let status = $state<AIStatus | null>(null);
   let sealed = $state<boolean | null>(null);
   let error = $state('');
@@ -52,11 +58,28 @@
     }
   }
 
-  const PARTS: { id: Part; label: () => string }[] = [
-    { id: 'models', label: () => t('Models on this computer') },
-    { id: 'online', label: () => t('AI providers') },
-    { id: 'vault', label: () => t('Encrypted store') },
+  const PARTS: { id: ModelsTab; icon: Component<any>; label: () => string }[] = [
+    { id: 'models', icon: Boxes, label: () => t('Models on this computer') },
+    { id: 'library', icon: Library, label: () => t('Model library') },
+    { id: 'providers', icon: Cloud, label: () => t('AI providers') },
+    { id: 'vault', icon: ShieldCheck, label: () => t('Encrypted store') },
   ];
+  function onTabKey(e: KeyboardEvent) {
+    const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    if (!step || installing) return;
+    e.preventDefault();
+    app.modelsTab = PARTS[(PARTS.findIndex((p) => p.id === part) + step + PARTS.length) % PARTS.length]!.id;
+    document.getElementById(`models-tab-${app.modelsTab}`)?.focus();
+  }
+  // Leaving the page stops a download: nothing goes on unseen.
+  $effect(() => () => {
+    if (untrack(() => installing)) void app.core?.aiAddCancel().catch(() => {});
+  });
+  function installed(d: AIDetector) {
+    toast(t('{name} is added. Choose it in the AI settings of a camera, or make it the default here.', { name: d.name }));
+    installing = false;
+    app.modelsTab = 'models';
+  }
   interface Kept {
     icon: Component<any>;
     name: string;
@@ -72,9 +95,13 @@
   ]);
 </script>
 
-<div class="vn-seg" role="group" aria-label={t('AI')}>
-  {#each PARTS as p (p.id)}<button aria-pressed={part === p.id} onclick={() => (part = p.id)}>{p.label()}</button>{/each}
+<div class="app-scroll" use:keepScroll>
+<div class="app-page app-page--form">
+<h1 class="vn-text-title-lg app-page__title">{t('AI')}</h1>
+<div class="vn-tabs" role="tablist" aria-label={t('AI')}>
+  {#each PARTS as p (p.id)}<button id="models-tab-{p.id}" role="tab" aria-selected={part === p.id} aria-controls="models-panel" tabindex={part === p.id ? 0 : -1} disabled={installing && part !== p.id} onclick={() => (app.modelsTab = p.id)} onkeydown={onTabKey}><p.icon />{p.label()}</button>{/each}
 </div>
+<div id="models-panel" class="vn-col ais-panel" role="tabpanel" aria-labelledby="models-tab-{part}">
 {#if error}<div class="vn-banner vn-banner--danger" role="alert"><div>{error}</div></div>{/if}
 
 {#if part === 'vault'}
@@ -89,10 +116,14 @@
           <span class="ais-lock" class:ais-lock--ok={k.ok}>{#if k.ok}<Lock />{t('Encrypted')}{:else}<LockOpen />{t('Not encrypted')}{/if}</span></li>
       {/each}
     </ul>
-    <p class="app-ai-small">{t('A VNVR backup carries the key, protected by the backup passphrase, so the settings open again after a restore.')}</p>
+    <p class="vn-card ais-note">{t('A VNVR backup carries the key, protected by the backup passphrase, so the settings open again after a restore.')}</p>
+  </section>
+{:else if part === 'library'}
+  <section class="vn-section">
+    <AIMarket page bind:busy={installing} onadded={installed} />
   </section>
 {:else}
-  <AIDetectors {part} active={status?.detector.id} model={status?.model} cameras={camerasPerModel(status?.channels ?? [])} onstatus={(s) => (status = s)} />
+  <AIDetectors part={part === 'providers' ? 'online' : 'models'} active={status?.detector.id} model={status?.model} cameras={camerasPerModel(status?.channels ?? [])} onstatus={(s) => (status = s)} />
   {#if part === 'models' && hasFiles}
     <section class="vn-card ais-files">
       <div><b>{t('AI files on this computer')}</b>
@@ -101,6 +132,9 @@
     </section>
   {/if}
 {/if}
+</div>
+</div>
+</div>
 
 <Dialog open={removeOpen} size="sm" title={t('Remove the AI files?')} onclose={() => (removeOpen = false)}>
   <p>{status?.detector.bytes ? t('This frees about {size}. They are downloaded again the next time AI is turned on.', { size: formatBytes(status.detector.bytes) }) : t('They are downloaded again the next time AI is turned on.')}</p>
@@ -111,7 +145,9 @@
 </Dialog>
 
 <style>
-  .vn-seg { align-self: flex-start; }
+  .ais-panel { gap: var(--space-6); }
+  .vn-tabs button { display: inline-flex; align-items: center; gap: var(--space-2); }
+  .vn-tabs button :global(svg) { width: 17px; height: 17px; }
   .ais-files { flex-direction: row; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-4); }
   .ais-files p { margin: 4px 0 0; }
   .ais-list { list-style: none; margin: 0; padding: var(--space-2) var(--space-5); gap: 0; }
@@ -121,6 +157,7 @@
   .ais-list li > div { flex: 1; min-width: 0; }
   .ais-list b { display: block; font-size: 14px; font-weight: 600; }
   .ais-list div > span { font-size: 13px; line-height: 18px; color: var(--ink-muted); }
+  .ais-note { margin: 0; padding: var(--space-3) var(--space-5); font-size: 13px; line-height: 19px; color: var(--ink-muted); }
   .ais-lock { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; white-space: nowrap; color: var(--ink-muted); }
   .ais-lock :global(svg) { width: 16px; height: 16px; }
   .ais-lock--ok { color: var(--ok); }

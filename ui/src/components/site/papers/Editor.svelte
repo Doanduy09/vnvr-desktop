@@ -3,14 +3,15 @@
   import type { Snippet } from 'svelte';
   import { t } from '../../../lib/i18n.svelte.ts';
   import Preview from './Preview.svelte';
-  import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+  import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 
   let { title, html, onback, children }: { title: string; html: string; onback: () => void; children: Snippet } = $props();
 </script>
 
 <div class="head">
-  <button class="vn-btn vn-btn--ghost" aria-label={t('All documents')} title={t('All documents')} onclick={onback}><ChevronLeft /></button>
   <h2 class="vn-text-title">{title}</h2>
+  <span class="app-spacer"></span>
+  <button class="vn-btn vn-btn--soft" onclick={onback}><ArrowLeft />{t('All documents')}</button>
 </div>
 <div class="cols">
   <div class="form">{@render children()}</div>

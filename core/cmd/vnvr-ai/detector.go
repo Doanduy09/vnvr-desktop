@@ -1,12 +1,17 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
+	_ "image/jpeg"
 	"math"
-
+	"os"
+	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/vnvr-app/vnvr-desktop/core/internal/ai/detector"
@@ -92,6 +97,14 @@ type checkResult struct {
 	Outputs [][]int64 `json:"outputs,omitempty"`
 	Ms      *float64  `json:"ms,omitempty"`
 	Error   string    `json:"error,omitempty"`
+	Seen    []seen    `json:"seen,omitempty"`
+}
+
+// seen is an object -try-pack found; the box is shares of the picture.
+type seen struct {
+	Class string     `json:"class"`
+	Score float32    `json:"score"`
+	Box   [4]float32 `json:"box"`
 }
 
 func failed(err error) checkResult {
@@ -130,6 +143,46 @@ func checkPack(dir, lib string, accel bool, threads int) checkResult {
 		return failed(err)
 	}
 	return checkResult{OK: true, Name: m.Name, Inputs: res.Inputs, Outputs: res.Outputs, Ms: roundMs(res.Ms)}
+}
+
+// maxSeen bounds what a trial reports: a wrong format can find thousands.
+const maxSeen = 200
+
+// tryPack checks a pack, then runs it on picture.jpg in its folder.
+func tryPack(dir, lib string, accel bool, threads int) checkResult {
+	f, err := os.Open(filepath.Join(dir, "picture.jpg"))
+	if err != nil {
+		return failed(errors.New("no picture"))
+	}
+	src, _, err := image.Decode(f)
+	f.Close()
+	if err != nil {
+		return failed(errors.New("the picture cannot be read"))
+	}
+	rt, m, sess, err := openPack(dir, lib, accel, threads)
+	if err != nil {
+		return failed(err)
+	}
+	defer rt.Close()
+	defer sess.Close()
+	if _, err := detector.Check(m, ortModel{sess}); err != nil {
+		return failed(err)
+	}
+	p := detector.NewPack(m, ortModel{sess})
+	p.Raw = true
+	img := vision.FromImage(src)
+	t0 := time.Now()
+	dets, err := p.Detect(img)
+	if err != nil {
+		return failed(err)
+	}
+	r := checkResult{OK: true, Name: m.Name, Ms: roundMs(float64(time.Since(t0).Microseconds()) / 1000)}
+	slices.SortStableFunc(dets, func(a, b vision.Detection) int { return cmp.Compare(b.Score, a.Score) })
+	w, h := float32(img.W), float32(img.H)
+	for _, d := range dets[:min(len(dets), maxSeen)] {
+		r.Seen = append(r.Seen, seen{d.Class.String(), min(d.Score, 1), [4]float32{d.Box.X1 / w, d.Box.Y1 / h, d.Box.X2 / w, d.Box.Y2 / h}})
+	}
+	return r
 }
 
 // checkHTTP sends one grey 640x360 frame to a plugin and times the answer.

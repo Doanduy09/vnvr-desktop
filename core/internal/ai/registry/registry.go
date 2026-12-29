@@ -89,7 +89,7 @@ type Detector struct {
 	Classes []string `json:"classes"`
 	Bytes   int64    `json:"bytes,omitempty"`
 	Error   string   `json:"error,omitempty"`
-	// Market: it came from the model market.
+	// Market: it came from the model library.
 	Market bool `json:"market,omitempty"`
 	// stamp changes when a pack is replaced.
 	stamp string
@@ -140,9 +140,12 @@ type CheckResult struct {
 	Outputs [][]int64 `json:"outputs,omitempty"`
 	Ms      float64   `json:"ms,omitempty"`
 	Error   string    `json:"error,omitempty"`
+	// Seen is what -try-pack found in its picture.
+	Seen []Seen `json:"seen,omitempty"`
 }
 
-// Checker runs vnvr-ai with -check-pack <dir> or -check-http <file>.
+// Checker runs vnvr-ai with -check-pack <dir>, -try-pack <dir> or
+// -check-http <file>.
 type Checker func(ctx context.Context, flag, arg string) (CheckResult, error)
 
 // Errors shown to the user (English keys, translated by the UI).
@@ -186,9 +189,9 @@ type Registry struct {
 
 	// HTTP replaces the client packs are downloaded with (tests).
 	HTTP *http.Client
-	// MarketIndex and MarketFiles replace the market's addresses (tests).
+	// MarketIndex and MarketFiles replace the library's addresses (tests).
 	MarketIndex, MarketFiles string
-	// AppVersion is VNVR's version: a model of the market can need a newer one.
+	// AppVersion is VNVR's version: a model of the library can need a newer one.
 	AppVersion string
 	// Progress, when set, is told how much of a download is done. total is 0
 	// when it is not known.
@@ -438,7 +441,7 @@ func (r *Registry) AddPack(ctx context.Context, path string) (Detector, error) {
 }
 
 // addPack is AddPack; replace takes the place of a pack with the same id, also
-// while cameras use it, and mark is kept with a pack of the market.
+// while cameras use it, and mark is kept with a pack of the library.
 func (r *Registry) addPack(ctx context.Context, path string, replace bool, mark []byte) (Detector, error) {
 	path = strings.TrimSpace(path)
 	if path == "" || !filepath.IsAbs(path) {

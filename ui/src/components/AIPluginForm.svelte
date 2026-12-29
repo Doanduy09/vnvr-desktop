@@ -51,6 +51,7 @@
 </script>
 
   <p>{t('A detection service on this computer or your local network, with the common open HTTP detection API: VNVR sends a picture and gets labelled boxes back.')}</p>
+    <section class="vn-card pl-card">
     <div class="app-ai-form">
       <div class="vn-field">
         <label for="ai-http-name">{t('Name')}</label>
@@ -62,7 +63,9 @@
         {#if urlBad}<span class="vn-field__help">{t('Use an address on this computer or your local network. For an AI on the internet, choose one of the providers instead.')}</span>{/if}
       </div>
     </div>
+    </section>
 
+    <section class="vn-card pl-card">
     <div class="vn-field">
       <span class="app-ai-label">{t('Labels')}</span>
       <span class="vn-field__help">{t('Map the labels the plugin returns to VNVR classes. Labels not listed are ignored. Leave empty to use the standard labels (person, car…).')}</span>
@@ -94,6 +97,7 @@
         <span class="vn-field__help">{t('From 200 to 10000 ms per picture.')}</span>
       </div>
     </div>
+    </section>
     <AIAccept bind:checked={accept} disabled={busy} />
     {#if error}<div class="vn-banner vn-banner--danger" role="alert"><div>{error}</div></div>{/if}
     <div class="pl-end">
@@ -103,5 +107,6 @@
     </div>
 
 <style>
+  .pl-card { padding: var(--space-4); }
   .pl-end { display: flex; justify-content: flex-end; }
 </style>
