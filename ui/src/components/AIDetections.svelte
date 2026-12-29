@@ -144,7 +144,8 @@
   .dt-chip[aria-pressed='true'] { border-color: var(--brand); background: var(--brand-soft); color: var(--brand); }
   .dt-how, .dt-where { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
   .dt-how label { display: inline-flex; align-items: center; gap: var(--space-2); }
-  .dt-how select { width: auto; height: 32px; padding-block: 0; font-size: 13px; }
+  .dt-how label { min-width: 0; max-width: 100%; }
+  .dt-how select { width: auto; min-width: 0; max-width: 100%; height: 32px; padding-block: 0; font-size: 13px; }
   .dt-where input { margin: 0; }
   .dt-link { padding: 0; border: 0; background: none; color: var(--brand); font: inherit; cursor: pointer; }
   .dt-link:hover { text-decoration: underline; }

@@ -61,13 +61,13 @@
   /** Rules dropped because their zone was removed, until the next save. */
   let droppedRules = $state(0);
   let confirmCount = $state(false);
-  /** Adding a model or an online service from here. */
+  /** Adding a model or an AI provider from here. */
   let adding = $state<{ from: AddFrom; model?: string } | null>(null);
   let picking = $state(false);
   let tab = $state<'detect' | 'zones' | 'rules'>('detect');
   /** The thing a market model is installed for. */
   let wanted = '';
-  /** Online AI: null with a core that does not have it. */
+  /** AI providers: null with a core that does not have it. */
   let cloud = $state<AICloud | null>(null);
   let checks = $state<AICloudCheck[]>([]);
   let asking = $state<{ check: AICloudCheck | null; preset: Preset | null } | null>(null);
@@ -151,7 +151,8 @@
     busy = true;
     error = '';
     try {
-      await app.core.patchAISettings({ deviceId, channel, enabled, ...$state.snapshot(cfg) });
+      // Turned off with a half-made rule, which nobody sees any more: only turn it off.
+      await app.core.patchAISettings({ deviceId, channel, enabled, ...(badRules ? {} : $state.snapshot(cfg)) });
       // After the zones: a question may be about a new one. Sending pictures was agreed to in the question's own window.
       const now = $state.snapshot(checks);
       if (cloud && JSON.stringify(now) !== JSON.stringify($state.snapshot(savedChecks).map(bare))) cloud = await app.core.aiCloudChecks(deviceId, channel, now, now.length > 0);
@@ -209,7 +210,7 @@
     enabled = true;
   }
 
-  /** Ask an online AI; without an account anywhere, add one first. */
+  /** Ask an AI provider; without an account anywhere, add one first. */
   function ask(preset: Preset | null) {
     if (cloud?.services.length) asking = { check: null, preset };
     else {
@@ -243,20 +244,41 @@
   }
 </script>
 
+{#snippet scenarios()}
+      {#if used.length}
+        <section class="app-aich__alert">
+          <Workflow />
+          <div>
+            <b>{t('Scenarios that use this camera')}</b>
+            <span>{used.map((x) => (x.on ? x.name : t('{name} (off)', { name: x.name }))).join(', ')}</span>
+            <span>{enabled ? t('They start from what is detected here. Take a thing away and they no longer see it.') : t('With detection off, they start only from camera reports and timers.')}</span>
+          </div>
+        </section>
+      {/if}
+{/snippet}
+
 <Dialog {open} size="lg" title={t('AI settings: {name}', { name })} {onclose}>
   {#snippet tabs()}
+    {#if loaded}
+      <label class="vn-switch app-aich__main">
+        <span><b>{t('Detect with VNVR AI on this camera')}</b></span>
+        <input type="checkbox" role="switch" bind:checked={enabled} /><span class="vn-switch__track"></span>
+      </label>
+    {/if}
+    {#if loaded && enabled}
     <div class="vn-tabs app-aich__tabs" role="tablist" aria-label={t('AI settings: {name}', { name })}>
       {#each TABS as x (x.id)}<button type="button" role="tab" id="aich-{x.id}" aria-controls="aich-panel" aria-selected={tab === x.id} tabindex={tab === x.id ? 0 : -1} onclick={() => (tab = x.id)} onkeydown={onKey}><x.icon />{x.label}{#if x.n}<span class="vn-badge">{x.n}</span>{/if}</button>{/each}
     </div>
+    {/if}
   {/snippet}
-  {#if loaded}
+  {#if loaded && !enabled}
+    <div class="app-aich">
+      <p class="app-aich__note">{t('This camera is not analysed, and its questions are not sent to an AI provider. What you set up before is kept for when you turn this on again.')}</p>
+      {@render scenarios()}
+    </div>
+  {:else if loaded}
     <div class="app-aich app-aich--page" id="aich-panel" role="tabpanel" aria-labelledby="aich-{tab}">
       {#if tab === 'detect'}
-      <label class="app-aich__check app-aich__main">
-        <input type="checkbox" bind:checked={enabled} />
-        <span><b>{t('Detect with VNVR AI on this camera')}</b></span>
-      </label>
-
       <AIDetections {chosen} zones={cfg.zones} {detectors} {active} {model} plates={!!cfg.plates} {checks} {cloud} saved={savedChecks}
         onchange={set} onplates={() => (cfg.plates = false)} onchecks={(c) => (checks = c)} onedit={(c) => (asking = { check: c, preset: null })} onadd={() => (picking = true)} onzones={() => (tab = 'zones')} />
 
@@ -290,22 +312,13 @@
           <b>{t('Look for small things')}</b>
           <span>{cfg.plates ? t('Already on: reading plates uses the sharp picture.') : t('Uses the camera’s sharp main stream, for a phone in a hand or something far away. Needs more CPU and network.')}</span>
         </div>
-        <label class="app-aich__check">
-          <input type="checkbox" checked={!!cfg.detail || !!cfg.plates} disabled={!!cfg.plates} onchange={(e) => (cfg.detail = e.currentTarget.checked)} />
+        <label class="vn-switch">
           <span>{t('Sharp picture')}</span>
+          <input type="checkbox" role="switch" checked={!!cfg.detail || !!cfg.plates} disabled={!!cfg.plates} onchange={(e) => (cfg.detail = e.currentTarget.checked)} /><span class="vn-switch__track"></span>
         </label>
       </section>
 
-      {#if used.length}
-        <section class="app-aich__alert">
-          <Workflow />
-          <div>
-            <b>{t('Scenarios that use this camera')}</b>
-            <span>{used.map((x) => (x.on ? x.name : t('{name} (off)', { name: x.name }))).join(', ')}</span>
-            <span>{enabled ? t('They start from what is detected here. Take a thing away and they no longer see it.') : t('With detection off, they start only from camera reports and timers.')}</span>
-          </div>
-        </section>
-      {/if}
+      {@render scenarios()}
       <p class="app-aich__note">{t('Alerts are set on each kind of monitoring, under Vehicle management and People.')}</p>
       {:else if tab === 'zones'}
       <section class="app-aich__set">
@@ -324,7 +337,7 @@
 
   {#snippet footer()}
     <button class="vn-btn vn-btn--ghost" onclick={onclose}>{t('Cancel')}</button>
-    <button class="vn-btn vn-btn--primary" disabled={busy || !loaded || badRules} title={badRules ? t('A rule needs fixing first.') : undefined} onclick={askSave}>{t('Save')}</button>
+    <button class="vn-btn vn-btn--primary" disabled={busy || !loaded || (enabled && badRules)} title={enabled && badRules ? t('A rule needs fixing first.') : undefined} onclick={askSave}>{t('Save')}</button>
   {/snippet}
 </Dialog>
 
@@ -369,12 +382,13 @@
   .app-aich--page { min-height: 440px; }
   .app-aich__tabs button { display: inline-flex; align-items: center; gap: var(--space-2); }
   .app-aich__tabs button :global(svg) { width: 17px; height: 17px; }
-  .app-aich__check { display: inline-flex; align-items: center; gap: var(--space-2); font-size: 14px; cursor: pointer; }
+  .app-aich__main { justify-content: space-between; padding: var(--space-3) var(--space-5); }
   .app-aich__main b { font-weight: 500; }
   .app-aich__set { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
   .app-aich__label { font-size: 14px; font-weight: 500; padding: 0; }
   .app-aich__set .vn-seg { align-self: flex-start; }
   .app-aich__row { display: grid; grid-template-columns: 1fr auto; gap: var(--space-4); }
+  @media (max-width: 560px) { .app-aich__row { grid-template-columns: minmax(0, 1fr); } }
   .app-aich__note { font-size: 13px; color: var(--ink-muted); margin: 0; }
   .app-aich__alert { display: grid; grid-template-columns: 20px 1fr auto; align-items: center; gap: var(--space-3); padding: var(--space-3); border: 1px solid var(--line-100); border-radius: var(--radius-md); }
   .app-aich__alert div { display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: var(--ink-muted); }

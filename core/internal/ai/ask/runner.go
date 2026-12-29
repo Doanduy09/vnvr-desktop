@@ -97,6 +97,9 @@ type Options struct {
 	Exists func(ctx context.Context, deviceID string, channel int) bool
 	// Paused stops every check while AI is paused.
 	Paused func(ctx context.Context) bool
+	// On reports whether AI is on for the camera; its questions wait while it
+	// is off. nil: always.
+	On func(ctx context.Context, deviceID string, channel int) bool
 	// Begin stores an event and gives its id; End ends it.
 	Begin  func(ctx context.Context, c Check, jpg []byte, at time.Time) int64
 	End    func(ctx context.Context, eventID int64, at time.Time)
@@ -215,7 +218,7 @@ func (r *Runner) PutService(ctx context.Context, s Service, key string) (Service
 	case s.ID != "" && at < 0:
 		return s, problem("Not found.")
 	case s.ID == "" && len(list) >= MaxServices:
-		return s, problem("Remove a service first: 8 is the most.")
+		return s, problem("Remove an AI provider first: 8 is the most.")
 	}
 	key = strings.TrimSpace(key)
 	if !plain(key, 0, 500) {
@@ -227,7 +230,7 @@ func (r *Runner) PutService(ctx context.Context, s Service, key string) (Service
 		key = string(b)
 	}
 	if key == "" && s.Kind != KindCustom {
-		return s, problem("Enter the service's API key.")
+		return s, problem("Enter the provider's API key.")
 	}
 	q := "Is there a yellow circle in this picture?"
 	if s.Kind == KindVision {
@@ -275,10 +278,10 @@ func (r *Runner) RemoveService(ctx context.Context, id string) error {
 		return err
 	}
 	if slices.ContainsFunc(checks, func(c Check) bool { return c.Service == id && r.o.Exists(ctx, c.DeviceID, c.Channel) }) {
-		return problem("A camera still uses this service. Remove its checks first.")
+		return problem("A camera still uses this AI provider. Remove its questions first.")
 	}
 	if r.o.Used != nil && r.o.Used(id) {
-		return problem("A scenario still uses this service. Change the scenario first.")
+		return problem("A scenario still uses this AI provider. Change the scenario first.")
 	}
 	// What is left of it belongs to cameras that were removed.
 	if err := r.save(ctx, checksKey, slices.DeleteFunc(checks, func(c Check) bool { return c.Service == id })); err != nil {
@@ -309,7 +312,7 @@ func (r *Runner) PutChecks(ctx context.Context, deviceID string, channel int, ch
 			return err
 		}
 		if seen[c.ID] || !slices.ContainsFunc(services, func(s Service) bool { return s.ID == c.Service }) {
-			return problem("Choose a service.")
+			return problem("Choose an AI provider.")
 		}
 		seen[c.ID] = true
 	}
@@ -378,12 +381,12 @@ func (r *Runner) service(ctx context.Context, id string) (Service, string, error
 	}
 	at := slices.IndexFunc(services, func(s Service) bool { return s.ID == id })
 	if at < 0 {
-		return Service{}, "", problem("Choose a service.")
+		return Service{}, "", problem("Choose an AI provider.")
 	}
 	s := services[at]
 	key, err := r.o.Vault.Get(vaultPrefix + s.ID)
 	if err != nil || len(key) == 0 && s.Kind != KindCustom {
-		return Service{}, "", problem("Enter the service's API key.")
+		return Service{}, "", problem("Enter the provider's API key.")
 	}
 	return s, string(key), nil
 }
@@ -496,6 +499,17 @@ func (r *Runner) pass(ctx context.Context) {
 		return
 	}
 	paused := r.o.Paused != nil && r.o.Paused(ctx)
+	type cam struct {
+		dev string
+		ch  int
+	}
+	on := map[cam]bool{}
+	for _, c := range checks {
+		k := cam{c.DeviceID, c.Channel}
+		if _, ok := on[k]; !ok {
+			on[k] = r.o.On == nil || r.o.On(ctx, k.dev, k.ch)
+		}
+	}
 	now := r.o.Now()
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -515,7 +529,7 @@ func (r *Runner) pass(ctx context.Context) {
 			r.close(ctx, s)
 			*s = run{spec: c}
 		}
-		if paused || !c.Enabled || !rules.On(c.Schedule, now) {
+		if paused || !c.Enabled || !on[cam{c.DeviceID, c.Channel}] || !rules.On(c.Schedule, now) {
 			r.close(ctx, s)
 			continue
 		}
@@ -565,7 +579,7 @@ func (r *Runner) one(ctx context.Context, c Check, s *run) {
 		case errors.Is(err, ErrGone):
 			s.Error = "This camera no longer exists."
 		default:
-			s.Error = "The service gave no answer."
+			s.Error = "The AI provider gave no answer."
 		}
 		s.wait = min(max(s.wait*2, every, 30*time.Second), maxBackoff)
 		var refused Refused

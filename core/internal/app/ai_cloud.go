@@ -47,8 +47,12 @@ func (a *App) StartCloudAI(ctx context.Context, client *ask.Client, tick time.Du
 			return zone.Zone{}, false
 		},
 		Paused: func(ctx context.Context) bool { return ai.Paused(ctx, a.d.Store) },
-		Begin:  a.beginCloudEvent,
-		End:    a.endCloudEvent,
+		On: func(ctx context.Context, dev string, ch int) bool {
+			cs, err := ai.GetSettings(ctx, a.d.Store, dev, ch)
+			return err == nil && cs.Enabled
+		},
+		Begin: a.beginCloudEvent,
+		End:   a.endCloudEvent,
 	})
 	a.cloudAI = r
 	r.Start(ctx)
@@ -109,7 +113,7 @@ func (a *App) needCloud() (*ask.Runner, error) {
 }
 
 func errCloudNotAccepted() error {
-	return rpc.NewError(rpc.CodeInvalid, "Confirm that pictures may be sent to this service.")
+	return rpc.NewError(rpc.CodeInvalid, "Confirm that pictures may be sent to this AI provider.")
 }
 
 func (a *App) cloudList(ctx context.Context) (any, error) {

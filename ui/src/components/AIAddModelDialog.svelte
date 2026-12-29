@@ -4,7 +4,7 @@
 
 <script lang="ts">
   // Everything that can look at a camera is added here: a model of the market,
-  // the user's own from this computer or a link, or an online service.
+  // the user's own from this computer or a link, or an AI provider.
   import { t } from '../lib/i18n.svelte.ts';
   import { app } from '../lib/app.svelte.ts';
   import { classLabel } from '../lib/event-labels.ts';
@@ -54,7 +54,7 @@
     { id: 'market', icon: Store, label: () => t('Model market') },
     { id: 'local', icon: HardDrive, label: () => t('From this computer') },
     { id: 'link', icon: Link, label: () => t('From a link') },
-    { id: 'service', icon: Cloud, label: () => t('Online service') },
+    { id: 'service', icon: Cloud, label: () => t('AI provider') },
   ];
 
   function select(id: AddFrom) {
@@ -105,14 +105,14 @@
       <CircleCheck />
       <div><b>{service}</b><span class="app-ai-result__meta">{t('Added and ready to use.')}</span></div>
     </div>
-    <p>{t('No picture is sent yet. Open the AI settings of a camera and add a question under “Ask an online AI”.')}</p>
+    <p>{t('No picture is sent yet. Open the AI settings of a camera, click “Detect something else” and add a question.')}</p>
   {:else}
     <div id="addm-panel" class="addm" role="tabpanel" aria-labelledby="addm-{tab}">
       {#key tab}
         {#if tab === 'market'}
           <AIMarket start={model} bind:busy onadded={(d) => (done = { d })} />
         {:else if tab === 'service' && lan}
-          <div class="addm-back"><button type="button" class="vn-btn vn-btn--ghost" disabled={busy} onclick={() => (lan = false)}><ArrowLeft />{t('All services')}</button></div>
+          <div class="addm-back"><button type="button" class="vn-btn vn-btn--ghost" disabled={busy} onclick={() => (lan = false)}><ArrowLeft />{t('All providers')}</button></div>
           <AIPluginForm bind:busy onadded={(d, n) => (done = { d, ...n })} />
         {:else if tab === 'service'}
           <AIServiceForm bind:busy onlan={() => (lan = true)} onsaved={(c, name) => { onservice?.(c); service = name; }} />

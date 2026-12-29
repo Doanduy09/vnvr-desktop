@@ -185,18 +185,18 @@
     <p class="ff-note"><ShieldCheck />{t('Faces are compared on this computer only.')}</p>
   {:else if node.type === 'ask'}
     {#if d.services.length}
-      {@render select('service', t('Service'), c.service ?? '', [...(d.services.some((s) => s.id === c.service) ? [] : [['', t('Choose a service')] as [string, string]]), ...d.services.map((s): [string, string] => [s.id, s.name])], (v) => set({ service: v }))}
+      {@render select('service', t('AI provider'), c.service ?? '', [...(d.services.some((s) => s.id === c.service) ? [] : [['', t('Choose an AI provider')] as [string, string]]), ...d.services.map((s): [string, string] => [s.id, s.name])], (v) => set({ service: v }))}
     {:else}
-      <div class="vn-field"><span class="ff-label">{t('Service')}</span><p class="ff-note">{t('No online AI is set up yet.')}</p></div>
+      <div class="vn-field"><span class="ff-label">{t('AI provider')}</span><p class="ff-note">{t('No AI provider is set up yet.')}</p></div>
     {/if}
-    <button type="button" class="vn-btn vn-btn--soft ff-start" onclick={() => app.follow(() => app.openSettings('ai'))}><Plus />{t('Add an online service')}</button>
+    <button type="button" class="vn-btn vn-btn--soft ff-start" onclick={() => app.follow(() => app.openSettings('ai'))}><Plus />{t('Add an AI provider')}</button>
     <div class="vn-field">
       <label for={id('question')}>{t('Question about the picture')}</label>
       <textarea id={id('question')} class="vn-input ff-area" rows="3" maxlength="500" placeholder={t('Is somebody climbing over the gate?')} value={c.question ?? ''} oninput={(e) => set({ question: e.currentTarget.value }, 'question')} onblur={() => flows.stopTyping()}></textarea>
-      {@render help(d.services.find((s) => s.id === c.service)?.kind === 'gvision' ? t('This service finds objects by their English names: Dog, Backpack.') : t('Ask so that “Yes” is what you want to know.'))}
+      {@render help(d.services.find((s) => s.id === c.service)?.kind === 'gvision' ? t('This provider finds objects by their English names: Dog, Backpack.') : t('Ask so that “Yes” is what you want to know.'))}
     </div>
-    {@render select('fail', t('When the service fails or has no pictures left today'), c.fail ?? 'unsure', ['unsure', 'yes', 'no'].map((p) => [p, t('Go on as “{port}”', { port: portLabel(p) })]), (v) => set({ fail: v as 'no' }))}
-    <p class="ff-note"><CloudUpload />{t('The picture leaves this computer, to the service you choose. The service may charge for it.')}</p>
+    {@render select('fail', t('When the provider fails or has no pictures left today'), c.fail ?? 'unsure', ['unsure', 'yes', 'no'].map((p) => [p, t('Go on as “{port}”', { port: portLabel(p) })]), (v) => set({ fail: v as 'no' }))}
+    <p class="ff-note"><CloudUpload />{t('The picture leaves this computer, to the AI provider you choose. The provider may charge for it.')}</p>
   {:else if node.type === 'list'}
     {@render select('group', t('Which vehicles'), c.group ?? '', [['', t('Every listed vehicle')], ...[...new Set([...d.groups, ...(c.group ? [c.group] : [])])].map((g): [string, string] => [g, g])], (v) => set({ group: v || undefined }), t('Vehicles and their groups are in Monitoring, Vehicle management.'))}
   {:else if node.type === 'hours'}

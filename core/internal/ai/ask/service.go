@@ -95,7 +95,7 @@ func (s *Service) Normalize() error {
 			return problem("Enter an address that starts with https://. http:// works only on your local network.")
 		}
 	} else if bases[s.Kind] == "" {
-		return problem("Choose a service.")
+		return problem("Choose an AI provider.")
 	} else {
 		s.URL = ""
 	}
@@ -227,7 +227,7 @@ func (c *Client) chat(ctx context.Context, s Service, key string, jpg []byte, qu
 		return Answer{}, err
 	}
 	if len(res.Choices) == 0 {
-		return Answer{}, problem("The service gave no answer.")
+		return Answer{}, problem("The AI provider gave no answer.")
 	}
 	return parseAnswer(res.Choices[0].Message.Content)
 }
@@ -325,10 +325,10 @@ func (c *Client) vision(ctx context.Context, s Service, key string, jpg []byte, 
 		return Answer{}, err
 	}
 	if len(res.Responses) == 0 {
-		return Answer{}, problem("The service gave no answer.")
+		return Answer{}, problem("The AI provider gave no answer.")
 	}
 	if e := res.Responses[0].Error; e != nil {
-		return Answer{}, problem("The service refused: {error}", "error", clip(e.Message, 200))
+		return Answer{}, problem("The AI provider refused: {error}", "error", clip(e.Message, 200))
 	}
 	var seen []string
 	for _, o := range res.Responses[0].Objects {
@@ -363,26 +363,26 @@ func (c *Client) post(ctx context.Context, link string, h http.Header, key strin
 		if errors.As(err, &ue) {
 			err = ue.Err
 		}
-		return 0, problem("The service could not be reached: {error}", "error", clip(err.Error(), 200))
+		return 0, problem("The AI provider could not be reached: {error}", "error", clip(err.Error(), 200))
 	}
 	defer res.Body.Close()
 	rb, err := io.ReadAll(io.LimitReader(res.Body, 4<<20))
 	if err != nil {
-		return res.StatusCode, problem("The service could not be reached: {error}", "error", clip(err.Error(), 200))
+		return res.StatusCode, problem("The AI provider could not be reached: {error}", "error", clip(err.Error(), 200))
 	}
 	if res.StatusCode != http.StatusOK {
 		msg := clip(errorIn(rb), 200)
 		if key != "" {
 			msg = strings.ReplaceAll(msg, key, "…")
 		}
-		err := problem("The service refused: {error}", "error", strings.TrimSpace(fmt.Sprintf("%d %s", res.StatusCode, msg)))
+		err := problem("The AI provider refused: {error}", "error", strings.TrimSpace(fmt.Sprintf("%d %s", res.StatusCode, msg)))
 		if res.StatusCode >= 400 && res.StatusCode < 500 && res.StatusCode != http.StatusTooManyRequests && res.StatusCode != http.StatusRequestTimeout {
 			err = Refused{err}
 		}
 		return res.StatusCode, err
 	}
 	if json.Unmarshal(rb, out) != nil {
-		return res.StatusCode, problem("The service gave no answer.")
+		return res.StatusCode, problem("The AI provider gave no answer.")
 	}
 	return res.StatusCode, nil
 }

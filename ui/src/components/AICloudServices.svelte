@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The online AI services this computer may send pictures to.
+  // The AI providers this computer may send pictures to.
   import { t } from '../lib/i18n.svelte.ts';
   import { app } from '../lib/app.svelte.ts';
   import { aiErrorText } from '../lib/ai-text.ts';
@@ -57,8 +57,8 @@
 {#if cloud}
   <section class="vn-section">
     <div class="vn-section__head">
-      <Cloud class="vn-ico--lg" /><h2>{t('Online AI services')}</h2><span class="app-spacer"></span>
-      {#if cloud.services.length}<button class="vn-btn vn-btn--soft" onclick={onadd}><Plus />{t('Add an online service')}</button>{/if}
+      <Cloud class="vn-ico--lg" /><h2>{t('AI providers')}</h2><span class="app-spacer"></span>
+      {#if cloud.services.length}<button class="vn-btn vn-btn--soft" onclick={onadd}><Plus />{t('Add an AI provider')}</button>{/if}
     </div>
     <div class="vn-card app-ai-card">
       {#each cloud.services as s (s.id)}
@@ -80,7 +80,7 @@
         </div>
       {:else}
         <p class="app-ai-small">{t('Claude, Gemini, OpenAI, OpenRouter, Google Cloud Vision or your own server can answer questions about a camera’s picture, such as “Is someone asleep?”. Pictures are sent only for the cameras and times you choose.')}</p>
-        <div><button class="vn-btn vn-btn--soft" onclick={onadd}><Plus />{t('Add an online service')}</button></div>
+        <div><button class="vn-btn vn-btn--soft" onclick={onadd}><Plus />{t('Add an AI provider')}</button></div>
       {/each}
       {#if error}<div class="vn-banner vn-banner--danger" role="alert"><div>{error}</div></div>{/if}
     </div>
@@ -91,7 +91,7 @@
   {#if editing}<AIServiceForm service={editing} bind:busy onsaved={(c) => { cloud = c; editing = null; }} />{/if}
 </Dialog>
 <Dialog open={!!removing} size="sm" title={t('Remove {name}?', { name: removing?.name ?? '' })} onclose={() => (removing = null)}>
-  <p>{t('Its key is deleted from this computer. The account at the service stays; delete the key there too if you no longer need it.')}</p>
+  <p>{t('Its key is deleted from this computer. The account at the provider stays; delete the key there too if you no longer need it.')}</p>
   {#snippet footer()}
     <button class="vn-btn" onclick={() => (removing = null)}>{t('Cancel')}</button>
     <button class="vn-btn vn-btn--danger" disabled={busy} onclick={() => void remove()}>{t('Remove')}</button>

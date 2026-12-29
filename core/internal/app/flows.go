@@ -782,7 +782,7 @@ func (a *App) flowsSpeak(ctx context.Context, _ *rpc.Session, raw json.RawMessag
 	return struct{}{}, nil
 }
 
-// flowUses reports whether a scenario asks an online service.
+// flowUses reports whether a scenario asks an AI provider.
 func (a *App) flowUses(service string) bool {
 	h := a.flows.Load()
 	if h == nil {

@@ -302,7 +302,7 @@ class Flows {
     this.typing = '';
   }
 
-  /** Templates leave the online service open: the first one that answers questions is filled in. */
+  /** Templates leave the AI provider open: the first one that answers questions is filled in. */
   fill(f: Flow): Flow {
     const s = (this.data.services.find((x) => x.kind !== 'gvision') ?? this.data.services[0])?.id ?? '';
     for (const n of f.nodes) if (n.type === 'ask' && !n.cfg.service) n.cfg.service = s;

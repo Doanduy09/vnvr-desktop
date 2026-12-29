@@ -22,7 +22,7 @@ Event types: Motion, Line crossing, Intrusion, Person, Vehicle, Video loss, Tamp
 2. In the **Details** panel, turn on **Detect people and vehicles**.
 3. The first time, VNVR downloads about 75 MB of AI files (internet needed once); a progress bar shows the MB received. If the download fails, check the connection and click **Try again**.
 
-From then on, each time a person or vehicle is seen VNVR creates an event with **a picture of that moment**. Detection runs entirely on this computer: no video is sent anywhere. (Only if you add a [question for an online AI](ai-models.md) are pictures of that camera sent.) Event pictures are kept as they are, with nothing blurred.
+From then on, each time a person or vehicle is seen VNVR creates an event with **a picture of that moment**. Detection runs entirely on this computer: no video is sent anywhere. (Only if you add a [question for an AI provider](ai-models.md) are pictures of that camera sent.) Event pictures are kept as they are, with nothing blurred.
 
 Turn it on per camera, since each camera takes more processing. If this computer cannot run the AI, the Details panel says "AI detection is not available on this computer."
 

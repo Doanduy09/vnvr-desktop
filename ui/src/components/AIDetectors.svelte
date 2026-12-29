@@ -19,7 +19,7 @@
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
 
   interface Props {
-    /** The models on this computer, or the online services. */
+    /** The models on this computer, or the AI providers. */
     part?: 'models' | 'online';
     /** The detector in use (from ai.status). */
     active: string | undefined;

@@ -77,9 +77,9 @@ Request per analysed frame: `POST <url>`, `multipart/form-data` with `image` (JP
 
 The app reads `index.json` on the `index` branch of [vnvr-market](https://github.com/vnvr-app/vnvr-market), downloads files only from that repository's `models` release and compares their `sha256`. A model then goes through the same checks as any pack.
 
-## Online AI services
+## AI providers
 
-Source: `core/internal/ai/ask`. From time to time the core sends one JPEG (the whole picture or one zone) with a question and gets `yes`, `no` or `unsure`. `yes` opens an `other` event named after the question; it ends when the answer is no longer `yes`.
+Source: `core/internal/ai/ask`. The user adds an account at a provider with its API key; in code and RPC it is a *service* (`ai.cloud.*`). From time to time the core sends one JPEG (the whole picture or one zone) with a question and gets `yes`, `no` or `unsure`. `yes` opens an `other` event named after the question; it ends when the answer is no longer `yes`.
 
 | Kind | API |
 |---|---|
@@ -87,7 +87,7 @@ Source: `core/internal/ai/ask`. From time to time the core sends one JPEG (the w
 | `openai`, `gemini`, `openrouter`, `custom` | OpenAI-style chat completions; `custom` is a server of one's own, `http://` only on the LAN |
 | `gvision` | Google Cloud Vision, finds objects by name |
 
-Keys are kept in the core's vault and never appear in RPC answers, logs or error messages. Redirects are not followed. `dailyMax` limits a service's pictures a day and survives a restart.
+Keys are kept in the core's vault and never appear in RPC answers, logs or error messages. Redirects are not followed. `dailyMax` limits a provider's pictures a day and survives a restart. Questions wait while AI is paused or off for the camera.
 
 ## `vnvr-ai` flags
 
@@ -126,7 +126,7 @@ Detection must not stop because of the GPU:
 | `ai.market.list` | → the market's list (the last one when offline) |
 | `ai.market.install` | `{id, version, replace?, accept: true}` → `AIDetector` |
 | `ai.cloud.list` | → `{services, checks}`, never with a key |
-| `ai.cloud.service.set` / `remove` | add, change or remove a service. A drawn picture is sent first to try it |
+| `ai.cloud.service.set` / `remove` | add, change or remove an AI provider. A drawn picture is sent first to try it |
 | `ai.cloud.checks.set` / `test` | the questions of a camera (≤ 4); send one picture to try |
 | `ai.detectors.addHttp` | `{name, url, classes?, minConfidence?, timeoutMs?, accept: true}` → `AIDetector` |
 | `ai.detectors.test` | `{id}` → `{ok, ms?, error?}` |

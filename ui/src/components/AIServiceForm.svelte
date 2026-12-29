@@ -66,8 +66,8 @@
   }
 </script>
 
-<p>{t('An online AI answers a question about a camera’s picture from time to time, such as “Is someone on the phone?”. Yes becomes an event. It does not watch the video.')}</p>
-<div class="sv-kinds" role="radiogroup" aria-label={t('Service')}>
+<p>{t('The provider’s model answers a question about a camera’s picture from time to time, such as “Is someone on the phone?”. Yes becomes an event. It does not watch the video.')}</p>
+<div class="sv-kinds" role="radiogroup" aria-label={t('AI provider')}>
   {#each SERVICE_KINDS as k (k.kind)}
     <button type="button" role="radio" aria-checked={kind === k.kind} class="sv-kind" disabled={busy} onclick={() => pick(k.kind)}><b>{kindName(k.kind)}</b><span>{kindHint(k.kind)}</span></button>
   {/each}
@@ -86,7 +86,7 @@
   <div class="vn-field sv-full">
     <label for="sv-key">{t('API key')}</label>
     <PasswordInput id="sv-key" bind:value={key} autocomplete="off" disabled={busy} placeholder={keep ? t('Saved. Leave empty to keep it.') : kind === 'custom' ? t('Leave empty if the server needs none') : ''} />
-    <span class="sv-help">{t('Kept locked on this computer, sent only to {host}.', { host: host || t('the service') })}
+    <span class="sv-help">{t('Kept locked on this computer, sent only to {host}.', { host: host || t('the provider') })}
       {#if kindInfo(kind).keyUrl}<button type="button" class="sv-link" onclick={() => void openExternal(kindInfo(kind).keyUrl!)}>{t('Get a key')}<ExternalLink /></button>{/if}</span>
   </div>
   <div class="vn-field">

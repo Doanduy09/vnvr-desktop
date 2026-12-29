@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A question an online AI is asked about one camera. Saving it says exactly
+  // A question an AI provider is asked about one camera. Saving it says exactly
   // what is sent, where, and how often, before anything leaves the computer.
   import { t } from '../lib/i18n.svelte.ts';
   import { app } from '../lib/app.svelte.ts';
@@ -98,11 +98,11 @@
   }
 </script>
 
-<Dialog {open} title={check ? t('Change the question') : t('Ask an online AI about {name}', { name: camera })} {onclose}>
+<Dialog {open} title={check ? t('Change the question') : t('Ask AI about {name}', { name: camera })} {onclose}>
   <div class="ck">
     <div class="vn-field">
-      <label for="ck-service">{t('Service')}</label>
-      <select id="ck-service" class="vn-input" value={c.service} onchange={(e) => { if (e.currentTarget.value) setService(e.currentTarget.value); else onservice(); }}>{#each services as s (s.id)}<option value={s.id}>{s.name}{s.model ? ` · ${s.model}` : ''}</option>{/each}<option value="">{t('Add another service…')}</option></select>
+      <label for="ck-service">{t('AI provider')}</label>
+      <select id="ck-service" class="vn-input" value={c.service} onchange={(e) => { if (e.currentTarget.value) setService(e.currentTarget.value); else onservice(); }}>{#each services as s (s.id)}<option value={s.id}>{s.name}{s.model ? ` · ${s.model}` : ''}</option>{/each}<option value="">{t('Add another provider…')}</option></select>
     </div>
     <div class="ck-presets" role="group" aria-label={t('Start from')}>
       {#each list as p (p.id)}<button type="button" class="ck-pill" aria-pressed={c.question === p.question} onclick={() => { c.name = p.name; c.question = p.question; }}>{p.name}</button>{/each}
@@ -163,7 +163,7 @@
       <li>{t('To: {name} ({host}).', { name: service.name === kindName(service.kind) ? service.name : `${service.name}, ${kindName(service.kind)}`, host: serviceHost(service) })}</li>
       <li>{everyLabel(c.every)} · {scheduleLabel(sched)} · {t('at most {n} a day.', { n: Math.min(day, service.dailyMax).toLocaleString() })}</li>
     </ul>
-    <div class="vn-banner vn-banner--warn" role="note"><TriangleAlert /><div>{t('People on camera can be seen there, and the service can charge for each picture. The answers can be wrong: do not rely on them for safety. Tell the people who are filmed where the law asks for it.')}</div></div>
+    <div class="vn-banner vn-banner--warn" role="note"><TriangleAlert /><div>{t('People on camera can be seen there, and the provider can charge for each picture. The answers can be wrong: do not rely on them for safety. Tell the people who are filmed where the law asks for it.')}</div></div>
     <p class="app-ai-small">{t('Pictures are sent once you save the camera’s AI settings.')}</p>
   {/if}
   {#snippet footer()}

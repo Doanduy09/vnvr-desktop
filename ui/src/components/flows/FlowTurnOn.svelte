@@ -107,7 +107,7 @@
           <section class="go__out">
             <h4><CloudUpload />{t('This leaves the computer')}</h4>
             <ul>{#each out as a (a)}<li>{a}</li>{/each}</ul>
-            <p>{t('People may be in these pictures. You are responsible for telling them and for whom you send to.')}{#if asks}{' '}{t('An AI can answer wrongly, and the service may charge for each picture.')}{/if}</p>
+            <p>{t('People may be in these pictures. You are responsible for telling them and for whom you send to.')}{#if asks}{' '}{t('An AI can answer wrongly, and the provider may charge for each picture.')}{/if}</p>
           </section>
         {/if}
       {/if}

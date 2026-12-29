@@ -168,7 +168,7 @@ export function typeLabel(type: FlowNodeType): string {
     case 'face':
       return t('Recognise a person');
     case 'ask':
-      return t('Ask an online AI');
+      return t('Ask AI');
     case 'list':
       return t('Plate on the list');
     case 'hours':
@@ -391,7 +391,7 @@ export function fieldLabel(f: string): string {
     case 'rule':
       return t('Behaviour');
     case 'service':
-      return t('Service');
+      return t('AI provider');
     case 'question':
       return t('Question about the picture');
     case 'from':

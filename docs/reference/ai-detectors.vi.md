@@ -77,9 +77,9 @@ Mỗi khung: `POST <url>`, `multipart/form-data` gồm `image` (JPEG, cạnh dà
 
 App đọc `index.json` ở nhánh `index` của [vnvr-market](https://github.com/vnvr-app/vnvr-market) và chỉ tải file từ release `models` của repo đó, rồi so `sha256`. Model đi qua đúng các bước kiểm tra của một gói model.
 
-## Dịch vụ AI online
+## Nhà cung cấp AI
 
-Mã nguồn: `core/internal/ai/ask`. Theo chu kỳ, core gửi một ảnh JPEG (toàn khung hoặc một vùng) kèm câu hỏi và nhận `yes`, `no` hoặc `unsure`. `yes` mở một sự kiện `other` mang tên câu hỏi; sự kiện kết thúc khi câu trả lời thôi là `yes`.
+Mã nguồn: `core/internal/ai/ask`. Người dùng thêm tài khoản ở nhà cung cấp bằng khoá API; trong mã nguồn và RPC gọi là *service* (`ai.cloud.*`). Theo chu kỳ, core gửi một ảnh JPEG (toàn khung hoặc một vùng) kèm câu hỏi và nhận `yes`, `no` hoặc `unsure`. `yes` mở một sự kiện `other` mang tên câu hỏi; sự kiện kết thúc khi câu trả lời thôi là `yes`.
 
 | Loại | API |
 |---|---|
@@ -87,7 +87,7 @@ Mã nguồn: `core/internal/ai/ask`. Theo chu kỳ, core gửi một ảnh JPEG 
 | `openai`, `gemini`, `openrouter`, `custom` | chat completions kiểu OpenAI; `custom` là máy chủ riêng, `http://` chỉ trong mạng LAN |
 | `gvision` | Google Cloud Vision, tìm vật theo tên |
 
-Khoá nằm trong kho mật khẩu của core, không có trong trả lời RPC, log hay thông báo lỗi. Không theo chuyển hướng. `dailyMax` giới hạn số ảnh mỗi ngày của một dịch vụ, còn nguyên sau khi khởi động lại.
+Khoá nằm trong kho mật khẩu của core, không có trong trả lời RPC, log hay thông báo lỗi. Không theo chuyển hướng. `dailyMax` giới hạn số ảnh mỗi ngày của một nhà cung cấp, còn nguyên sau khi khởi động lại. Câu hỏi dừng khi AI đang tạm ngừng hoặc đang tắt ở camera đó.
 
 ## Cờ của `vnvr-ai`
 
@@ -126,7 +126,7 @@ Nhận diện không được dừng vì GPU:
 | `ai.market.list` | → danh sách của chợ (bản lưu lần trước khi mất mạng) |
 | `ai.market.install` | `{id, version, replace?, accept: true}` → `AIDetector` |
 | `ai.cloud.list` | → `{services, checks}`, không bao giờ kèm khoá |
-| `ai.cloud.service.set` / `remove` | thêm, sửa hoặc bỏ một dịch vụ. Khi thêm, một ảnh vẽ sẵn được gửi thử trước |
+| `ai.cloud.service.set` / `remove` | thêm, sửa hoặc bỏ một nhà cung cấp AI. Khi thêm, một ảnh vẽ sẵn được gửi thử trước |
 | `ai.cloud.checks.set` / `test` | câu hỏi của một camera (≤ 4); gửi thử một ảnh |
 | `ai.detectors.addHttp` | `{name, url, classes?, minConfidence?, timeoutMs?, accept: true}` → `AIDetector` |
 | `ai.detectors.test` | `{id}` → `{ok, ms?, error?}` |

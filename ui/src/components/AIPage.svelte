@@ -351,7 +351,7 @@
               <div><dt>{t('AI model')}</dt><dd>{modelName(status.detector, status.model)}</dd></div>
               <div><dt>{t('Runs on')}</dt><dd>{status.detector.url ? hostOf(status.detector.url) : status.provider ? providerLabel(status.provider) : '—'}</dd></div>
             </dl>
-            <p class="app-ai-small app-ai-private"><ShieldCheck />{status.detector.kind === 'http' ? t('Frames go only to the plugin on your local network. Pictures stay on this computer.') : t('Video and pictures are processed on this computer. Only an online AI service you add yourself gets pictures, from the cameras you choose.')}</p>
+            <p class="app-ai-small app-ai-private"><ShieldCheck />{status.detector.kind === 'http' ? t('Frames go only to the plugin on your local network. Pictures stay on this computer.') : t('Video and pictures are processed on this computer. Only an AI provider you add yourself gets pictures, from the cameras you choose.')}</p>
             {#if status.download?.state === 'downloading'}
               {@const d = status.download}
               <div class="app-ai-dl" role="status">

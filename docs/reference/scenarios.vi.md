@@ -4,6 +4,49 @@
 
 Kịch bản là một bản vẽ: Bắt đầu, một sự kiện, rồi các khối kiểm tra rẽ nhánh và các hành động. Mã nguồn: `core/internal/flows` (bộ chạy), `core/internal/app/flows.go` (camera, lưu trữ, RPC), `ui/src/lib/flows` và `ui/src/components/flows` (màn hình vẽ).
 
+## Cách hoạt động
+
+```
+camera ── vnvr-ai ── ai.Manager ──┬─ FlowAppear   có vật vào hình, có ảnh rõ hơn, đã rời đi
+                                  ├─ FlowTracks   biển số đọc được khi xe còn trong hình
+                                  ├─ flowPlate    biển số cuối cùng
+                                  └─ flowFace     người quen, người lạ
+sự kiện từ camera / đầu ghi ──────── flowEvent
+Engine.Tick ──────────────────────── thời gian giữ, chu kỳ
+                                         │
+                                    flows.Engine: khớp khối sự kiện, giãn cách, khung giờ, đang bận
+                                         │
+                                    một lượt chạy: từng khối một, các nhánh chạy song song
+                                         │
+                                    flows.Deps (core/internal/app/flows.go): ảnh, nhà cung cấp AI, chat, loa, webhook, sự kiện
+```
+
+- **Bộ chạy không biết camera, mạng hay cơ sở dữ liệu.** Mọi thứ bên ngoài đi qua `flows.Deps`, nên test chạy được với bản giả và đồng hồ giả.
+- **Core và trình vẽ đều biết các khối.** `blocks` trong `flow.go` và `SHAPES` trong `graph.ts` liệt kê đầu ra của từng khối và phải khớp nhau. Core quyết định cuối cùng: kịch bản được kiểm tra lại khi lưu và khi bật.
+- **Hai công tắc.** Công tắc AI của camera quyết định có nhìn hay không: khi tắt, camera không được phân tích và các câu hỏi riêng của camera gửi nhà cung cấp AI cũng dừng. Công tắc của kịch bản quyết định làm gì với kết quả. Khi bật kịch bản, app đề nghị bật những gì camera còn thiếu (`needs`); khi tắt thì các mục đó vẫn bật.
+- **Chạy thử là chạy thật.** `flows.run` dùng đúng đoạn mã của sự kiện thật, với ảnh chụp ngay lúc đó. Chỉ `flows.try` là không làm gì.
+
+| Ở đâu | Nội dung |
+|---|---|
+| `core/internal/flows/flow.go` | Định dạng, giới hạn, `Normalize`, `Problems` |
+| `core/internal/flows/engine.go` | Sự kiện, lượt chạy, chờ khuôn mặt và biển số, tiến độ |
+| `core/internal/speech` | Đọc thành tiếng trên từng hệ điều hành |
+| `core/internal/app/flows.go` | Lưu trữ, RPC, `Deps`, `needs` và `sends`, lịch sử |
+| `ui/src/lib/flows/graph.ts` | Bản vẽ: nối, chèn, sắp xếp, các bước kiểm tra cho trình vẽ |
+| `ui/src/lib/flows/blocks.ts` | Tên, biểu tượng và dòng mô tả của khối |
+| `ui/src/lib/flows/flows.svelte.ts` | Trạng thái trình vẽ, hoàn tác, lưu, theo dõi lượt chạy |
+| `ui/src/lib/flows/templates.ts` | Kịch bản mẫu |
+| `ui/src/components/flows/` | Trang, bản vẽ, danh sách khối, cài đặt của khối |
+| `ui/src/core/mock/flows.ts` | Core giả lập (`pnpm dev:mock`) |
+
+## Thêm một khối
+
+1. `flow.go`: loại khối, mục trong `blocks`, các trường trong `Cfg`, giới hạn của chúng trong `Normalize` và `Problems`.
+2. `engine.go`: việc khối làm, trong runner. Thứ gì nằm ngoài bộ chạy thì thêm một hàm vào `Deps` và viết ở `app/flows.go`.
+3. Nếu khối gửi gì ra khỏi máy, thêm vào `flowSends` để app hỏi trước khi bật. Nếu camera phải bật sẵn thứ gì, thêm vào `flowNeeds`.
+4. `types.ts`, rồi `SHAPES`, `blocks.ts`, biểu mẫu trong `FlowBlockForm.svelte` và core giả lập.
+5. Test trong `flows_test.go` và `flows.spec.ts`, bảng bên dưới, và `ui/locales/vi.json`.
+
 ## Định dạng
 
 `Flow {id, name (≤ 60), icon?, on, nodes: [{id, type, x, y, cfg}], edges: [{id, from, port, to}], updated}`. Tối đa 50 kịch bản, mỗi kịch bản 60 khối và 120 dây, câu chữ ≤ 1000 ký tự. Đúng một `start`, không có vòng lặp. Một đầu ra có thể nối nhiều dây: tất cả đều chạy.
@@ -17,7 +60,7 @@ Kịch bản là một bản vẽ: Bắt đầu, một sự kiện, rồi các k
 | `device` | `kind: loss\|tamper\|motion` | yes | Sự kiện do camera hoặc đầu ghi báo |
 | `clock` | `every` s (60–86400) | yes | Sự kiện: theo chu kỳ |
 | `face` | `people?`, `wait` s (≤ 120) | known, stranger, unsure | So sánh trên máy này; `unsure` khi hết giờ mà chưa thấy rõ mặt |
-| `ask` | `service`, `question`, `fail` | yes, no, unsure | Gửi ảnh tới dịch vụ online; `fail` là nhánh đi khi lỗi hoặc hết lượt trong ngày |
+| `ask` | `service`, `question`, `fail` | yes, no, unsure | Gửi ảnh tới nhà cung cấp AI; `fail` là nhánh đi khi lỗi hoặc hết lượt trong ngày |
 | `list` | `group?` | yes, no | Biển số có trong danh sách xe không? |
 | `hours` | `from`, `to` | yes, no | Giờ địa phương, có thể qua nửa đêm |
 | `snap` | `cam?`, `object` | out | Chụp ảnh cho các khối sau dùng |
@@ -58,8 +101,22 @@ Kịch bản chưa xong vẫn lưu được nhưng không bật được. `probl
 | `flows.stop` | `{run}`; việc đã làm thì không hoàn lại |
 | `flows.speak` | `{text, volume}`: đọc ngay trên máy này |
 
-Kịch bản đang bật mà gửi gì ra ngoài (`sends`: `ask`, `zalo`, `tele`, `hook`, `speak`) thì phải có `accept: true`, nếu không trả `1200`. Dịch vụ đang được kịch bản dùng thì không xoá được. Thông báo: `flows.changed {id}`, và `flows.progress {run, flow, cam, test?, node?, step?, end?, done?}` khi một khối bắt đầu (`node`), xong (`node`, `step`) và khi cả lượt kết thúc (`end`).
+Kịch bản đang bật mà gửi gì ra ngoài (`sends`: `ask`, `zalo`, `tele`, `hook`, `speak`) thì phải có `accept: true`, nếu không trả `1200`. Nhà cung cấp AI đang được kịch bản dùng thì không xoá được. Thông báo: `flows.changed {id}`, và `flows.progress {run, flow, cam, test?, node?, step?, end?, done?}` khi một khối bắt đầu (`node`), xong (`node`, `step`) và khi cả lượt kết thúc (`end`).
 
 ## Mã hoá
 
 Các cài đặt có khoá bắt đầu bằng `ai.` hoặc `flows.` được lưu bằng AES-GCM; khoá `settings/key` nằm trong kho khoá của hệ điều hành và đi kèm bản sao lưu VNVR. Phiên bản cũ hơn không đọc được. File model không được mã hoá.
+
+## Test
+
+```bash
+cd core && go test -race ./internal/flows ./internal/speech && go test -run Flow ./internal/app
+cd ui && pnpm vitest run src/lib/flows src/core/mock/flows.spec.ts
+```
+
+## Giới hạn
+
+- `speak` chỉ đọc câu chữ, chưa phát file âm thanh. Máy phải có giọng đọc của ngôn ngữ đó; nếu không, bước này báo lỗi và ghi rõ lý do.
+- Chưa có khối cho loa của camera, còi, đèn, chờ, đếm và lưu video. Có thể làm qua hệ thống khác bằng webhook.
+- Gửi vào nhóm Zalo được hay không tuỳ Zalo cho phép bot làm gì; chưa thử với nhóm thật.
+- Đọc thành tiếng trên Windows và Linux mới chỉ có unit test.

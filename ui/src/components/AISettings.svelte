@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Settings › AI: the models on this computer, the online services, and what
+  // Settings › AI: the models on this computer, the AI providers, and what
   // of all this is kept encrypted.
   import type { Component } from 'svelte';
   import { t } from '../lib/i18n.svelte.ts';
@@ -54,7 +54,7 @@
 
   const PARTS: { id: Part; label: () => string }[] = [
     { id: 'models', label: () => t('Models on this computer') },
-    { id: 'online', label: () => t('Online AI') },
+    { id: 'online', label: () => t('AI providers') },
     { id: 'vault', label: () => t('Encrypted store') },
   ];
   interface Kept {
@@ -64,8 +64,8 @@
     ok: boolean;
   }
   const kept = $derived.by((): Kept[] => [
-    { icon: KeyRound, name: t('Keys of AI services and bots'), text: t('In the key store of this computer’s operating system. VNVR never shows them again.'), ok: true },
-    { icon: SlidersHorizontal, name: t('AI settings of the cameras, and what services are asked'), text: t('Encrypted on the disk; the key is in the key store. A copy of the disk cannot be read on another computer.'), ok: sealed !== false },
+    { icon: KeyRound, name: t('API keys of AI providers and bots'), text: t('In the key store of this computer’s operating system. VNVR never shows them again.'), ok: true },
+    { icon: SlidersHorizontal, name: t('AI settings of the cameras, and what AI providers are asked'), text: t('Encrypted on the disk; the key is in the key store. A copy of the disk cannot be read on another computer.'), ok: sealed !== false },
     { icon: Workflow, name: t('Scenarios, their addresses and what they did'), text: t('Encrypted the same way.'), ok: sealed !== false },
     { icon: ScanFace, name: t('Faces of the people you added'), text: t('Encrypted on the disk; the key is in the key store.'), ok: true },
     { icon: Boxes, name: t('Model files'), text: t('Not encrypted: anybody with access to this computer’s disk can copy them.'), ok: false },
