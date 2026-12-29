@@ -1,15 +1,15 @@
 <script lang="ts">
-  // Models & plugins: the built-in model, model packs and HTTP plugins. One is
-  // in use for the whole computer (per-channel choice comes later).
+  // Settings › AI: the built-in model, model packs and HTTP plugins. One is
+  // the default; a camera can use others (AIModelsEditor).
   import { t } from '../lib/i18n.svelte.ts';
   import { app } from '../lib/app.svelte.ts';
-  import { aiErrorText, detectorKindLabel } from '../lib/ai-text.ts';
+  import { aiErrorText, detectorKindLabel, modelName } from '../lib/ai-text.ts';
   import { classLabel } from '../lib/event-labels.ts';
   import { formatBytes } from '../lib/ai.ts';
-  import type { AIDetector, AIStatus } from '../core/index.ts';
+  import type { AIDetector, AIMarketModel, AIStatus } from '../core/index.ts';
   import Dialog from './Dialog.svelte';
-  import AIAddPackDialog from './AIAddPackDialog.svelte';
-  import AIAddPluginDialog from './AIAddPluginDialog.svelte';
+  import AIAddModelDialog, { type AddFrom } from './AIAddModelDialog.svelte';
+  import AICloudServices from './AICloudServices.svelte';
   import Boxes from '@lucide/svelte/icons/boxes';
   import Cpu from '@lucide/svelte/icons/cpu';
   import Package from '@lucide/svelte/icons/package';
@@ -19,12 +19,18 @@
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
 
   interface Props {
+    /** The models on this computer, or the AI providers. */
+    part?: 'models' | 'online';
     /** The detector in use (from ai.status). */
     active: string | undefined;
+    /** The built-in model file that runs (from ai.status). */
+    model?: string;
+    /** Cameras with AI on per model. */
+    cameras?: Record<string, number>;
     /** A new status after switching detector. */
     onstatus: (s: AIStatus) => void;
   }
-  let { active, onstatus }: Props = $props();
+  let { part = 'models', active, model, cameras = {}, onstatus }: Props = $props();
 
   let list = $state<AIDetector[]>([]);
   let listActive = $state('');
@@ -33,8 +39,10 @@
   let actionError = $state('');
   let tests = $state<Record<string, { busy: boolean; ok?: boolean; text?: string }>>({});
   let removing = $state<AIDetector | null>(null);
-  let addPack = $state(false);
-  let addHttp = $state(false);
+  let adding = $state<{ from: AddFrom; model?: string } | null>(null);
+  let services = $state(0);
+  /** Newer versions in the market, by id. */
+  let updates = $state<Record<string, AIMarketModel>>({});
 
   const inUse = $derived(active ?? listActive);
 
@@ -45,9 +53,16 @@
       list = r.detectors ?? [];
       listActive = r.active;
       loadError = '';
+      void findUpdates();
     } catch (e) {
       loadError = aiErrorText(e);
     }
+  }
+
+  async function findUpdates() {
+    if (!list.some((d) => d.market)) return;
+    const m = await app.core?.aiMarket().catch(() => null);
+    updates = Object.fromEntries((m?.models ?? []).filter((x) => x.state === 'update' && !x.tooNew).map((x) => [x.id, x]));
   }
 
   $effect(() => {
@@ -100,8 +115,7 @@
   }
 
   async function added(d: AIDetector, useNow: boolean) {
-    addPack = false;
-    addHttp = false;
+    adding = null;
     await load();
     if (useNow) await use(d);
   }
@@ -113,13 +127,13 @@
   };
 </script>
 
+{#if part === 'models'}
 <section class="vn-section">
   <div class="vn-section__head">
     <Boxes class="vn-ico--lg" />
-    <h2>{t('Models & plugins')}</h2>
+    <h2>{t('Models on this computer')}</h2>
     <span class="app-spacer"></span>
-    <button class="vn-btn vn-btn--soft" onclick={() => (addPack = true)}><Plus />{t('Add model pack')}</button>
-    <button class="vn-btn vn-btn--soft" onclick={() => (addHttp = true)}><Plus />{t('Add plugin')}</button>
+    <button class="vn-btn vn-btn--primary" onclick={() => (adding = { from: 'market' })}><Plus />{t('Add a model')}</button>
   </div>
   <div class="vn-card app-ai-card">
     {#if loadError}
@@ -132,10 +146,12 @@
         <span class="app-ai-det__icon"><Icon /></span>
         <div class="vn-row__main">
           <div class="app-ai-det__title">
-            <b>{d.name}</b>
+            <b>{d.kind === 'builtin' ? modelName(d, model) : d.name}</b>
             {#if d.version}<span class="vn-mono app-ai-muted">{d.version}</span>{/if}
-            <span class="vn-badge">{detectorKindLabel(d.kind)}</span>
-            {#if d.id === inUse}<span class="vn-badge vn-badge--ok"><span class="vn-badge__dot"></span>{t('In use')}</span>{/if}
+            <span class="vn-badge">{d.market ? t('Market') : detectorKindLabel(d.kind)}</span>
+            {#if d.id === inUse}<span class="vn-badge vn-badge--ok"><span class="vn-badge__dot"></span>{t('Default')}</span>{/if}
+            {#if d.id === 'builtin-nano'}<span class="vn-badge">{t('Light model')}</span>{/if}
+            {#if cameras[d.id]}<span class="vn-badge">{t('{count, plural, one {# camera} other {# cameras}}', { count: cameras[d.id] })}</span>{/if}
           </div>
           <div class="app-ai-chips">{#each d.classes as c (c)}<span class="app-ai-chip">{classLabel(c)}</span>{/each}</div>
           <span class="app-ai-det__meta">
@@ -148,28 +164,31 @@
           {#if res && !res.busy}<span class={res.ok ? 'app-ai-ok' : 'app-ai-err'}>{res.text}</span>{/if}
         </div>
         <div class="app-ai-det__actions">
+          {#if updates[d.id]}<button class="vn-btn vn-btn--primary" disabled={busy !== null} onclick={() => (adding = { from: 'market', model: d.id })}>{t('Update to {version}', { version: updates[d.id]!.version })}</button>{/if}
           {#if d.id !== inUse}
             <button class="vn-btn vn-btn--soft" disabled={busy !== null || !!d.error} onclick={() => void use(d)}>
-              {#if busy === d.id}<LoaderCircle class="app-spin" />{/if}{t('Use')}
+              {#if busy === d.id}<LoaderCircle class="app-spin" />{/if}{t('Use by default')}
             </button>
           {/if}
           <button class="vn-btn vn-btn--ghost" disabled={res?.busy} onclick={() => void test(d)}>
             {#if res?.busy}<LoaderCircle class="app-spin" />{/if}{t('Test')}
           </button>
           {#if d.kind !== 'builtin'}
-            <button class="vn-btn vn-btn--ghost vn-btn--icon" disabled={d.id === inUse || busy !== null} aria-label={t('Remove {name}', { name: d.name })}
-              title={d.id === inUse ? t('In use: choose another detector first.') : t('Remove {name}', { name: d.name })} onclick={() => (removing = d)}><Trash /></button>
+            <button class="vn-btn vn-btn--ghost vn-btn--icon" disabled={d.id === inUse || !!cameras[d.id] || busy !== null} aria-label={t('Remove {name}', { name: d.name })}
+              title={d.id === inUse || cameras[d.id] ? t('In use: choose another model first.') : t('Remove {name}', { name: d.name })} onclick={() => (removing = d)}><Trash /></button>
           {/if}
         </div>
       </div>
     {/each}
     {#if actionError}<div class="vn-banner vn-banner--danger" role="alert"><div>{actionError}</div></div>{/if}
-    <p class="app-ai-small">{t('Add your own ONNX model as a model pack, or a detection service on your local network as a plugin. Video never leaves your network.')}</p>
+    <p class="app-ai-small">{t('The default model works on every camera that has no model of its own. Choose models for one camera, or one zone, in that camera’s AI settings.')}</p>
+    <p class="app-ai-small">{t('These models look at the video on this computer or your local network; it is not sent to the internet.')}</p>
   </div>
 </section>
-
-<AIAddPackDialog open={addPack} onclose={() => (addPack = false)} onadded={(d, u) => void added(d, u)} />
-<AIAddPluginDialog open={addHttp} onclose={() => (addHttp = false)} onadded={(d, u) => void added(d, u)} />
+{:else}
+<AICloudServices version={services} onadd={() => (adding = { from: 'service' })} />
+{/if}
+<AIAddModelDialog open={!!adding} from={adding?.from} model={adding?.model} onclose={() => (adding = null)} onadded={(d, u) => void added(d, u)} onservice={() => services++} />
 
 <Dialog open={!!removing} size="sm" title={t('Remove {name}?', { name: removing?.name ?? '' })} onclose={() => (removing = null)}>
   <p>{removing?.kind === 'pack' ? t('The model files are deleted from VNVR. Past detections and their pictures are kept.') : t('VNVR stops using this plugin. Past detections and their pictures are kept.')}</p>

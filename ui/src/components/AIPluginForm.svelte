@@ -7,61 +7,41 @@
   import { classLabel } from '../lib/event-labels.ts';
   import { STANDARD_CLASSES, classMap, isLanUrl, type ClassRow } from '../lib/ai.ts';
   import type { AIDetector } from '../core/index.ts';
-  import Dialog from './Dialog.svelte';
+  import AIAccept from './AIAccept.svelte';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
-  import CircleCheck from '@lucide/svelte/icons/circle-check';
   import Plus from '@lucide/svelte/icons/plus';
   import X from '@lucide/svelte/icons/x';
 
   interface Props {
-    open: boolean;
-    onclose: () => void;
-    onadded: (d: AIDetector, use: boolean) => void;
+    busy: boolean;
+    /** note: what the test picture gave. */
+    onadded: (d: AIDetector, note: { ms?: number; error?: string }) => void;
   }
-  let { open, onclose, onadded }: Props = $props();
+  let { busy = $bindable(), onadded }: Props = $props();
 
   let name = $state('');
   let url = $state('');
-  let rows = $state<ClassRow[]>([]);
+  let rows = $state<ClassRow[]>([{ label: '', cls: '' }]);
   let minConfidence = $state(0.4);
   let timeoutMs = $state(2000);
-  let busy = $state(false);
   let error = $state('');
-  let added = $state<AIDetector | null>(null);
-  let answerMs = $state<number | null>(null);
-  let testError = $state('');
-
-  $effect(() => {
-    if (!open) return;
-    name = '';
-    url = '';
-    rows = [{ label: '', cls: '' }];
-    minConfidence = 0.4;
-    timeoutMs = 2000;
-    busy = false;
-    error = '';
-    added = null;
-    answerMs = null;
-    testError = '';
-  });
+  let accept = $state(false);
 
   const urlBad = $derived(url.trim() !== '' && !isLanUrl(url));
   const mapped = $derived(classMap(rows));
   const confBad = $derived(!(minConfidence >= 0.05 && minConfidence <= 0.95));
   const timeoutBad = $derived(!(Number.isInteger(timeoutMs) && timeoutMs >= 200 && timeoutMs <= 10000));
-  const ready = $derived(!!name.trim() && !!url.trim() && !urlBad && !mapped.bad && !confBad && !timeoutBad);
+  const ready = $derived(!!name.trim() && !!url.trim() && !urlBad && !mapped.bad && !confBad && !timeoutBad && accept);
 
   async function save() {
     if (!app.core || !ready || !mapped.map) return;
     busy = true;
     error = '';
     try {
-      const d = await app.core.aiAddHttp({ name: name.trim(), url: url.trim(), classes: mapped.map, minConfidence, timeoutMs });
-      added = d;
+      const d = await app.core.aiAddHttp({ name: name.trim(), url: url.trim(), classes: mapped.map, minConfidence, timeoutMs, accept });
       // The answer time, from one more test picture.
       const r = await app.core.aiTestDetector(d.id).catch(() => null);
-      if (r?.ok) answerMs = r.ms ?? null;
-      else if (r?.error) testError = r.error;
+      onadded(d, r?.ok ? { ms: r.ms } : { error: r?.error });
     } catch (e) {
       error = aiErrorText(e);
     } finally {
@@ -70,21 +50,7 @@
   }
 </script>
 
-<Dialog {open} title={t('Add plugin')} {onclose}>
   <p>{t('A detection service on this computer or your local network, with the common open HTTP detection API: VNVR sends a picture and gets labelled boxes back.')}</p>
-  {#if added}
-    <div class="app-ai-result" role="status">
-      <CircleCheck />
-      <div>
-        <b>{added.name}</b>
-        <span class="app-ai-result__meta">
-          {#if answerMs !== null}{t('Answered the test picture in {ms} ms.', { ms: answerMs })}{:else}{t('Added.')}{/if}
-        </span>
-        <div class="app-ai-chips">{#each added.classes as c (c)}<span class="app-ai-chip">{classLabel(c)}</span>{/each}</div>
-      </div>
-    </div>
-    {#if testError}<div class="vn-banner vn-banner--warn" role="alert"><div><b>{t('Added, but a test picture failed:')}</b> <span class="vn-mono">{testError}</span></div></div>{/if}
-  {:else}
     <div class="app-ai-form">
       <div class="vn-field">
         <label for="ai-http-name">{t('Name')}</label>
@@ -93,7 +59,7 @@
       <div class="vn-field" class:vn-field--error={urlBad}>
         <label for="ai-http-url">{t('Address')}</label>
         <input id="ai-http-url" class="vn-input vn-input--mono" bind:value={url} spellcheck="false" autocomplete="off" placeholder="http://192.168.1.50:32168/v1/vision/detection" disabled={busy} />
-        {#if urlBad}<span class="vn-field__help">{t('Use an address on this computer or your local network. VNVR never sends video to the internet.')}</span>{/if}
+        {#if urlBad}<span class="vn-field__help">{t('Use an address on this computer or your local network. For an AI on the internet, choose one of the providers instead.')}</span>{/if}
       </div>
     </div>
 
@@ -128,17 +94,14 @@
         <span class="vn-field__help">{t('From 200 to 10000 ms per picture.')}</span>
       </div>
     </div>
+    <AIAccept bind:checked={accept} disabled={busy} />
     {#if error}<div class="vn-banner vn-banner--danger" role="alert"><div>{error}</div></div>{/if}
-  {/if}
-  {#snippet footer()}
-    {#if added}
-      <button class="vn-btn" onclick={() => onadded(added!, false)}>{t('Done')}</button>
-      <button class="vn-btn vn-btn--primary" onclick={() => onadded(added!, true)}>{t('Use now')}</button>
-    {:else}
-      <button class="vn-btn" onclick={onclose}>{t('Cancel')}</button>
-      <button class="vn-btn vn-btn--primary" disabled={busy || !ready} onclick={() => void save()}>
+    <div class="pl-end">
+      <button type="button" class="vn-btn vn-btn--primary" disabled={busy || !ready} onclick={() => void save()}>
         {#if busy}<LoaderCircle class="app-spin" />{t('Testing…')}{:else}{t('Test and add')}{/if}
       </button>
-    {/if}
-  {/snippet}
-</Dialog>
+    </div>
+
+<style>
+  .pl-end { display: flex; justify-content: flex-end; }
+</style>

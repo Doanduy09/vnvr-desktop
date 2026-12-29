@@ -14,6 +14,8 @@ Each device found shows its model, vendor, IP address, MAC address and how it wa
 - **Added**: the device is already in VNVR.
 - Nothing found: check that the computer and the device are on the same network, or add it by hand.
 
+When adding several devices at once, the login window does not close on a click outside or on Esc; close it with ✕ or its own button. If devices are still being added, VNVR asks before stopping.
+
 ## Enter manually (IP or RTSP)
 
 | Field | Notes |

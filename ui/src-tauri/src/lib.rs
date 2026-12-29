@@ -120,6 +120,18 @@ async fn pick_backup(app: tauri::AppHandle, title: String) -> Option<String> {
     rx.await.ok().flatten()
 }
 
+/// AI models: a model pack as a .zip. The core reads it and tries the model
+/// before it is added.
+#[tauri::command]
+async fn pick_model_zip(app: tauri::AppHandle, title: String) -> Option<String> {
+    use tauri_plugin_dialog::DialogExt;
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    app.dialog().file().set_title(title).add_filter("ZIP", &["zip"]).pick_file(move |f| {
+        let _ = tx.send(f.and_then(|p| p.into_path().ok()).map(|p| p.display().to_string()));
+    });
+    rx.await.ok().flatten()
+}
+
 /// Sites the security check links to (core/internal/security/vulns.json).
 /// Only these open, so the webview cannot use this to launch anything else.
 const ADVISORY_HOSTS: &[&str] = &[
@@ -247,6 +259,7 @@ pub fn run() {
             clipboard::clipboard_picture,
             pick_folder,
             pick_backup,
+            pick_model_zip,
             open_advisory,
             help::help_open,
             help::help_platform,

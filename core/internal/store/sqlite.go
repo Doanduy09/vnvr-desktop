@@ -420,7 +420,8 @@ var migrations = []string{
 
 // SQLite is a Store backed by a SQLite file.
 type SQLite struct {
-	db *sql.DB
+	seal *sealer // encrypts some settings (seal.go); nil: none
+	db   *sql.DB
 }
 
 var _ Store = (*SQLite)(nil)
@@ -582,11 +583,18 @@ func (s *SQLite) GetSetting(ctx context.Context, key string) (string, error) {
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", ErrNotFound
 	}
-	return v, err
+	if err != nil {
+		return "", err
+	}
+	return s.unsealed(key, v)
 }
 
 func (s *SQLite) SetSetting(ctx context.Context, key, value string) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO settings (key, value) VALUES (?, ?)
+	value, err := s.sealed(key, value)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx, `INSERT INTO settings (key, value) VALUES (?, ?)
 		ON CONFLICT(key) DO UPDATE SET value=excluded.value`, key, value)
 	return err
 }

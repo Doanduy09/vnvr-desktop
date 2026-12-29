@@ -50,7 +50,7 @@ import (
 
 // Model files, as named in models/manifest.json.
 const (
-	modelTiny = "yolox_tiny.onnx"
+	modelS416 = "yolox_s_416.onnx" // YOLOX-s weights at 416, for an accelerator
 	modelNano = "yolox_nano.onnx"
 )
 
@@ -65,7 +65,7 @@ func main() {
 		models   = flag.String("models", "", "folder with the .onnx models (default: next to the executable, then core/third_party/models)")
 		ortLib   = flag.String("ort", os.Getenv("VNVR_ORT_LIB"), "ONNX Runtime shared library (default: next to the executable, then core/third_party/bin/<os>_<arch>)")
 		ffmpeg   = flag.String("ffmpeg", "", "ffmpeg executable (default: next to the executable, then core/third_party/bin, then PATH)")
-		model    = flag.String("model", "auto", "detector: auto, tiny or nano (auto: tiny with an accelerator, else nano); s, m or x for tests")
+		model    = flag.String("model", "auto", "detector: auto, s416 or nano (auto: s416 with an accelerator, else nano); s, m or x (640) for tests")
 		tiles    = flag.String("tiles", "", "also detect on a grid of overlapping tiles, e.g. 2x2 (-file; tests only)")
 		focus    = flag.Bool("focus", true, "also detect in the region around a channel's counting lines (pipeline.Engine.Focus)")
 		near     = flag.Float64("near", 0, "tracker distance match, in box sides (-file; 0: default, <0: off)")
@@ -85,6 +85,7 @@ func main() {
 		plateOut = flag.String("plates-out", "", "write every track's plate crop and reads here (-file -plates)")
 		plateDet = flag.String("plate-det", "", "plate detector file in the models folder (default: "+modelPlateDet+"; bench only)")
 		detFile  = flag.String("detector", "", "detector file ({\"type\":\"pack\",...} or {\"type\":\"http\",...}) used instead of the built-in model")
+		noModels = flag.Bool("no-models", false, "start without ONNX Runtime and the built-in models: every channel uses an HTTP plugin")
 		chkPack  = flag.String("check-pack", "", "check the model pack in this folder, print one JSON line and exit")
 		chkHTTP  = flag.String("check-http", "", "check the HTTP plugin in this settings file, print one JSON line and exit")
 	)
@@ -112,7 +113,10 @@ func main() {
 		cleanup func()
 		err     error
 	)
-	if *detFile != "" {
+	ms := &modelStore{accel: *accel, threads: *threads}
+	if *noModels {
+		eng, cleanup = &pipeline.Engine{}, func() {}
+	} else if *detFile != "" {
 		eng, info, cleanup, err = setupDetector(*detFile, *ortLib, *accel, *threads)
 	} else {
 		eng, info, cleanup, err = setup(*models, *ortLib, *model, *accel, *threads)
@@ -122,6 +126,11 @@ func main() {
 		os.Exit(2)
 	}
 	defer cleanup()
+	defer ms.closeAll()
+	if ms.rt, ms.dir = info.rt, info.dir; eng.NewDetector != nil {
+		ms.newDet = eng.NewDetector
+		ms.builtin = &pipeline.Opened{Classes: vision.Reported(), Current: info.current}
+	}
 	eng.Focus = *focus
 	ff := *ffmpeg
 	if ff == "" {
@@ -149,6 +158,9 @@ func main() {
 			var fx struct {
 				zone.Filter
 				Rules []rules.Spec `json:"rules"`
+				// The channel's models, as in proto.Hello.
+				Models []proto.ModelUse `json:"models"`
+				Scoped bool             `json:"scoped"`
 			}
 			b, err := os.ReadFile(*filterF)
 			if err == nil {
@@ -164,6 +176,17 @@ func main() {
 			if err != nil {
 				log.Error("filter", "err", err)
 				os.Exit(2)
+			}
+			if len(fx.Models) > 0 {
+				eng.NewDetector = func() pipeline.Detector {
+					var src []pipeline.Source
+					for _, u := range fx.Models {
+						src = append(src, ms.source(u))
+					}
+					m := pipeline.NewMulti(src, filter, *focus)
+					m.Sync, m.Scoped = true, fx.Scoped
+					return m
+				}
 			}
 		}
 		if *legacy {
@@ -222,7 +245,7 @@ func main() {
 		os.Exit(2)
 	}
 	fmt.Printf("listening %s\n", ln.Addr())
-	srv := &server.Server{Token: token, Engine: eng, FFmpeg: ff, HWAccel: hwaccel, Provider: info.provider, Model: info.model, Current: info.current, PlateModel: info.plateModel, Logger: log}
+	srv := &server.Server{Token: token, Engine: eng, FFmpeg: ff, HWAccel: hwaccel, Provider: info.provider, Model: info.model, Current: info.current, PlateModel: info.plateModel, Source: ms.source, Logger: log}
 	if info.faces != nil {
 		srv.FaceModel, srv.Embed = face.ModelName, info.faces.embed
 	}
@@ -267,6 +290,8 @@ type setupInfo struct {
 	// current gives provider and model as they are now: they change when
 	// the CPU takes over from the GPU (nil: they never do).
 	current func() (provider, model string)
+	rt      *ort.Runtime
+	dir     string // of the models
 }
 
 // gpuLost logs that the CPU took over model name from the GPU.
@@ -323,26 +348,26 @@ func setup(modelsDir, lib, which string, accel bool, threads int) (*pipeline.Eng
 	if err != nil {
 		return nil, info, nil, err
 	}
-	info.version = rt.Version()
+	info.version, info.rt, info.dir = rt.Version(), rt, modelsDir
 	useAccel := accel && rt.HasAccelerator()
 	name, size := modelNano, 416
 	switch which {
 	case "s", "m", "x":
 		name, size = bigModels[which], 640
-	case "tiny":
-		name = modelTiny
+	case "s416":
+		name = modelS416
 	case "nano":
 	case "auto":
 		if useAccel {
-			name = modelTiny
+			name = modelS416
 		}
 	default:
 		rt.Close()
 		return nil, info, nil, fmt.Errorf("unknown -model %q", which)
 	}
 	detBytes, err := os.ReadFile(filepath.Join(modelsDir, name))
-	if err != nil && which == "auto" && name == modelTiny {
-		name = modelNano // tiny not fetched: nano still works
+	if err != nil && which == "auto" && name == modelS416 {
+		name = modelNano // s416 not fetched: nano still works
 		detBytes, err = os.ReadFile(filepath.Join(modelsDir, name))
 	}
 	if err != nil {
@@ -350,9 +375,9 @@ func setup(modelsDir, lib, which string, accel bool, threads int) (*pipeline.Eng
 		return nil, info, nil, fmt.Errorf("model %s: %w (run scripts/fetch-ai or pass -models)", name, err)
 	}
 	// Without the GPU, "auto" means the model made for the CPU, also when
-	// the GPU fails later (same input and outputs; tiny takes ~4x as long).
+	// the GPU fails later (same input and outputs; s416 takes much longer there).
 	cpuName, cpuBytes := name, []byte(nil)
-	if which == "auto" && name == modelTiny && rt.HasDirectML() {
+	if which == "auto" && name == modelS416 && rt.HasDirectML() {
 		if b, err := os.ReadFile(filepath.Join(modelsDir, modelNano)); err == nil {
 			cpuName, cpuBytes = modelNano, b
 		}

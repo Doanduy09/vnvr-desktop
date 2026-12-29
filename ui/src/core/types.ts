@@ -381,6 +381,11 @@ export interface AISettings {
   download?: AIDownload;
   /** The channel's detection filter. */
   config: AIChannelConfig;
+  /** The detector in use and, for the built-in one, the model that runs now. */
+  detector?: AIDetector;
+  model?: string;
+  /** The detectors this camera uses. Older cores leave it out. */
+  detectors?: AIDetector[];
   /** Classes the active detector reports, for the kind choices. */
   classes: string[];
 }
@@ -420,6 +425,26 @@ export interface AIChannelConfig {
   plates?: boolean;
   /** Recognise enrolled people (main stream). */
   people?: boolean;
+  /** The camera's own models, run side by side; empty: the default one. */
+  models?: AIModelUse[];
+  /** Analyse the main stream, for small things. */
+  detail?: boolean;
+}
+/** A detector of a camera and the zones it works in (none: the whole picture). */
+export interface AIModelUse {
+  id: string;
+  zones: string[];
+}
+/** How one detector of a camera does. */
+export interface AIModelState {
+  id: string;
+  name: string;
+  provider?: string;
+  model?: string;
+  ms?: number;
+  loading?: boolean;
+  /** English. */
+  error?: string;
 }
 /** ai.settings.set: every field but the channel is optional; missing keeps the value. */
 export interface AISettingsPatch extends Partial<AIChannelConfig> {
@@ -476,10 +501,14 @@ export interface AIStatus {
   provider?: string;
   /** The detector in use. */
   detector: AIDetector;
+  /** The built-in model file that runs now, e.g. 'yolox_s_416'. */
+  model?: string;
   download?: AIDownload;
   channels: AIChannelState[];
   /** Channels this computer should handle at once (CPU 4, accelerators 8, http 16); more only warns. */
   recommendedMax: number;
+  /** What recommendedMax bounds: a camera with two models counts twice. */
+  load?: number;
   /** English. */
   error?: string;
   /** AI is paused on this computer (ai.pause): nothing runs, the settings stay. */
@@ -523,6 +552,8 @@ export interface AIChannelState {
   plates?: 'on' | 'unavailable';
   /** Time of one plate look (detector + OCR), ms. */
   plateMs?: number;
+  /** The models the camera uses. Older cores leave it out. */
+  models?: AIModelState[];
   /** RFC 3339: the last detection on this channel. */
   lastAt?: string;
   /** English. */
@@ -543,6 +574,104 @@ export interface AIDetector {
   bytes?: number;
   /** English: why it cannot be used now. */
   error?: string;
+  /** It came from the model market. */
+  market?: boolean;
+}
+/** ai.detectors.addPack: a folder or .zip on this computer (path), or the https address of a .zip (url). */
+export interface AIPackParams {
+  path?: string;
+  url?: string;
+  /** Takes the place of the pack with the same id. */
+  replace?: boolean;
+  accept: boolean;
+}
+/** How far the model being added is downloaded; total 0: not known. id: a model of the market. */
+export interface AIAddProgress {
+  id?: string;
+  done: number;
+  total: number;
+}
+/** A model of the market (github.com/vnvr-app/vnvr-market). */
+export interface AIMarketModel {
+  id: string;
+  name: string;
+  version: string;
+  license: string;
+  author: string;
+  homepage: string;
+  /** By language. */
+  description: Record<string, string>;
+  classes: string[];
+  bytes: number;
+  /** other: the user added a model with this id themselves. */
+  state?: 'installed' | 'update' | 'other';
+  installed?: string;
+  tooNew?: boolean;
+}
+export interface AIMarket {
+  models: AIMarketModel[];
+  /** RFC 3339: when the list was read. */
+  at: string;
+  offline?: boolean;
+}
+export type AICloudKind = 'claude' | 'openai' | 'gemini' | 'openrouter' | 'custom' | 'gvision';
+/** An account at a cloud AI. Its key never comes back from the core. */
+export interface AICloudService {
+  id: string;
+  kind: AICloudKind;
+  name: string;
+  /** custom only. */
+  url?: string;
+  model?: string;
+  dailyMax: number;
+  hasKey: boolean;
+  /** Pictures it got today. */
+  today: number;
+}
+export interface AICloudServiceParams {
+  id?: string;
+  kind: AICloudKind;
+  name: string;
+  url?: string;
+  model?: string;
+  dailyMax: number;
+  /** Empty keeps the one there is. */
+  key?: string;
+  accept: boolean;
+}
+/** A question a service is asked about a camera from time to time; yes makes an event called name. */
+export interface AICloudCheck {
+  id: string;
+  service: string;
+  name: string;
+  question: string;
+  /** Seconds between two pictures. */
+  every: number;
+  /** Only this area of the picture is sent. */
+  zone?: string;
+  schedule?: string;
+  enabled: boolean;
+}
+export type AICloudVerdict = 'yes' | 'no' | 'unsure';
+export interface AICloudCheckState extends AICloudCheck {
+  deviceId: string;
+  channel: number;
+  /** RFC 3339. */
+  lastAt?: string;
+  answer?: AICloudVerdict;
+  reason?: string;
+  /** English t() key, data for its placeholders. */
+  error?: string;
+  data?: Record<string, string>;
+}
+export interface AICloud {
+  services: AICloudService[];
+  checks: AICloudCheckState[];
+}
+export interface AICloudAnswer {
+  answer: AICloudVerdict;
+  reason: string;
+  ms: number;
 }
 /** ai.detectors.addHttp; classes maps the plugin's labels to VNVR classes. */
 export interface AIHttpParams {
@@ -551,6 +680,8 @@ export interface AIHttpParams {
   classes?: Record<string, string>;
   minConfidence?: number;
   timeoutMs?: number;
+  /** The user takes responsibility for the model; refused without it. */
+  accept: boolean;
 }
 export interface AITestResult {
   ok: boolean;
@@ -934,6 +1065,15 @@ export interface Methods {
   'backup.fetch': [{ kind: BackupDriveKind; id: string }, { path: string }];
   'ai.vehicles.export': [{ format?: ExportFormat; labels?: string[]; template?: boolean }, ExportFile];
   'ai.vehicles.parse': [{ name: string; data: string }, { rows: (Omit<FleetVehicle, 'id' | 'created'> & { line: number })[]; bad?: number[]; header?: boolean }];
+  'flows.list': [Record<string, never>, FlowsList];
+  'flows.save': [{ flow: Flow; accept?: boolean }, FlowState];
+  'flows.turn': [{ id: string; on: boolean; accept?: boolean }, FlowState];
+  'flows.remove': [{ id: string }, Record<string, never>];
+  'flows.runs': [{ id: string }, { runs: FlowRun[] }];
+  'flows.try': [{ flow: Flow; event?: string; answers?: Record<string, string> }, { steps: FlowStep[] }];
+  'flows.speak': [{ text: string; volume: number }, Record<string, never>];
+  'flows.run': [{ flow: Flow; event?: string; cam?: FlowCam; plate?: string; accept?: boolean }, { run: number }];
+  'flows.stop': [{ run: number }, Record<string, never>];
   'ai.vehicles.list': [{ query?: string }, { vehicles: FleetVehicle[] }];
   'ai.vehicles.set': [{ vehicles: Omit<FleetVehicle, 'id' | 'created'>[] }, { added: number; updated: number }];
   'ai.vehicles.delete': [{ id: number }, Record<string, never>];
@@ -947,7 +1087,15 @@ export interface Methods {
   'ai.appearance.picture': [{ id: number }, Snapshot];
   'ai.settings.setMany': [{ items: AIChannelSwitch[] }, AIStatus];
   'ai.detectors.list': [Record<string, never>, { active: string; detectors: AIDetector[] }];
-  'ai.detectors.addPack': [{ path: string }, AIDetector];
+  'ai.detectors.addPack': [AIPackParams, AIDetector];
+  'ai.detectors.addCancel': [Record<string, never>, Record<string, never>];
+  'ai.market.list': [{ refresh?: boolean }, AIMarket];
+  'ai.market.install': [{ id: string; version: string; accept: boolean }, AIDetector];
+  'ai.cloud.list': [Record<string, never>, AICloud];
+  'ai.cloud.service.set': [AICloudServiceParams, AICloud];
+  'ai.cloud.service.remove': [{ id: string }, AICloud];
+  'ai.cloud.checks.set': [{ deviceId: string; channel: number; checks: AICloudCheck[]; accept: boolean }, AICloud];
+  'ai.cloud.checks.test': [{ deviceId: string; channel: number; check: AICloudCheck; accept: boolean }, AICloudAnswer];
   'ai.detectors.addHttp': [AIHttpParams, AIDetector];
   'ai.detectors.test': [{ id: string }, AITestResult];
   'ai.detectors.select': [{ id: string }, AIStatus];
@@ -1203,6 +1351,7 @@ export interface Notifications {
   'stream.state': StreamStateNotice;
   'events.new': EventNotice;
   'ai.download': AIDownload;
+  'ai.detectors.addProgress': AIAddProgress;
   'ai.status': AIStatus;
   'ai.tracks': AITracks;
   'ai.result': { jobId: string; appearance: Appearance };
@@ -1211,6 +1360,8 @@ export interface Notifications {
   'ai.gates.changed': Record<string, never>;
   'ai.plates.changed': Record<string, never>;
   'ai.people.changed': Record<string, never>;
+  'flows.changed': { id: string };
+  'flows.progress': FlowProgress;
   'backup.status': BackupInfo;
   'backup.signInFailed': { kind: BackupDriveKind; error: string };
   'tools.speed': ToolsSpeedState;
@@ -1232,6 +1383,7 @@ export type Notification =
   | { method: 'stream.state'; params: StreamStateNotice }
   | { method: 'events.new'; params: EventNotice }
   | { method: 'ai.download'; params: AIDownload }
+  | { method: 'ai.detectors.addProgress'; params: AIAddProgress }
   | { method: 'ai.status'; params: AIStatus }
   | { method: 'ai.tracks'; params: AITracks }
   | { method: 'backup.status'; params: BackupInfo }
@@ -1255,6 +1407,8 @@ export type Notification =
   | { method: 'ai.gates.changed'; params: Record<string, never> }
   | { method: 'ai.plates.changed'; params: Record<string, never> }
   | { method: 'ai.people.changed'; params: Record<string, never> }
+  | { method: 'flows.changed'; params: { id: string } }
+  | { method: 'flows.progress'; params: FlowProgress }
   | { method: 'handover.receive.changed'; params: Record<string, never> };
 
 /** Error codes. `message` is always an English sentence usable as a t() key. */
@@ -2532,4 +2686,133 @@ export interface HandoverResult {
   changed: number;
   removed: number;
   needPassword: string[];
+}
+
+// ---- Scenarios (flows.*, docs/reference/scenarios.md) ----
+export type FlowNodeType =
+  | 'start' | 'see' | 'behave' | 'plate' | 'device' | 'clock' | 'face' | 'ask' | 'list' | 'hours'
+  | 'snap' | 'zalo' | 'tele' | 'notice' | 'hook' | 'mark' | 'speak' | 'end';
+export interface FlowCam {
+  device: string;
+  channel: number;
+}
+/** Settings of a block; each type uses its own fields. */
+export interface FlowCfg {
+  cams?: FlowCam[];
+  /** Seconds between two runs on one camera. */
+  rest?: number;
+  busy?: 'skip' | 'queue' | 'both';
+  /** "HH:MM"; both empty: all day. */
+  from?: string;
+  to?: string;
+  /** person, vehicle (any) or a class of an own model. */
+  class?: string;
+  zone?: string;
+  hold?: number;
+  rule?: string;
+  kind?: 'loss' | 'tamper' | 'motion';
+  every?: number;
+  /** Ids of saved people; empty: everybody saved. */
+  people?: string[];
+  wait?: number;
+  service?: string;
+  question?: string;
+  fail?: 'yes' | 'no' | 'unsure';
+  group?: string;
+  cam?: FlowCam;
+  object?: boolean;
+  /** Empty: every linked chat. */
+  chats?: string[];
+  /** May hold {camera} {time} {person} {plate} {answer}. */
+  text?: string;
+  picture?: boolean;
+  loud?: boolean;
+  url?: string;
+  label?: string;
+  where?: 'computer' | 'remote';
+  volume?: number;
+}
+export interface FlowNode {
+  id: string;
+  type: FlowNodeType;
+  /** Its centre, and its top. */
+  x: number;
+  y: number;
+  cfg: FlowCfg;
+  /** Switched off by the user: an event starts nothing, another block is passed over. */
+  off?: boolean;
+}
+export interface FlowEdge {
+  id: string;
+  from: string;
+  port: string;
+  to: string;
+}
+export interface Flow {
+  /** '' for one not saved yet. */
+  id: string;
+  name: string;
+  icon?: string;
+  on: boolean;
+  nodes: FlowNode[];
+  edges: FlowEdge[];
+  updated?: string;
+}
+export interface FlowProblem {
+  node?: string;
+  code: 'no_camera' | 'no_event' | 'not_an_event' | 'event_inside' | 'unreachable' | 'empty' | 'zone_many_cameras' | 'event_off' | 'no_action' | 'open_branch';
+  field?: string;
+  port?: string;
+  warning?: boolean;
+}
+/** Something a camera lacks for the scenario to work there; 'module': class is switched off on the whole computer. */
+export interface FlowNeed {
+  cam: FlowCam;
+  node: string;
+  what: 'ai' | 'model' | 'kind' | 'rule' | 'plates' | 'people' | 'camera' | 'module';
+  class?: string;
+  rule?: string;
+}
+export interface FlowStep {
+  node: string;
+  port?: string;
+  note?: string;
+  error?: string;
+  /** The block is switched off. */
+  skip?: boolean;
+  /** Since the run began. */
+  ms: number;
+}
+export interface FlowRun {
+  id: number;
+  flow: string;
+  at: string;
+  cam: FlowCam;
+  steps: FlowStep[];
+  done: boolean;
+  /** Run by hand. */
+  test?: boolean;
+}
+/** A run under way: node begins, step ended, or (end) all is over; done: it was not stopped. */
+export interface FlowProgress {
+  run: number;
+  flow: string;
+  cam: FlowCam;
+  test?: boolean;
+  node?: string;
+  step?: FlowStep;
+  end?: boolean;
+  done?: boolean;
+}
+export interface FlowState extends Flow {
+  problems: FlowProblem[];
+  needs: FlowNeed[];
+  sends: ('ask' | 'zalo' | 'tele' | 'hook' | 'speak')[];
+  lastRun?: FlowRun;
+}
+export interface FlowsList {
+  flows: FlowState[];
+  paused: boolean;
+  /** These and the AI settings are encrypted on the disk. */
+  sealed: boolean;
 }

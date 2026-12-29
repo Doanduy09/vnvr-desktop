@@ -77,7 +77,8 @@ func (m *Manager) Analyse(ctx context.Context, spec ScanSpec, feed func(ctx cont
 		fps = 2
 	}
 	hello := proto.Hello{V: proto.Version, Token: m.token, Channel: spec.Label, FPS: fps * speed, Speed: speed,
-		Clock: "media", Start: spec.Start, End: spec.End, Format: m.o.Format, Filter: spec.Filter, Path: spec.Path, Lab: spec.Lab, Plates: spec.Plates}
+		Clock: "media", Start: spec.Start, End: spec.End, Format: m.o.Format, Filter: spec.Filter, Path: spec.Path, Lab: spec.Lab, Plates: spec.Plates,
+		Models: m.resolve(ctx, ChannelSettings{Plates: spec.Plates}).uses}
 	if err := json.NewEncoder(conn).Encode(hello); err != nil {
 		return time.Time{}, err
 	}
@@ -115,7 +116,7 @@ func (m *Manager) Analyse(ctx context.Context, spec ScanSpec, feed func(ctx cont
 			reached, done = msg.End, true
 		case proto.TypeReady:
 			m.mu.Lock()
-			m.status.Provider, m.status.Model = msg.Provider, msg.Model
+			m.status.runsOn(msg)
 			m.mu.Unlock()
 			if spec.Plates && msg.PlateModel == "" {
 				serr = errors.New("the plate reading files are not installed")
@@ -131,6 +132,10 @@ func (m *Manager) Analyse(ctx context.Context, spec ScanSpec, feed func(ctx cont
 	ferr := <-feedErr
 	if ctx.Err() != nil {
 		return reached, ctx.Err()
+	}
+	if noVideo(serr) && spec.Path == "" {
+		m.log.Warn("ai: no video to analyse", "channel", spec.Label, "stream", errText(ferr), "decoder", serr)
+		return reached, errNoVideo
 	}
 	if serr != nil {
 		return reached, serr

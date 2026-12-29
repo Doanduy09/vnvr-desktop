@@ -62,11 +62,11 @@ type Options struct {
 	// sidecar is not started while ok is false.
 	Assets func() (args []string, ok bool)
 	Store  store.Store
-	// Detector, when set, gives the arguments that select the detector
-	// (docs/reference/ai-detectors.md; nil args: the built-in model) and
-	// whether it runs on ONNX Runtime, so needs the downloaded AI files.
-	// Called each time the sidecar starts.
-	Detector func() (args []string, needsRuntime bool)
+	// Models, when set, turns the detectors a channel chose (none: the
+	// computer's default) into what the sidecar loads
+	// (docs/reference/ai-detectors.md) and says whether any runs on ONNX
+	// Runtime, so needs the downloaded AI files. nil: the built-in model.
+	Models func(ctx context.Context, chosen []ModelUse) (uses []proto.ModelUse, needsRuntime bool)
 	// OnChange is called when Status or a channel's state changes.
 	OnChange func()
 	// Streams provides video. Required.
@@ -89,9 +89,16 @@ type Options struct {
 	// somebody was not recognised ("passer").
 	People func(ctx context.Context) ([]proto.Person, uint64)
 	Person func(deviceID string, channel int, msg proto.Message)
+	// Appear, when set, is told what comes into view, its better pictures
+	// and when it leaves (start, picture and end lines), before the
+	// channel's cooldown; a message with no Type means everything left.
+	Appear func(deviceID string, channel int, msg proto.Message)
 	// Tracks, when set, gets what is in view on a watched channel (Watch),
 	// every analysed frame.
 	Tracks func(deviceID string, channel int, msg proto.Message)
+	// Plates, when set, gets the same of every channel, when a plate is read
+	// in it.
+	Plates func(deviceID string, channel int, msg proto.Message)
 	Logger *slog.Logger
 	// FPS is how many frames per second are analysed (5). Channels with a
 	// counting line get at least CountFPS.
@@ -160,6 +167,7 @@ type feeder struct {
 	cs     ChannelSettings // what the session was opened with
 	people []proto.Person  // recognised on it (nil: off, or nobody enrolled)
 	rev    uint64          // of people
+	res    resolved        // its models
 }
 
 // New returns a manager. Call Start to run it.
@@ -329,6 +337,8 @@ type ChannelState struct {
 	FaceTurn  float64   `json:"faceTurn,omitempty"`
 	LastAt    time.Time `json:"lastAt,omitzero"` // last appearance
 	Error     string    `json:"error,omitempty"`
+	// Models is how each of the channel's detectors does.
+	Models []proto.ModelState `json:"models,omitempty"`
 
 	statsAt time.Time
 }
@@ -409,6 +419,11 @@ type ChannelSettings struct {
 	// People recognises the enrolled people,
 	// also on the main stream.
 	People bool `json:"people,omitempty"`
+	// Models are the detectors of this channel, run side by side; empty: the
+	// computer's default one, in all of Zones.
+	Models []ModelUse `json:"models,omitempty"`
+	// Detail analyses the main stream, for small things.
+	Detail bool `json:"detail,omitempty"`
 }
 
 // Normalize checks cs against the limits and cleans it; the error wraps
@@ -435,7 +450,11 @@ func (cs *ChannelSettings) Normalize() error {
 	if err != nil {
 		return err
 	}
-	cs.Kinds, cs.Zones, cs.Rules = kinds, zones, rs
+	ms, err := normalizeModels(cs.Models, zones)
+	if err != nil {
+		return err
+	}
+	cs.Kinds, cs.Zones, cs.Rules, cs.Models = kinds, zones, rs, ms
 	return nil
 }
 
@@ -475,7 +494,7 @@ func GetSettings(ctx context.Context, st store.Store, deviceID string, channel i
 	if cs.Normalize() != nil {
 		// Rules a newer core stored (a type this one lacks) must not cost
 		// the channel its zones: drop them first.
-		cs.Rules = nil
+		cs.Rules, cs.Models = nil, nil
 		if cs.Normalize() != nil {
 			return ChannelSettings{Enabled: cs.Enabled, Sensitivity: zone.Medium}, nil
 		}
@@ -585,11 +604,15 @@ func (m *Manager) reconcile(ctx context.Context) {
 	if m.o.People != nil {
 		people, rev = m.o.People(ctx)
 	}
+	res := map[chanKey]resolved{}
+	for k, cs := range want {
+		res[k] = m.resolve(ctx, cs)
+	}
 	m.mu.Lock()
 	var stop []*feeder
 	for k, f := range m.feeders {
 		cs, on := want[k]
-		if !on || !cs.same(f.cs) || cs.People && f.rev != rev {
+		if !on || !cs.same(f.cs) || !res[k].same(f.res) || cs.People && f.rev != rev {
 			stop = append(stop, f)
 			delete(m.feeders, k)
 			delete(m.chans, k)
@@ -613,7 +636,7 @@ func (m *Manager) reconcile(ctx context.Context) {
 			continue
 		}
 		fctx, fcancel := context.WithCancel(ctx)
-		f := &feeder{cancel: fcancel, done: make(chan struct{}), cs: cs, rev: rev}
+		f := &feeder{cancel: fcancel, done: make(chan struct{}), cs: cs, rev: rev, res: res[k]}
 		if cs.People {
 			f.people = people
 		}
@@ -622,7 +645,7 @@ func (m *Manager) reconcile(ctx context.Context) {
 		m.log.Info("ai: channel on", "channel", k.String())
 		go func(k chanKey, cs ChannelSettings) {
 			defer close(f.done)
-			m.feed(fctx, k, cs, f.people)
+			m.feed(fctx, k, f)
 		}(k, cs)
 	}
 	m.mu.Unlock()
@@ -661,11 +684,9 @@ func (m *Manager) supervise(ctx context.Context) {
 			continue
 		}
 		args := m.o.Args
-		needsRuntime := true
-		if m.o.Detector != nil {
-			var extra []string
-			extra, needsRuntime = m.o.Detector()
-			args = append(append([]string{}, args...), extra...)
+		needsRuntime := m.needsRuntime()
+		if !needsRuntime {
+			args = append(append([]string{}, args...), "-no-models")
 		}
 		if m.o.Assets != nil && needsRuntime {
 			extra, ok := m.o.Assets()
@@ -684,7 +705,7 @@ func (m *Manager) supervise(ctx context.Context) {
 			args = append(append([]string{}, args...), "-accel=false")
 		}
 		t0 := time.Now()
-		err := m.runSidecar(ctx, args)
+		err := m.runSidecar(ctx, args, !needsRuntime)
 		if ctx.Err() != nil {
 			return
 		}
@@ -729,8 +750,9 @@ func (m *Manager) setStatus(s Status, addr string) {
 }
 
 // runSidecar starts vnvr-ai and waits for it to exit, or stops it (and the
-// channels using it) when the last channel goes off.
-func (m *Manager) runSidecar(ctx context.Context, args []string) error {
+// channels using it) when the last channel goes off. bare: it was started
+// without ONNX Runtime.
+func (m *Manager) runSidecar(ctx context.Context, args []string, bare bool) error {
 	cmd := exec.Command(m.o.Binary, append([]string{"-listen", "127.0.0.1:0"}, args...)...)
 	cmd.Env = append(os.Environ(), proto.TokenEnv+"="+m.token)
 	stdin, err := cmd.StdinPipe() // vnvr-ai exits when this closes
@@ -814,6 +836,12 @@ func (m *Manager) runSidecar(ctx context.Context, args []string) error {
 			}
 			return err
 		case <-idle.C:
+			if bare && m.active() > 0 && m.needsRuntime() {
+				m.setStatus(Status{}, "")
+				m.log.Info("ai: a channel needs the AI files, restarting the sidecar")
+				_ = stop()
+				return errRestart
+			}
 			if m.active() == 0 {
 				m.setStatus(Status{}, "")
 				m.log.Info("ai: no channel on, sidecar stopped")
@@ -846,7 +874,7 @@ func (m *Manager) sidecarAddr(ctx context.Context) (string, error) {
 const feedMaxBackoff = 5 * time.Minute
 
 // feed analyses one channel until ctx is done, reconnecting with backoff.
-func (m *Manager) feed(ctx context.Context, k chanKey, cs ChannelSettings, people []proto.Person) {
+func (m *Manager) feed(ctx context.Context, k chanKey, f *feeder) {
 	backoff := m.o.Backoff
 	for ctx.Err() == nil {
 		if d := m.gate.wait(k.device, time.Now()); d > 0 {
@@ -857,7 +885,7 @@ func (m *Manager) feed(ctx context.Context, k chanKey, cs ChannelSettings, peopl
 			}
 		}
 		t0 := time.Now()
-		err := m.session(ctx, k, cs, people)
+		err := m.session(ctx, k, f)
 		if ctx.Err() != nil {
 			return
 		}
@@ -879,12 +907,13 @@ func (m *Manager) feed(ctx context.Context, k chanKey, cs ChannelSettings, peopl
 }
 
 // session is one connection to the sidecar for one channel.
-func (m *Manager) session(ctx context.Context, k chanKey, cs ChannelSettings, people []proto.Person) error {
+func (m *Manager) session(ctx context.Context, k chanKey, f *feeder) error {
+	cs, people := f.cs, f.people
 	addr, err := m.sidecarAddr(ctx)
 	if err != nil {
 		return err
 	}
-	name, release, err := m.acquire(ctx, k, cs.Plates || len(people) > 0)
+	name, release, err := m.acquire(ctx, k, cs.Plates || cs.Detail || len(people) > 0)
 	if err != nil {
 		return fmt.Errorf("stream: %w", err)
 	}
@@ -903,7 +932,8 @@ func (m *Manager) session(ctx context.Context, k chanKey, cs ChannelSettings, pe
 	if len(zone.Lines(cs.Zones)) > 0 {
 		fps = max(fps, m.o.CountFPS)
 	}
-	hello := proto.Hello{V: proto.Version, Token: m.token, Channel: name, FPS: fps, Clock: clock, Format: m.o.Format, Filter: cs.Filter(), Rules: cs.activeRules(), Plates: cs.Plates, People: people, Tracks: m.o.Tracks != nil}
+	hello := proto.Hello{V: proto.Version, Token: m.token, Channel: name, FPS: fps, Clock: clock, Format: m.o.Format, Filter: cs.Filter(), Rules: cs.activeRules(), Plates: cs.Plates, People: people, Tracks: m.o.Tracks != nil || m.o.Plates != nil,
+		Models: f.res.uses, Scoped: len(cs.Models) > 0, Large: cs.Detail}
 	if err := json.NewEncoder(conn).Encode(hello); err != nil {
 		return err
 	}
@@ -954,6 +984,11 @@ func (m *Manager) session(ctx context.Context, k chanKey, cs ChannelSettings, pe
 	}
 	rcancel()
 	recErr := <-recDone
+	if noVideo(serr) {
+		// The media server's failure is the cause; the decoder only saw nothing.
+		m.log.Warn("ai: no video", "channel", k.String(), "stream", errText(recErr), "decoder", serr)
+		return errNoVideo
+	}
 	if serr == nil && recErr != nil && !errors.Is(recErr, context.Canceled) {
 		serr = recErr
 	}
@@ -971,7 +1006,8 @@ type channelEvents struct {
 	k      chanKey
 	open   map[uint64]model.Event // appearance key -> stored event
 	// cooldown drops a start of a kind sooner than this after the last
-	// one of that kind (the channel's cooldownSec).
+	// one of that kind (the channel's cooldownSec); every custom class is a
+	// kind of its own.
 	cooldown  time.Duration
 	lastStart map[model.EventKind]time.Time
 }
@@ -995,7 +1031,7 @@ func (c *channelEvents) handle(msg proto.Message) {
 	switch msg.Type {
 	case proto.TypeReady:
 		m.mu.Lock()
-		m.status.Provider, m.status.Model = msg.Provider, msg.Model
+		m.status.runsOn(msg)
 		m.mu.Unlock()
 		if c.plates {
 			st := "unavailable"
@@ -1013,19 +1049,18 @@ func (c *channelEvents) handle(msg proto.Message) {
 		}
 	case proto.TypeStats:
 		m.log.Debug("ai: stats", "channel", c.k.String(), "frames", msg.Frames, "dropped", msg.Dropped, "detectMs", msg.DetectMs)
-		if msg.Provider != "" { // the CPU may have taken over from the GPU
-			m.mu.Lock()
-			if m.addr != "" {
-				m.status.Provider, m.status.Model = msg.Provider, msg.Model
-			}
-			m.mu.Unlock()
+		m.mu.Lock()
+		if m.addr != "" { // the CPU may have taken over from the GPU
+			m.status.runsOn(msg)
 		}
+		m.mu.Unlock()
 		now := time.Now()
 		m.chanUpdate(c.k, func(s *ChannelState) {
 			if d := now.Sub(s.statsAt).Seconds(); d > 0.5 {
 				s.FPS = float64(msg.Frames) / d
 			}
 			s.statsAt, s.DetectMs = now, msg.DetectMs
+			s.Models = msg.Models
 			if msg.PlateMs > 0 {
 				s.PlateMs = msg.PlateMs
 			}
@@ -1038,6 +1073,9 @@ func (c *channelEvents) handle(msg proto.Message) {
 			}
 		})
 	case proto.TypeTracks:
+		if m.o.Plates != nil && slices.ContainsFunc(msg.Boxes, func(b proto.TrackBox) bool { return b.Plate != "" }) {
+			m.o.Plates(c.k.device, c.k.channel, msg)
+		}
 		if m.o.Tracks != nil && m.watched(c.k) {
 			m.o.Tracks(c.k.device, c.k.channel, msg)
 		}
@@ -1045,7 +1083,7 @@ func (c *channelEvents) handle(msg proto.Message) {
 		if m.o.Objects != nil {
 			m.o.Objects(c.k.device, c.k.channel, msg)
 		}
-	case proto.TypePerson, proto.TypePasser:
+	case proto.TypePerson, proto.TypePasser, proto.TypeStranger:
 		if m.o.Person != nil {
 			m.o.Person(c.k.device, c.k.channel, msg)
 		}
@@ -1062,7 +1100,12 @@ func (c *channelEvents) handle(msg proto.Message) {
 		if eventOff(Off(ctx, m.o.Store), kind) {
 			return
 		}
-		if !c.cooled(kind, msg.Start) {
+		c.appear(msg)
+		cool := kind
+		if kind == model.EventOther {
+			cool += model.EventKind(" " + msg.Class)
+		}
+		if !c.cooled(cool, msg.Start) {
 			return
 		}
 		m.chanUpdate(c.k, func(s *ChannelState) { s.LastAt = msg.Start })
@@ -1079,6 +1122,7 @@ func (c *channelEvents) handle(msg proto.Message) {
 		c.open[msg.Key] = stored
 		c.notify(stored)
 	case proto.TypePicture:
+		c.appear(msg)
 		e, ok := c.open[msg.Key]
 		if !ok || len(msg.JPEG) == 0 {
 			return
@@ -1092,6 +1136,7 @@ func (c *channelEvents) handle(msg proto.Message) {
 			}
 		}
 	case proto.TypeEnd:
+		c.appear(msg)
 		e, ok := c.open[msg.Key]
 		if !ok {
 			return
@@ -1116,6 +1161,7 @@ func (c *channelEvents) handle(msg proto.Message) {
 
 // endAll ends events whose appearance never got its end (sidecar crash).
 func (c *channelEvents) endAll() {
+	c.appear(proto.Message{})
 	if len(c.open) == 0 {
 		return
 	}
@@ -1129,6 +1175,12 @@ func (c *channelEvents) endAll() {
 			c.notify(stored)
 		}
 		delete(c.open, k)
+	}
+}
+
+func (c *channelEvents) appear(msg proto.Message) {
+	if c.m.o.Appear != nil {
+		c.m.o.Appear(c.k.device, c.k.channel, msg)
 	}
 }
 

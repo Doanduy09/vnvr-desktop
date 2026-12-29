@@ -249,8 +249,9 @@ func TestYOLOv5Letterbox(t *testing.T) {
 	}
 	out := append(row(32, 32, 16, 8, 0.9, 0.1, 0.2, 0.95), // no-helmet
 		row(32, 32, 16, 8, 0.9, 0.5, 0.99, 0.1)...) // helmet: not mapped, so best kept label is person 0.45
-	out = append(out, row(10, 30, 8, 8, 0.2, 0.9, 0, 0)...) // below threshold
-	if len(out) != 3*(5+C) {
+	out = append(out, row(10, 30, 8, 8, 0.2, 0.9, 0, 0)...)  // 0.18: under the threshold, kept low for the tracker
+	out = append(out, row(50, 30, 8, 8, 0.06, 0.9, 0, 0)...) // under a fifth of it: dropped
+	if len(out) != 4*(5+C) {
 		t.Fatal("bad fixture")
 	}
 	for _, lb := range []string{"center", "topleft"} {
@@ -262,7 +263,7 @@ func TestYOLOv5Letterbox(t *testing.T) {
 		if len(fm.shape) != 4 || fm.shape[1] != 3 || fm.shape[2] != 64 || fm.shape[3] != 64 {
 			t.Fatalf("input shape %v", fm.shape)
 		}
-		if len(dets) != 2 {
+		if len(dets) != 3 || dets[2].Score >= 0.5 {
 			t.Fatalf("%s: dets %+v", lb, dets)
 		}
 		dy := float32(16)
@@ -285,9 +286,9 @@ func TestYOLOv8(t *testing.T) {
 	// [1, 4+C, N] with N=3; columns are candidates.
 	const N = 3
 	cols := [][]float32{
-		{100, 30, 20, 40, 0.8, 0, 0},  // person
-		{102, 30, 20, 40, 0.6, 0, 0},  // same person, removed by NMS
-		{30, 30, 10, 10, 0, 0.9, 0.2}, // helmet (unmapped) - no-helmet 0.2 < threshold
+		{100, 30, 20, 40, 0.8, 0, 0},   // person
+		{102, 30, 20, 40, 0.6, 0, 0},   // same person, removed by NMS
+		{30, 30, 10, 10, 0, 0.9, 0.05}, // helmet (unmapped) - no-helmet 0.05 is under the floor
 	}
 	out := make([]float32, (4+3)*N)
 	for i, c := range cols {

@@ -2,8 +2,8 @@
 // (docs/reference/ai-detectors.md): the built-in model, model packs the user
 // added (an ONNX file and vnvr-model.json, copied into the data directory)
 // and HTTP plugins (DeepStack / CodeProject.AI compatible services in the
-// LAN). One detector is in use for the whole machine; the AI manager asks
-// Args for the sidecar's arguments each time it starts it.
+// LAN). One is the default for the whole machine; a camera can use others
+// (ai.ChannelSettings.Models). Use gives the sidecar what it loads.
 //
 // Every pack and plugin is checked by vnvr-ai itself (-check-pack,
 // -check-http) before it is stored, so what the user sees as added is a
@@ -19,11 +19,13 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/http"
 	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -42,6 +44,12 @@ const (
 // BuiltinID is the id of the model that ships with VNVR.
 const BuiltinID = "builtin"
 
+// NanoID is the light built-in model: less work, for cameras where people and
+// vehicles are close and clear. It comes with the same AI files.
+const NanoID = "builtin-nano"
+
+func isBuiltin(id string) bool { return id == BuiltinID || id == NanoID }
+
 // Limits from the spec.
 const (
 	MaxModelBytes   = 500 << 20
@@ -54,6 +62,7 @@ const (
 	manifestName    = "vnvr-model.json"
 	checkTimeout    = 90 * time.Second
 	builtinName     = "YOLOX (built-in)"
+	nanoName        = "YOLOX-Nano 416 (built-in)"
 	builtinLicense  = "Apache-2.0"
 	builtinSource   = "https://github.com/Megvii-BaseDetection/YOLOX"
 	maxPlugins      = 32
@@ -80,6 +89,10 @@ type Detector struct {
 	Classes []string `json:"classes"`
 	Bytes   int64    `json:"bytes,omitempty"`
 	Error   string   `json:"error,omitempty"`
+	// Market: it came from the model market.
+	Market bool `json:"market,omitempty"`
+	// stamp changes when a pack is replaced.
+	stamp string
 }
 
 // Input is a pack's input description.
@@ -135,7 +148,7 @@ type Checker func(ctx context.Context, flag, arg string) (CheckResult, error)
 // Errors shown to the user (English keys, translated by the UI).
 var (
 	ErrNotFound    = errors.New("No such detector.")
-	ErrInUse       = errors.New("This detector is in use. Choose another one first.")
+	ErrInUse       = errors.New("This model is in use, by default or by a camera. Choose another one there first.")
 	ErrBuiltin     = errors.New("The built-in model cannot be removed.")
 	ErrExists      = errors.New("A detector with this id is already added.")
 	ErrTooMany     = errors.New("Too many plugins.")
@@ -168,7 +181,21 @@ type Registry struct {
 	Store store.Store
 	Check Checker
 
-	mu sync.Mutex
+	// Used, when set, tells whether a camera was set up with a detector.
+	Used func(ctx context.Context, id string) bool
+
+	// HTTP replaces the client packs are downloaded with (tests).
+	HTTP *http.Client
+	// MarketIndex and MarketFiles replace the market's addresses (tests).
+	MarketIndex, MarketFiles string
+	// AppVersion is VNVR's version: a model of the market can need a newer one.
+	AppVersion string
+	// Progress, when set, is told how much of a download is done. total is 0
+	// when it is not known.
+	Progress func(done, total int64)
+
+	mu       sync.Mutex
+	marketMu sync.Mutex
 }
 
 func (r *Registry) packsDir() string { return filepath.Join(r.Dir, "packs") }
@@ -188,7 +215,8 @@ func (r *Registry) Active(ctx context.Context) string {
 
 // List returns every detector, the built-in one first.
 func (r *Registry) List(ctx context.Context) ([]Detector, error) {
-	out := []Detector{{ID: BuiltinID, Kind: KindBuiltin, Name: builtinName, License: builtinLicense, Source: builtinSource, Classes: BuiltinClasses}}
+	out := []Detector{{ID: BuiltinID, Kind: KindBuiltin, Name: builtinName, License: builtinLicense, Source: builtinSource, Classes: BuiltinClasses},
+		{ID: NanoID, Kind: KindBuiltin, Name: nanoName, License: builtinLicense, Source: builtinSource, Classes: BuiltinClasses}}
 	packs, _ := os.ReadDir(r.packsDir())
 	var ds []Detector
 	for _, e := range packs {
@@ -218,6 +246,9 @@ func (r *Registry) packEntry(id string) Detector {
 	}
 	d.Name, d.Version, d.License, d.Source = m.Name, m.Version, m.License, m.Source
 	d.Classes = classList(m.Classes, m.Labels)
+	d.stamp = m.Version + " " + m.SHA256
+	v, _ := r.FromMarket(id)
+	d.Market = v != ""
 	if fi, err := os.Stat(filepath.Join(dir, m.File)); err == nil {
 		d.Bytes = fi.Size()
 	} else {
@@ -268,8 +299,8 @@ func defaultClass(label string) string {
 }
 
 func (r *Registry) find(ctx context.Context, id string) (Detector, error) {
-	if id == BuiltinID {
-		return Detector{ID: BuiltinID, Kind: KindBuiltin}, nil
+	if isBuiltin(id) {
+		return Detector{ID: id, Kind: KindBuiltin}, nil
 	}
 	if !idRe.MatchString(id) {
 		return Detector{}, ErrNotFound
@@ -291,9 +322,9 @@ func (r *Registry) find(ctx context.Context, id string) (Detector, error) {
 
 // Get returns one detector.
 func (r *Registry) Get(ctx context.Context, id string) (Detector, error) {
-	if id == BuiltinID {
+	if isBuiltin(id) {
 		l, _ := r.List(ctx)
-		return l[0], nil
+		return l[slices.IndexFunc(l, func(d Detector) bool { return d.ID == id })], nil
 	}
 	return r.find(ctx, id)
 }
@@ -323,7 +354,7 @@ func (m *Manifest) Validate() error {
 	switch {
 	case m.Schema != 1:
 		return problem("vnvr-model.json: schema must be 1.")
-	case !idRe.MatchString(m.ID) || m.ID == BuiltinID:
+	case !idRe.MatchString(m.ID) || isBuiltin(m.ID):
 		return problem("vnvr-model.json: id must be 1 to 40 lower-case letters, digits or dashes.")
 	case strings.TrimSpace(m.Name) == "" || len(m.Name) > 64:
 		return problem("vnvr-model.json: name is required (up to 64 characters).")
@@ -403,6 +434,12 @@ func isHex64(s string) bool {
 // AddPack checks the pack in dir (a folder, or its vnvr-model.json) and
 // copies it into the data directory.
 func (r *Registry) AddPack(ctx context.Context, path string) (Detector, error) {
+	return r.addPack(ctx, path, false, nil)
+}
+
+// addPack is AddPack; replace takes the place of a pack with the same id, also
+// while cameras use it, and mark is kept with a pack of the market.
+func (r *Registry) addPack(ctx context.Context, path string, replace bool, mark []byte) (Detector, error) {
 	path = strings.TrimSpace(path)
 	if path == "" || !filepath.IsAbs(path) {
 		return Detector{}, problem("Enter the full path of the pack's folder.")
@@ -428,7 +465,7 @@ func (r *Registry) AddPack(ctx context.Context, path string) (Detector, error) {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if _, err := r.find(ctx, m.ID); err == nil {
+	if d, err := r.find(ctx, m.ID); err == nil && (!replace || d.Kind != KindPack) {
 		return Detector{}, ErrExists
 	}
 	// Copy first, then check the copy: what is checked is what is used.
@@ -447,6 +484,7 @@ func (r *Registry) AddPack(ctx context.Context, path string) (Detector, error) {
 	if m.SHA256 != "" && !strings.EqualFold(sum, m.SHA256) {
 		return Detector{}, problem("The model file does not match the sha256 in vnvr-model.json.")
 	}
+	m.SHA256 = sum
 	b, _ := json.MarshalIndent(m, "", "  ")
 	if err := os.WriteFile(filepath.Join(tmp, manifestName), b, 0o600); err != nil {
 		return Detector{}, err
@@ -463,10 +501,26 @@ func (r *Registry) AddPack(ctx context.Context, path string) (Detector, error) {
 	if !res.OK {
 		return Detector{}, problem("The model did not load: {error}", "error", res.Error)
 	}
-	dst := filepath.Join(r.packsDir(), m.ID)
-	if err := os.Rename(tmp, dst); err != nil {
+	if mark != nil {
+		if err := os.WriteFile(filepath.Join(tmp, marketMark), mark, 0o600); err != nil {
+			return Detector{}, err
+		}
+	}
+	if err := ctx.Err(); err != nil {
 		return Detector{}, err
 	}
+	// The old pack is put back when the new one cannot take its place.
+	dst := filepath.Join(r.packsDir(), m.ID)
+	old := filepath.Join(r.packsDir(), ".old-"+m.ID)
+	_ = os.RemoveAll(old)
+	moved := os.Rename(dst, old) == nil
+	if err := os.Rename(tmp, dst); err != nil {
+		if moved {
+			_ = os.Rename(old, dst)
+		}
+		return Detector{}, err
+	}
+	_ = os.RemoveAll(old)
 	return r.packEntry(m.ID), nil
 }
 
@@ -526,7 +580,7 @@ func (p *Plugin) Normalize() error {
 	if p.ID == "" {
 		p.ID = slug(p.Name)
 	}
-	if !idRe.MatchString(p.ID) || p.ID == BuiltinID {
+	if !idRe.MatchString(p.ID) || isBuiltin(p.ID) {
 		return problem("Enter a name (up to 64 characters).")
 	}
 	if err := CheckPluginURL(p.URL); err != nil {
@@ -567,7 +621,7 @@ func slug(s string) string {
 	if len(out) > 32 {
 		out = strings.Trim(out[:32], "-")
 	}
-	if out == "" || out == BuiltinID {
+	if out == "" || isBuiltin(out) {
 		out = "plugin"
 	}
 	return out
@@ -733,7 +787,7 @@ func (r *Registry) Select(ctx context.Context, id string) error {
 
 // Remove deletes a pack or plugin that is not in use.
 func (r *Registry) Remove(ctx context.Context, id string) error {
-	if id == BuiltinID {
+	if isBuiltin(id) {
 		return ErrBuiltin
 	}
 	r.mu.Lock()
@@ -742,7 +796,7 @@ func (r *Registry) Remove(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	if r.Active(ctx) == id {
+	if r.Active(ctx) == id || r.Used != nil && r.Used(ctx, id) {
 		return ErrInUse
 	}
 	if d.Kind == KindPack {
@@ -761,34 +815,43 @@ func (r *Registry) Remove(ctx context.Context, id string) error {
 	return r.putPlugins(ctx, out)
 }
 
-// Args returns the sidecar arguments for the detector in use and whether
-// it needs ONNX Runtime.
-func (r *Registry) Args(ctx context.Context) ([]string, bool) {
-	id := r.Active(ctx)
-	var cfg map[string]any
-	needsRuntime := true
-	switch d, _ := r.find(ctx, id); d.Kind {
+// Use is a detector as the sidecar loads it. Spec is empty for the built-in
+// model.
+type Use struct {
+	ID      string
+	Spec    json.RawMessage
+	Runtime bool // runs on ONNX Runtime
+}
+
+// Use returns how to load a detector ("" is the default one).
+func (r *Registry) Use(ctx context.Context, id string) (Use, error) {
+	if id == "" {
+		id = r.Active(ctx)
+	}
+	d, err := r.find(ctx, id)
+	if err != nil {
+		return Use{}, err
+	}
+	u := Use{ID: id, Runtime: true}
+	switch d.Kind {
+	case KindBuiltin:
+		if id == NanoID {
+			u.Spec = json.RawMessage(`{"type":"builtin","model":"yolox_nano"}`)
+		}
 	case KindPack:
-		cfg = map[string]any{"type": "pack", "dir": filepath.Join(r.packsDir(), id)}
+		if d.Error != "" {
+			return Use{}, problem(d.Error)
+		}
+		u.Spec, _ = json.Marshal(map[string]any{"type": "pack", "dir": filepath.Join(r.packsDir(), id), "stamp": d.stamp})
 	case KindHTTP:
 		p, err := r.plugin(ctx, id)
 		if err != nil {
-			return nil, true
+			return Use{}, err
 		}
-		cfg = map[string]any{"type": "http", "id": p.ID, "name": p.Name, "url": p.URL, "classes": p.Classes, "minConfidence": p.MinConfidence, "timeoutMs": p.TimeoutMs}
-		needsRuntime = false
-	default:
-		return nil, true
+		u.Runtime = false
+		u.Spec, _ = json.Marshal(map[string]any{"type": "http", "id": p.ID, "name": p.Name, "url": p.URL, "classes": p.Classes, "minConfidence": p.MinConfidence, "timeoutMs": p.TimeoutMs})
 	}
-	b, _ := json.Marshal(cfg)
-	path := filepath.Join(r.Dir, "detector.json")
-	if err := os.MkdirAll(r.Dir, 0o700); err != nil {
-		return nil, true
-	}
-	if err := os.WriteFile(path, b, 0o600); err != nil {
-		return nil, true
-	}
-	return []string{"-detector", path}, needsRuntime
+	return u, nil
 }
 
 func trimErr(err error) string {

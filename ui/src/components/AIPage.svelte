@@ -7,9 +7,9 @@
   import { app } from '../lib/app.svelte.ts';
   import { keyOf } from '../lib/wall.ts';
   import { loadThumb } from '../lib/thumbs.ts';
-  import { aiErrorText, aiStateLabel, aiStateTone, providerLabel } from '../lib/ai-text.ts';
+  import { aiErrorText, aiStateLabel, aiStateTone, cameraModels, providerLabel, modelName } from '../lib/ai-text.ts';
   import {
-    channelIndex, channelKey, deviceSwitches, enabledCount, formatBytes, overRecommended,
+    aiLoad, channelIndex, channelKey, deviceSwitches, enabledCount, overRecommended,
   } from '../lib/ai.ts';
   import { RpcError, type AIFeature, type AIChannelState, type AIChannelSwitch, type AIStatus, type Channel, type Device } from '../core/index.ts';
   import Dialog from './Dialog.svelte';
@@ -17,7 +17,6 @@
   import MonitoringMode from './MonitoringMode.svelte';
   import ModuleSwitches from './ModuleSwitches.svelte';
   import { keepScroll } from '../lib/keep-scroll.ts';
-  import AIDetectors from './AIDetectors.svelte';
   import AICounting from './AICounting.svelte';
   import AIViolations from './AIViolations.svelte';
   import AILab from './AILab.svelte';
@@ -46,7 +45,6 @@
   import ImageOff from '@lucide/svelte/icons/image-off';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
-  import Trash from '@lucide/svelte/icons/trash';
   import ShieldCheck from '@lucide/svelte/icons/shield-check';
   import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
   import BellRing from '@lucide/svelte/icons/bell-ring';
@@ -75,7 +73,6 @@
     { id: 'cameras', label: () => t('Cameras'), icon: Server },
     { id: 'vehicles', label: () => t('Vehicle management'), icon: CarFront },
     { id: 'people', label: () => t('People'), icon: Users, badge: () => (peopleReview ? `${peopleReview}` : '') },
-    { id: 'models', label: () => t('AI models'), icon: Cpu },
   ];
   /** Sightings waiting for the user's answer. */
   let peopleReview = $state(0);
@@ -232,7 +229,6 @@
   const on = $derived(enabledCount(status));
   const idx = $derived(channelIndex(status));
   const over = $derived(overRecommended(status));
-  const filesPresent = $derived(!!status && status.state !== 'missing' && status.state !== 'downloading');
 
   /** The status card goes first only while something needs the user. */
   const attention = $derived(!!status && (over || status.state === 'failed' || status.state === 'missing' || status.state === 'downloading'));
@@ -319,9 +315,6 @@
 
   // ---- Status card ----
 
-  let removeFilesOpen = $state(false);
-  let removingFiles = $state(false);
-
   async function retry() {
     if (!app.core || !status) return;
     actionError = '';
@@ -330,21 +323,6 @@
       else status = await app.core.aiSelectDetector(status.detector.id); // restarts the detector
     } catch (e) {
       actionError = aiErrorText(e);
-    }
-  }
-
-  async function removeFiles() {
-    if (!app.core) return;
-    removingFiles = true;
-    actionError = '';
-    try {
-      status = await app.core.aiRemoveFiles();
-      removeFilesOpen = false;
-    } catch (e) {
-      actionError = aiErrorText(e);
-      removeFilesOpen = false;
-    } finally {
-      removingFiles = false;
     }
   }
 
@@ -370,10 +348,10 @@
             <dl class="app-ai-sum__facts">
               <div><dt>{t('Cameras with AI on')}</dt><dd><b class="app-ai-sum__num">{on}</b> / {total}</dd>
                 <dd class="app-ai-small">{t('This computer handles about {max} at once', { max: status.recommendedMax })}</dd></div>
-              <div><dt>{t('AI model')}</dt><dd>{status.detector.name}{status.detector.version ? ` ${status.detector.version}` : ''}</dd></div>
+              <div><dt>{t('AI model')}</dt><dd>{modelName(status.detector, status.model)}</dd></div>
               <div><dt>{t('Runs on')}</dt><dd>{status.detector.url ? hostOf(status.detector.url) : status.provider ? providerLabel(status.provider) : '—'}</dd></div>
             </dl>
-            <p class="app-ai-small app-ai-private"><ShieldCheck />{status.detector.kind === 'http' ? t('Frames go only to the plugin on your local network. Pictures stay on this computer.') : t('Video and pictures are processed on this computer and never sent elsewhere.')}</p>
+            <p class="app-ai-small app-ai-private"><ShieldCheck />{status.detector.kind === 'http' ? t('Frames go only to the plugin on your local network. Pictures stay on this computer.') : t('Video and pictures are processed on this computer. Only an AI provider you add yourself gets pictures, from the cameras you choose.')}</p>
             {#if status.download?.state === 'downloading'}
               {@const d = status.download}
               <div class="app-ai-dl" role="status">
@@ -384,12 +362,14 @@
                 <div class="app-ai-dl__bar"><div style:width={`${d.total ? Math.min(100, (d.received / d.total) * 100) : 4}%`}></div></div>
               </div>
             {:else if status.state === 'missing'}
-              <p class="app-ai-small">{t('The first time, about 60 MB of AI files are downloaded.')}</p>
+              <p class="app-ai-small">{t('The first time, about 75 MB of AI files are downloaded.')}</p>
             {/if}
 
             {#if over}
               <div class="vn-banner vn-banner--warn" role="status"><TriangleAlert />
-                <div>{t('{on} cameras are on; this computer is expected to handle about {max}. Detection may slow down or skip frames.', { on, max: status.recommendedMax })}</div></div>
+                <div>{aiLoad(status) > on
+                  ? t('The cameras that are on run {load} models in all; this computer is expected to handle about {max}. Detection may slow down or skip frames.', { load: aiLoad(status), max: status.recommendedMax })
+                  : t('{on} cameras are on; this computer is expected to handle about {max}. Detection may slow down or skip frames.', { on, max: status.recommendedMax })}</div></div>
             {/if}
 
             {#if status.state === 'failed'}
@@ -469,6 +449,17 @@
         {:else}
       <!-- Cameras -->
       <section class="vn-section">
+        {#if status}
+          <div class="vn-card app-ai-card">
+            <div class="app-inline">
+              <Cpu />
+              <span>{t('Default AI model')}: <b>{modelName(status.detector, status.model)}</b></span>
+              {#if status.provider}<span class="app-ai-muted">{providerLabel(status.provider)}</span>{/if}
+              <span class="app-spacer"></span>
+              <button class="vn-btn vn-btn--ghost" onclick={() => app.follow(() => app.openSettings('ai'))}>{t('AI models')}</button>
+            </div>
+          </div>
+        {/if}
         {#if devices.length > 1}
         <div class="vn-section__head">
           <span class="app-spacer"></span>
@@ -507,6 +498,8 @@
                   <span class="app-ai-cam__name"><b title={c.name}>{c.name}</b><span class="vn-mono">CH{String(c.index).padStart(2, '0')}</span></span>
                   <span class="app-ai-cam__state app-ai-cam__state--{st.tone || 'none'}">
                     <span>{st.text}</span>
+                    {#if s?.enabled && s.models?.length}<span class="app-ai-muted">{cameraModels(s)}</span>{/if}
+                    {#each s?.enabled && !s.error ? (s.models ?? []).filter((m) => m.error) : [] as m (m.id)}<span class="app-ai-err">{m.name}: {t(m.error ?? '')}</span>{/each}
                     {#if s?.enabled && s.lastAt}<span class="app-ai-muted">{t('Last detection {time}', { time: when(s.lastAt) })}</span>{/if}
                   </span>
                   <span class="app-ai-cam__tools">
@@ -538,15 +531,6 @@
         {:else}
           <AIGates {status} onconfigure={(deviceId, channel) => (configuring = { deviceId, channel })} />
         {/if}
-      {:else}
-        <AIDetectors active={status?.detector.id} onstatus={(s) => (status = s)} />
-        {#if status && filesPresent && status.detector.kind === 'builtin'}
-          <section class="vn-card app-ai-files">
-            <div><b>{t('AI files on this computer')}</b>
-              <p class="app-ai-small">{on > 0 ? t('Turn AI off on every camera to remove the AI files.') : t('They are downloaded again the next time AI is turned on.')}</p></div>
-            <button class="vn-btn vn-btn--ghost" disabled={on > 0} onclick={() => (removeFilesOpen = true)}><Trash />{t('Remove AI files')}</button>
-          </section>
-        {/if}
       {/if}
       </div>
     {/if}
@@ -556,10 +540,10 @@
 <Dialog open={!!confirm} size="sm" title={confirm?.on ? t('Turn on AI for {name}?', { name: confirm?.device.name ?? '' }) : t('Turn off AI for {name}?', { name: confirm?.device.name ?? '' })} onclose={() => (confirm = null)}>
   {#if confirm?.on}
     <p>{t('{count, plural, one {# more camera is} other {# more cameras are}} analysed on this computer.', { count: confirm.items.length })}</p>
-    {#if status && on + confirm.items.length > status.recommendedMax}
+    {#if status && aiLoad(status) + confirm.items.length > status.recommendedMax}
       <div class="vn-banner vn-banner--warn"><TriangleAlert /><div>{t('That makes {count} cameras; about {max} are recommended here. Detection may slow down or skip frames.', { count: on + confirm.items.length, max: status.recommendedMax })}</div></div>
     {/if}
-    {#if status?.state === 'missing'}<p>{t('The first time, about 60 MB of AI files are downloaded.')}</p>{/if}
+    {#if status?.state === 'missing'}<p>{t('The first time, about 75 MB of AI files are downloaded.')}</p>{/if}
   {:else if confirm}
     <p>{t('Detection stops on {count, plural, one {# camera} other {# cameras}}. Past detections and their pictures are kept.', { count: confirm.items.length })}</p>
   {/if}
@@ -575,14 +559,6 @@
 {#if configuring}
   <AIChannelDialog open deviceId={configuring.deviceId} channel={configuring.channel} onclose={() => { configuring = null; loadRules(); }} onsaved={() => void loadStatus()} />
 {/if}
-
-<Dialog open={removeFilesOpen} size="sm" title={t('Remove the AI files?')} onclose={() => (removeFilesOpen = false)}>
-  <p>{status?.detector.bytes ? t('This frees about {size}. They are downloaded again the next time AI is turned on.', { size: formatBytes(status.detector.bytes) }) : t('They are downloaded again the next time AI is turned on.')}</p>
-  {#snippet footer()}
-    <button class="vn-btn" onclick={() => (removeFilesOpen = false)}>{t('Cancel')}</button>
-    <button class="vn-btn vn-btn--danger" disabled={removingFiles} onclick={() => void removeFiles()}>{t('Remove')}</button>
-  {/snippet}
-</Dialog>
 
 <Dialog open={pauseAsk} size="sm" title={t('Pause monitoring on every camera?')} onclose={() => (pauseAsk = false)}>
   <div class="app-ai-dlg">
@@ -624,8 +600,6 @@
   .app-ai-feat__state--off { color: var(--ink-muted); }
   /* On a narrow or low window the explanation makes way; it stays as a tooltip. */
   @media (max-width: 1280px), (max-height: 820px) { .app-ai-feat .app-ai-small { display: none; } }
-  .app-ai-files { display: flex; flex-direction: row; text-align: left; align-items: center; gap: var(--space-4); justify-content: space-between; flex-wrap: wrap; }
-  .app-ai-files p { margin: 4px 0 0; }
   .app-ai-dlg { display: flex; flex-direction: column; gap: var(--space-3); }
   .app-ai-dlg p, .app-ai-dlg ul { margin: 0; }
   .app-ai-dlg ul { padding-left: 18px; }

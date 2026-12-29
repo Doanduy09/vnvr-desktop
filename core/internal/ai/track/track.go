@@ -147,6 +147,16 @@ func New(c Config) *Tracker {
 // returns the tracks alive after the update (matched or recently lost) and
 // the ones dropped by it.
 func (tr *Tracker) Update(now time.Time, dets []vision.Detection) (alive, dropped []*Track) {
+	return tr.UpdatePart(now, dets, nil)
+}
+
+// maxUnseen is how long a track nobody looked for is kept.
+const maxUnseen = 10 * time.Second
+
+// UpdatePart is Update when this frame was not searched for every group:
+// tracks of the groups unseen reports are neither lost nor dropped for
+// having no detection.
+func (tr *Tracker) UpdatePart(now time.Time, dets []vision.Detection, unseen func(Group) bool) (alive, dropped []*Track) {
 	dt := 0.0
 	if !tr.last.IsZero() {
 		dt = now.Sub(tr.last).Seconds()
@@ -183,6 +193,10 @@ func (tr *Tracker) Update(now time.Time, dets []vision.Detection) (alive, droppe
 
 	keep := tr.tracks[:0]
 	for _, t := range tr.tracks {
+		if !matched[t] && unseen != nil && unseen(t.Group) && now.Sub(t.Last) < maxUnseen {
+			keep = append(keep, t)
+			continue
+		}
 		if !matched[t] {
 			t.Lost = true
 			if now.Sub(t.Last) > tr.cfg.MaxLost {

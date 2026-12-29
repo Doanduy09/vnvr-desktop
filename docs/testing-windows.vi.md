@@ -39,6 +39,7 @@ Cài bộ cài (cùng mạng LAN với đầu ghi nếu muốn thử thiết b�
 - [ ] AI người/xe dùng GPU (DirectML), xem mức dùng CPU/GPU trong Task Manager.
 - [ ] Ghi trên máy: bật công tắc ghi, lịch, ghi theo sự kiện; máy không ngủ khi đang ghi.
 - [ ] Hub: bật Hub, ghép một máy khác, xem từ xa.
+- [ ] Hub trên mạng Windows đặt là **Public** (cả khi cập nhật từ bản cũ): điện thoại ghép được mà không chỉnh gì trên máy.
 - [ ] Dùng bình thường thì Windows Firewall không hỏi mở cổng (core chỉ nghe 127.0.0.1; nhận bàn giao qua mạng mới mở tạm một cổng LAN).
 - [ ] Khởi động lại Windows: dịch vụ tự chạy trước khi đăng nhập.
 

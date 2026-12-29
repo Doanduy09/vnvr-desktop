@@ -78,7 +78,8 @@ func init() {
 	`)
 	classify(allow, `
 		ai.status ai.settings.get ai.settings.set ai.settings.setMany ai.download ai.files.remove
-		ai.detectors.list ai.detectors.addPack ai.detectors.test
+		ai.detectors.list ai.detectors.addPack ai.detectors.addCancel ai.detectors.test
+		ai.market.list ai.market.install ai.cloud.list ai.cloud.service.remove
 		ai.detectors.select ai.detectors.remove ai.live.start ai.live.stop ai.live.list ai.watch
 		ai.search ai.scan.status ai.scan.list ai.scan.cancel ai.scan.notify ai.appearance.picture
 		ai.lab.preview ai.lab.start ai.lab.stop ai.lab.status ai.lab.list ai.lab.cancel
@@ -93,12 +94,14 @@ func init() {
 		ai.people.list ai.people.add ai.people.rename ai.people.remove ai.people.face.add
 		ai.people.face.remove ai.people.seen ai.people.review ai.people.recent ai.people.learn
 		ai.people.actions.set ai.people.actions.test
+		flows.list flows.save flows.turn flows.remove flows.runs flows.try flows.speak flows.run flows.stop
 	`)
 	classify(confirm, `
 		devices.exportQr
 		hub.pair.start hub.handover.start
 		backup.set backup.restore storage.pictures.clear
 		devices.password.change notify.link.start ai.detectors.addHttp
+		ai.cloud.service.set ai.cloud.checks.set ai.cloud.checks.test
 		hub.clients.update hub.cloud.login handover.receive.apply
 		site.store.backup site.store.restore
 	`)

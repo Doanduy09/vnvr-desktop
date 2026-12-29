@@ -9,12 +9,14 @@ VNVR is an open-source (AGPL-3.0) app for viewing, playing back, controlling and
 3. [Live view and shortcuts](live-view.md)
 4. [Playback and clips](playback.md)
 5. [Events and AI](events-and-ai.md)
-6. [Recording on this computer](recording.md)
-7. [Remote access with the Hub](hub.md)
-8. [Telegram alerts](telegram.md)
-9. [Backup and restore](backup.md)
-10. [Installing VNVR Server on Linux](server.md) (beta): Proxmox, Debian, Ubuntu, Docker
-11. [Troubleshooting](troubleshooting.md)
+6. [Choose the AI for each camera](ai-models.md)
+7. [Scenarios: the camera sees, VNVR acts](scenarios.md)
+8. [Recording on this computer](recording.md)
+9. [Remote access with the Hub](hub.md)
+10. [Telegram alerts](telegram.md)
+11. [Backup and restore](backup.md)
+12. [Installing VNVR Server on Linux](server.md) (beta): Proxmox, Debian, Ubuntu, Docker
+13. [Troubleshooting](troubleshooting.md)
 
 ## Conventions
 

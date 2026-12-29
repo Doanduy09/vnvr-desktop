@@ -15,6 +15,7 @@ import { MockRules } from './rules.ts';
 import { MockPlates } from './plates.ts';
 import { MockGates } from './gates.ts';
 import { MockPeople } from './people.ts';
+import { MockFlows } from './flows.ts';
 import { MockLab } from './lab.ts';
 import { MockBackup } from './backup.ts';
 import { MockSpeed } from './speed.ts';
@@ -126,6 +127,7 @@ export class MockCore implements Transport {
   private plateTimer: ReturnType<typeof setInterval> | undefined;
   gates!: MockGates;
   people!: MockPeople;
+  flows!: MockFlows;
   private readonly eventEnds = new Set<ReturnType<typeof setTimeout>>();
   /** Stored events, any order. */
   events: DeviceEvent[];
@@ -286,6 +288,15 @@ export class MockCore implements Transport {
       paused: () => this.ai.paused,
     });
     this.people = new MockPeople({ emit: (n) => this.emitLater(n), ready: () => this.notify.ready() });
+    this.flows = new MockFlows({
+      emit: (n) => this.emitLater(n),
+      slow: (ms) => (this.opts.latencyMs ? sleep(ms) : Promise.resolve()),
+      config: (id, ch) => this.ai.config(id, ch),
+      enabled: (id, ch) => this.ai.on.has(`${id}:${ch}`),
+      detectors: () => ({ list: this.ai.detectors, active: this.ai.active }),
+      services: () => this.ai.extra.serviceList,
+      paused: () => this.ai.paused,
+    });
     this.ai.peopleState = () => (this.people.people.some((p) => p.faces.length) ? 'on' : 'empty');
     this.ai.gateFeature = () => this.gates.feature(this.ai.paused);
     if (this.opts.aiDemo && !opts.devices) {
@@ -294,6 +305,7 @@ export class MockCore implements Transport {
       this.plates.seedDemo();
       if (this.opts.eventEveryMs > 0) this.plateTimer = setInterval(() => !this.ai.paused && this.plates.tick(), 9e3);
       this.people.seedDemo();
+      this.flows.seedDemo();
       if (this.opts.eventEveryMs > 0) this.gateTimer = setInterval(() => !this.ai.paused && this.gates.tick(), 40e3);
       this.events.push(...seedAIEvents(Date.now(), this.eventSeq + 1));
       // Who was recognised, on a few person events.
@@ -376,6 +388,7 @@ export class MockCore implements Transport {
       },
       ...this.gates.handlers,
       ...this.people.handlers,
+      ...this.flows.handlers,
       ...this.hub.handlers,
       ...this.security.handlers,
       ...this.config.handlers,

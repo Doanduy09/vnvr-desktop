@@ -2,7 +2,7 @@
 
 # Bộ phát hiện AI
 
-Mỗi máy dùng một bộ phát hiện: `builtin` (YOLOX, `models/manifest.json`), gói model `pack` hoặc plugin `http`. Mã nguồn: `core/internal/ai/detector`.
+Mỗi máy có một bộ phát hiện mặc định, và mỗi camera có thể chọn bộ riêng: `builtin` (YOLOX, `models/manifest.json`), gói model `pack` hoặc plugin `http`. Mã nguồn: `core/internal/ai/detector`.
 
 ## Lớp
 
@@ -42,6 +42,8 @@ Thư mục gồm `vnvr-model.json` (≤ 1 MiB) và tệp ONNX:
 | `classes` | không | xem trên |
 | `threshold` | không | 0.05–0.95, mặc định 0.35 |
 
+Kết quả dưới `threshold` (tới một phần năm) vẫn được giữ cho bộ theo dõi: nó không mở track mới, chỉ nối track qua khung yếu.
+
 ## Plugin HTTP (tương thích DeepStack / CodeProject.AI)
 
 ```json
@@ -59,11 +61,40 @@ Mỗi khung: `POST <url>`, `multipart/form-data` gồm `image` (JPEG, cạnh dà
 - Địa chỉ phải là loopback hoặc private; không theo chuyển hướng.
 - Plugin chậm thì bỏ khung, không xếp hàng.
 
+## Nhiều model trên một camera
+
+`builtin` (YOLOX-s, hoặc Nano trên CPU), `builtin-nano`, các gói model và plugin đều chọn được theo camera. `ai.settings.set` nhận `models: [{id, zones}]` (tối đa 4; `zones` rỗng là toàn khung hình) và `detail` (phân tích luồng chính). `models` rỗng: bộ mặc định, trong mọi vùng của camera.
+
+- Một sidecar chạy tất cả. Mỗi model nạp một lần, các camera dùng chung, nhả sau 30 s không ai dùng. Đổi model chỉ nối lại camera đó.
+- Model có vùng chỉ nhận phần khung hình quanh vùng, và chỉ tính vật có điểm chân nằm trong vùng.
+- Model không báo người hay xe chạy cách nhau khoảng 300 ms. Plugin chậm không bị chờ: nó nhận khung mới nhất khi trả lời xong.
+- Vật được nhiều model cùng thấy thì gộp lại (IoU 0,45).
+- Model lỗi được thử lại sau 30 s, rồi lâu dần tới 5 phút. Kênh chỉ báo lỗi khi không model nào chạy. `ai.status` có `models` cho từng kênh và `load` (tổng số model).
+- Quét bản ghi dùng bộ mặc định.
+- ONNX Runtime sập vì một model thì cả sidecar sập theo, rồi core khởi động lại.
+
+## Chợ model
+
+App đọc `index.json` ở nhánh `index` của [vnvr-market](https://github.com/vnvr-app/vnvr-market) và chỉ tải file từ release `models` của repo đó, rồi so `sha256`. Model đi qua đúng các bước kiểm tra của một gói model.
+
+## Nhà cung cấp AI
+
+Mã nguồn: `core/internal/ai/ask`. Người dùng thêm tài khoản ở nhà cung cấp bằng khoá API; trong mã nguồn và RPC gọi là *service* (`ai.cloud.*`). Theo chu kỳ, core gửi một ảnh JPEG (toàn khung hoặc một vùng) kèm câu hỏi và nhận `yes`, `no` hoặc `unsure`. `yes` mở một sự kiện `other` mang tên câu hỏi; sự kiện kết thúc khi câu trả lời thôi là `yes`.
+
+| Loại | API |
+|---|---|
+| `claude` | Messages API của Anthropic, JSON theo schema, `effort` thấp |
+| `openai`, `gemini`, `openrouter`, `custom` | chat completions kiểu OpenAI; `custom` là máy chủ riêng, `http://` chỉ trong mạng LAN |
+| `gvision` | Google Cloud Vision, tìm vật theo tên |
+
+Khoá nằm trong kho mật khẩu của core, không có trong trả lời RPC, log hay thông báo lỗi. Không theo chuyển hướng. `dailyMax` giới hạn số ảnh mỗi ngày của một nhà cung cấp, còn nguyên sau khi khởi động lại. Câu hỏi dừng khi AI đang tạm ngừng hoặc đang tắt ở camera đó.
+
 ## Cờ của `vnvr-ai`
 
 | Cờ | Nghĩa |
 |---|---|
 | `-detector <tệp.json>` | `{"type":"pack","dir":"…"}` hoặc `{"type":"http", …}` |
+| `-no-models` | chạy không có ONNX Runtime và model có sẵn, khi mọi kênh chỉ dùng plugin HTTP |
 | `-check-pack <thư mục>`, `-check-http <tệp.json>` | kiểm tra, in một dòng JSON `{"ok":…}`, mã thoát 0 khi đạt |
 
 ## GPU, và CPU khi GPU hỏng
@@ -81,7 +112,7 @@ Nhận diện không được dừng vì GPU:
 | Driver làm sập sidecar | Core khởi động lại sidecar. Sập trong phút đầu, sập hai lần trong 30 phút, hoặc không khởi động nổi, thì thêm `-accel=false` trong 24 giờ. Bản ghi lỗi nằm trong log của core (`vnvr-ai crashed`) |
 | Windows không có `dxcore.dll` (Windows 10 trước bản 2004) | ONNX Runtime vẫn khởi động; vẫn thử GPU như thường |
 
-`-model auto` là YOLOX Tiny trên GPU và Nano trên CPU, nên khi chuyển sang CPU thì cũng đổi model. Thông điệp `stats` mang `provider` và `model`, nên trạng thái đổi theo mà kênh không phải nối lại.
+`-model auto` là YOLOX-s (416) trên GPU và YOLOX-Nano trên CPU, nên khi chuyển sang CPU thì cũng đổi model. Thông điệp `stats` mang `provider` và `model`, nên trạng thái đổi theo mà kênh không phải nối lại.
 
 ## RPC (chỉ trên máy này)
 
@@ -90,8 +121,14 @@ Nhận diện không được dừng vì GPU:
 | `ai.status` | → `AIStatus` (cũng là thông báo) |
 | `ai.settings.setMany` | `{items: [{deviceId, channel, enabled}]}` (≤ 256) |
 | `ai.detectors.list` | → `{active, detectors}` |
-| `ai.detectors.addPack` | `{path}` → `AIDetector`; chép vào `<dataDir>/ai/packs/<id>/` |
-| `ai.detectors.addHttp` | `{name, url, classes?, minConfidence?, timeoutMs?}` → `AIDetector` |
+| `ai.detectors.addPack` | `{path \| url, replace?, accept: true}` → `AIDetector`; `path` là thư mục hoặc `.zip`, `url` là `https://` tới `.zip` (≤ 500 MB, không phải địa chỉ LAN, chỉ trên máy này). Báo tiến độ bằng `ai.detectors.addProgress` `{id?, done, total}` |
+| `ai.detectors.addCancel` | dừng lần tải đang chạy |
+| `ai.market.list` | → danh sách của chợ (bản lưu lần trước khi mất mạng) |
+| `ai.market.install` | `{id, version, replace?, accept: true}` → `AIDetector` |
+| `ai.cloud.list` | → `{services, checks}`, không bao giờ kèm khoá |
+| `ai.cloud.service.set` / `remove` | thêm, sửa hoặc bỏ một nhà cung cấp AI. Khi thêm, một ảnh vẽ sẵn được gửi thử trước |
+| `ai.cloud.checks.set` / `test` | câu hỏi của một camera (≤ 4); gửi thử một ảnh |
+| `ai.detectors.addHttp` | `{name, url, classes?, minConfidence?, timeoutMs?, accept: true}` → `AIDetector` |
 | `ai.detectors.test` | `{id}` → `{ok, ms?, error?}` |
 | `ai.detectors.select` / `remove` | `{id}` |
 | `ai.files.remove` | xóa tệp AI đã tải (mọi kênh tắt) |

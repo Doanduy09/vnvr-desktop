@@ -10,6 +10,7 @@
   import History from '@lucide/svelte/icons/history';
   import Bell from '@lucide/svelte/icons/bell';
   import ShieldCheck from '@lucide/svelte/icons/shield-check';
+  import Workflow from '@lucide/svelte/icons/workflow';
   import Network from '@lucide/svelte/icons/network';
   import Wrench from '@lucide/svelte/icons/wrench';
   import Settings from '@lucide/svelte/icons/settings';
@@ -54,6 +55,7 @@
     { page: 'playback', icon: History, label: () => t('Playback') },
     { page: 'events', icon: Bell, label: () => t('Events') },
     { page: 'ai', icon: ShieldCheck, label: () => t('Monitor', { context: 'navigation' }) },
+    { page: 'scenarios', icon: Workflow, label: () => t('Scenarios') },
     { page: 'hub', icon: Network, label: () => t('Hub') },
     { page: 'tools', icon: Wrench, label: () => t('Tools') },
     { page: 'site', icon: HardHat, label: () => t('Installer') },

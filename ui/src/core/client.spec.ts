@@ -128,13 +128,13 @@ describe('CoreClient', () => {
     // A core answering {} to setMany is asked for the status.
     expect(await c.aiSetMany([{ deviceId: 'd1', channel: 1, enabled: true }])).toEqual(st);
     expect(await c.aiSelectDetector('lab-gpu')).toEqual(st);
-    await c.aiAddHttp({ name: 'GPU', url: 'http://192.168.1.5/', classes: {} });
+    await c.aiAddHttp({ name: 'GPU', url: 'http://192.168.1.5/', classes: {}, accept: true });
     await c.listEvents({ source: 'ai', from: 'a', to: 'b', limit: 24 });
     expect(f.calls).toEqual([
       ['ai.settings.setMany', { items: [{ deviceId: 'd1', channel: 1, enabled: true }] }],
       ['ai.status', {}],
       ['ai.detectors.select', { id: 'lab-gpu' }],
-      ['ai.detectors.addHttp', { name: 'GPU', url: 'http://192.168.1.5/' }],
+      ['ai.detectors.addHttp', { name: 'GPU', url: 'http://192.168.1.5/', accept: true }],
       ['events.list', { source: 'ai', from: 'a', to: 'b', limit: 24 }],
     ]);
     const seen = vi.fn();

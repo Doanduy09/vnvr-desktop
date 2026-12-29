@@ -3,6 +3,7 @@
 </script>
 
 <script lang="ts">
+  import { modelName } from '../lib/ai-text.ts';
   // Right panel: properties, actions and PTZ of the selected channel.
   // It stays open when the selection changes; only its toggles close it.
   // Embedded (the camera detail tabs under a maximized camera) it shows only
@@ -388,6 +389,9 @@
                 <span class="vn-switch__track"></span>
               </label>
             </div>
+            {#if ai.detector}
+              <div class="vn-kv"><dt>{t('AI model')}</dt><dd>{(ai.detectors ?? [ai.detector]).map((d) => modelName(d, ai?.model)).join(', ')}</dd></div>
+            {/if}
             {#if ai.download && ai.download.state === 'downloading'}
               {@const d = ai.download}
               <div class="app-ai-dl" role="status">
@@ -403,7 +407,7 @@
                 <button class="vn-btn vn-btn--soft" onclick={retryDownload}>{t('Try again')}</button>
               </div>
             {:else if ai.download && !ai.enabled}
-              <p class="app-inspector__note">{t('The first time, about 60 MB of AI files are downloaded.')}</p>
+              <p class="app-inspector__note">{t('The first time, about 75 MB of AI files are downloaded.')}</p>
             {:else if ai.enabled && !ai.available}
               <p class="app-inspector__note">{t('AI detection is not available on this computer.')}</p>
             {:else if ai.enabled && ai.error}

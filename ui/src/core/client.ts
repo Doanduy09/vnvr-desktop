@@ -2,6 +2,13 @@
 // the Tauri shell (src/core/tauri.ts) or the mock core (src/core/mock).
 
 import {
+  type Flow,
+  type FlowCam,
+  type FlowProgress,
+  type FlowRun,
+  type FlowsList,
+  type FlowState,
+  type FlowStep,
   type HandoverCode,
   type HandoverPreview,
   type HandoverResult,
@@ -38,6 +45,13 @@ import {
   type AIDownload,
   type AIChannelSwitch,
   type AIDetector,
+  type AIAddProgress,
+  type AICloud,
+  type AICloudAnswer,
+  type AICloudCheck,
+  type AICloudServiceParams,
+  type AIMarket,
+  type AIPackParams,
   type AIHttpParams,
   type AITracks, type AIStatus,
   type AILiveStart,
@@ -654,9 +668,55 @@ export class CoreClient {
     return this.call('ai.detectors.list', {});
   }
 
-  /** Checks a model pack folder on this computer and copies it into VNVR. */
-  aiAddPack(path: string): Promise<AIDetector> {
-    return this.call('ai.detectors.addPack', { path });
+  /** Checks a model pack (folder, .zip or address) and copies it into VNVR. */
+  aiAddPack(p: AIPackParams): Promise<AIDetector> {
+    return this.call('ai.detectors.addPack', stripEmpty({ ...p }));
+  }
+
+  /** Stops the model being added; its own call then fails. */
+  async aiAddCancel(): Promise<void> {
+    await this.call('ai.detectors.addCancel', {});
+  }
+
+  /** Hears how far the model being added is downloaded. */
+  onAIAddProgress(fn: (p: AIAddProgress) => void): () => void {
+    return this.transport.subscribe((n) => {
+      if (n.method === 'ai.detectors.addProgress' && n.params) fn(n.params);
+    });
+  }
+
+  /** The models people share. */
+  aiMarket(refresh = false): Promise<AIMarket> {
+    return this.call('ai.market.list', refresh ? { refresh } : {});
+  }
+
+  /** Installs a model of the market, or its newer version. */
+  aiMarketInstall(m: { id: string; version: string }, accept: boolean): Promise<AIDetector> {
+    return this.call('ai.market.install', { id: m.id, version: m.version, accept });
+  }
+
+  /** The cloud AI services and what each camera asks them. */
+  aiCloud(): Promise<AICloud> {
+    return this.call('ai.cloud.list', {});
+  }
+
+  /** Adds or changes a service after it answered about a drawn test picture. */
+  aiCloudService(p: AICloudServiceParams): Promise<AICloud> {
+    return this.call('ai.cloud.service.set', stripEmpty({ ...p }));
+  }
+
+  aiCloudServiceRemove(id: string): Promise<AICloud> {
+    return this.call('ai.cloud.service.remove', { id });
+  }
+
+  /** Replaces a camera's questions. */
+  aiCloudChecks(deviceId: string, channel: number, checks: AICloudCheck[], accept: boolean): Promise<AICloud> {
+    return this.call('ai.cloud.checks.set', { deviceId, channel, checks, accept });
+  }
+
+  /** Sends one picture of the camera now. */
+  aiCloudTry(deviceId: string, channel: number, check: AICloudCheck, accept: boolean): Promise<AICloudAnswer> {
+    return this.call('ai.cloud.checks.test', { deviceId, channel, check, accept });
   }
 
   /** Checks an HTTP detection plugin (one test picture) and saves it. */
@@ -844,6 +904,51 @@ export class CoreClient {
       if (n.method === 'ai.people.changed') fn();
     });
   }
+  // ---- Scenarios ----
+  flows(): Promise<FlowsList> {
+    return this.call('flows.list', {});
+  }
+  /** accept: the user agreed to what an active scenario sends out. */
+  saveFlow(flow: Flow, accept = false): Promise<FlowState> {
+    return this.call('flows.save', { flow, accept });
+  }
+  turnFlow(id: string, on: boolean, accept = false): Promise<FlowState> {
+    return this.call('flows.turn', { id, on, accept });
+  }
+  async removeFlow(id: string): Promise<void> {
+    await this.call('flows.remove', { id });
+  }
+  /** The last runs, newest first. */
+  async flowRuns(id: string): Promise<FlowRun[]> {
+    return (await this.call('flows.runs', { id })).runs ?? [];
+  }
+  /** The way a run would take; nothing is sent or played. */
+  async tryFlow(flow: Flow, event: string, answers: Record<string, string>): Promise<FlowStep[]> {
+    return (await this.call('flows.try', { flow, event, answers })).steps ?? [];
+  }
+  /** Reads a sentence aloud on the computer VNVR runs on. */
+  async speakTest(text: string, volume: number): Promise<void> {
+    await this.call('flows.speak', { text, volume });
+  }
+  /** Runs it once now, for real, on or off; accept: the user agreed to what it sends out. The id of the run. */
+  async runFlow(flow: Flow, event: string, cam: FlowCam | undefined, plate: string, accept: boolean): Promise<number> {
+    return (await this.call('flows.run', { flow, event, cam, plate, accept })).run;
+  }
+  async stopFlow(run: number): Promise<void> {
+    await this.call('flows.stop', { run });
+  }
+  onFlowProgress(fn: (p: FlowProgress) => void): () => void {
+    return this.transport.subscribe((n) => {
+      if (n.method === 'flows.progress') fn(n.params);
+    });
+  }
+  /** A scenario ran or changed; its id. */
+  onFlows(fn: (id: string) => void): () => void {
+    return this.transport.subscribe((n) => {
+      if (n.method === 'flows.changed') fn(n.params.id);
+    });
+  }
+
   /** The vehicle log changed (a pass, an edit). */
   onGates(fn: () => void): () => void {
     return this.transport.subscribe((n) => {

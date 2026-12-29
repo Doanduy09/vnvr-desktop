@@ -44,6 +44,7 @@ func (a *App) recordPlate(ctx context.Context, objectID int64, deviceID string, 
 	a.notify(rpc.NotifyAIPlates, struct{}{})
 	if !unread { // too little was seen of it to count as a pass
 		a.recordGatePass(ctx, deviceID, channel, msg, id)
+		a.flowPlate(deviceID, channel, msg)
 	}
 }
 

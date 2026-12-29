@@ -20,6 +20,7 @@ vnvr-desktop/
 │   │   ├── vault/         bí mật thiết bị (DPAPI trên Windows, Keychain trên macOS)
 │   │   ├── recorder/      ghi hình trên máy này
 │   │   ├── ai/            phát hiện, biển số, khuôn mặt, đếm và quy tắc (ONNX Runtime)
+│   │   ├── flows/         kịch bản: sự kiện, kiểm tra, hành động (docs/reference/scenarios.vi.md)
 │   │   ├── security/      kiểm tra bảo mật thiết bị
 │   │   ├── installer/     khách hàng, công trình, gói bàn giao
 │   │   └── …              alerts, notify, audit, backup, store và các gói khác

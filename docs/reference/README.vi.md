@@ -11,6 +11,7 @@
 | [relay-licence.vi.md](relay-licence.vi.md) | Định dạng licence của Relay, gói và hạn mức TURN |
 | [media.vi.md](media.vi.md) | go2rtc và cổng media |
 | [ai-detectors.vi.md](ai-detectors.vi.md) | Gói model AI, plugin HTTP và RPC |
+| [scenarios.vi.md](scenarios.vi.md) | Kịch bản: các khối, cách chạy, RPC, mã hoá |
 | [webhooks-and-files.vi.md](webhooks-and-files.vi.md) | Nội dung webhook và định dạng tệp sao lưu |
 | [cloud-backup.vi.md](cloud-backup.vi.md) | Tải bản sao lưu lên kho của người dùng; đăng ký ứng dụng |
 | [camera-brands.vi.md](camera-brands.vi.md) | Thông số kết nối theo hãng camera |

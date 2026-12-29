@@ -4,6 +4,7 @@
 import type { CoreClient } from '../core/client.ts';
 import type { NoticeItem } from '../core/types.ts';
 import { app } from './app.svelte.ts';
+import { chime } from './chime.ts';
 import { noticeTarget } from './notices.ts';
 
 const LIMIT = 100;
@@ -21,6 +22,7 @@ class Notices {
     core.onNotice(({ item, unread }) => {
       this.items = [item, ...this.items.filter((n) => n.id !== item.id)].slice(0, LIMIT);
       this.unread = unread;
+      if (item.params?.loud) chime();
     });
     // Read or cleared in another window: reload to show the same state.
     core.onNoticesChanged((unread) => {

@@ -11,6 +11,7 @@
 package proto
 
 import (
+	"encoding/json"
 	"time"
 
 	"github.com/vnvr-app/vnvr-desktop/core/internal/ai/rules"
@@ -74,6 +75,35 @@ type Hello struct {
 	// Tracks asks for a "tracks" line every analysed frame, to draw over
 	// the live picture.
 	Tracks bool `json:"tracks,omitempty"`
+	// Models are the detectors of this channel, run side by side; empty:
+	// the built-in one.
+	Models []ModelUse `json:"models,omitempty"`
+	// Scoped: each model counts where its Zones say (none: anywhere),
+	// instead of Filter's areas counting for all of them.
+	Scoped bool `json:"scoped,omitempty"`
+	// Large decodes frames up to the size plates are read at.
+	Large bool `json:"large,omitempty"`
+}
+
+// ModelUse is one detector of a channel.
+type ModelUse struct {
+	ID string `json:"id"`
+	// Spec says what it is, as in a vnvr-ai -detector file (package
+	// detector); empty: the built-in model.
+	Spec json.RawMessage `json:"spec,omitempty"`
+	// Zones are ids of areas of Hello.Filter.
+	Zones []string `json:"zones,omitempty"`
+}
+
+// ModelState is how one detector of a channel does (stats).
+type ModelState struct {
+	ID       string  `json:"id"`
+	Provider string  `json:"provider,omitempty"`
+	Model    string  `json:"model,omitempty"`
+	Frames   int     `json:"frames,omitempty"`
+	Ms       float64 `json:"ms,omitempty"`
+	Loading  bool    `json:"loading,omitempty"`
+	Error    string  `json:"error,omitempty"`
 }
 
 // Person is somebody enrolled. The core keeps names; the sidecar only gets
@@ -133,6 +163,10 @@ const (
 	// FaceFound, FaceEyes, FaceTurn). The core keeps it in memory for a
 	// short while, to tell the user why nobody was named.
 	TypePasser = "passer"
+	// TypeStranger is a TypePasser told while the person is still in view,
+	// after enough clear faces that nobody enrolled is like; TypePerson or
+	// TypePasser may still follow. At most one per track.
+	TypeStranger = "stranger"
 	// TypeEmbedding answers Hello.Embed, in Embedding.
 	TypeEmbedding = "embedding"
 	// TypeFrame (Hello.Lab only) is one analysed frame's tracks, in Frame.
@@ -250,6 +284,8 @@ type Message struct {
 	Frames   int     `json:"frames,omitempty"`   // analysed since the last stats
 	Dropped  int     `json:"dropped,omitempty"`  // decoded but skipped (detector busy)
 	DetectMs float64 `json:"detectMs,omitempty"` // mean detector time
+	// Models are the channel's detectors one by one.
+	Models []ModelState `json:"models,omitempty"`
 	// PlateLooks plates were looked for since the last stats, PlateMs the
 	// mean time of a look (detector + OCR).
 	PlateMs float64 `json:"plateMs,omitempty"`

@@ -67,6 +67,8 @@
         return t('Events');
       case 'ai':
         return t('Monitoring');
+      case 'scenarios':
+        return t('Scenarios');
       case 'hub':
         return t('Hub');
       case 'tools':

@@ -9,6 +9,14 @@ const ALLOWED: &[&str] = &[
     // The VNVR Cloud sign-in page.
     "https://account.vnvr.app/login?",
     "https://api.vnvr.app/login?",
+    // The model market.
+    "https://github.com/vnvr-app/vnvr-market/",
+    // Where a cloud AI service gives its API key.
+    "https://platform.openai.com/api-keys",
+    "https://platform.claude.com/settings/keys",
+    "https://aistudio.google.com/apikey",
+    "https://openrouter.ai/settings/keys",
+    "https://console.cloud.google.com/apis/library/vision.googleapis.com",
     // The sign-in pages of the drives VNVR can back up to.
     "https://accounts.google.com/o/oauth2/v2/auth?",
     "https://login.microsoftonline.com/common/oauth2/v2.0/authorize?",
@@ -56,6 +64,8 @@ mod tests {
         assert!(allowed_url("https://account.vnvr.app/login?id=abc_-1"));
         assert!(!allowed_url("https://api.vnvr.app/v1/installs"));
         assert!(!allowed_url("https://github.com/vnvr-app/other"));
+        assert!(allowed_url("https://github.com/vnvr-app/vnvr-market/tree/main/models/pets"));
+        assert!(!allowed_url("https://platform.openai.com/account"));
         assert!(!allowed_url("https://vnvr.app.evil.example/"));
         assert!(!allowed_url("http://vnvr.app/"));
         assert!(!allowed_url("file:///etc/passwd"));

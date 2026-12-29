@@ -14,6 +14,7 @@ import {
   type AIFeature,
   type AIChannelSwitch,
   type AIDetector,
+  type AIPackParams,
   type AIDownload,
   type AIHttpParams,
   type AIChannelConfig,
@@ -33,7 +34,9 @@ import {
 import { STANDARD_CLASSES, channelKey, humanizeClass, isLanUrl, validClassName } from '../../lib/ai.ts';
 import { allowsClass, configProblems, MAX_ZONE_NAME, zonesAt } from '../../lib/zones.ts';
 import { pruneRules, SCHEDULES } from '../../lib/ai-rules.ts';
+import { classesOf, pruneModels, usesOf } from '../../lib/ai-models.ts';
 import { normalizeRules } from './rules.ts';
+import { MockAIExtra } from './ai-extra.ts';
 
 export interface MockAIDeps {
   emit: (n: Notification) => void;
@@ -54,13 +57,14 @@ const RESTART_MS = 1500;
 const BUILTIN: AIDetector = {
   id: 'builtin',
   kind: 'builtin',
-  name: 'YOLOX-Nano',
+  name: 'YOLOX (built-in)',
   version: '1.0',
   license: 'Apache-2.0',
   source: 'https://github.com/Megvii-BaseDetection/YOLOX',
   classes: [...STANDARD_CLASSES],
-  bytes: 58_000_000,
+  bytes: 75_000_000,
 };
+const NANO: AIDetector = { ...BUILTIN, id: 'builtin-nano', name: 'YOLOX-Nano 416 (built-in)', bytes: undefined };
 const DEMO_PACK: AIDetector = {
   id: 'helmet-yolov8n',
   kind: 'pack',
@@ -97,15 +101,17 @@ export class MockAI {
   readonly configs = new Map<string, AIChannelConfig>();
   /** The built-in AI files: missing until the first channel turns AI on. */
   files: AIDownload = { state: 'idle', received: 0, total: 0 };
-  detectors: AIDetector[] = [structuredClone(BUILTIN)];
+  detectors: AIDetector[] = [structuredClone(BUILTIN), structuredClone(NANO)];
   active = 'builtin';
   private starting = false;
   private failure = '';
   private restartSeq = 0;
   private watching = new Map<string, ReturnType<typeof setInterval>>();
   readonly handlers: Record<string, (p: any) => unknown>;
+  readonly extra: MockAIExtra;
 
   constructor(private readonly deps: MockAIDeps) {
+    this.extra = new MockAIExtra(deps, this);
     this.handlers = {
       // Two objects crossing the picture, for as long as somebody looks.
       'ai.watch': (p: { deviceId: string; channel: number; on: boolean }) => {
@@ -146,7 +152,13 @@ export class MockAI {
           rules: p.rules ?? (p.zones ? pruneRules(cur.rules ?? [], p.zones) : (cur.rules ?? [])),
           plates: p.plates ?? cur.plates ?? false,
           people: p.people ?? cur.people ?? false,
+          models: structuredClone(p.models ?? (p.zones ? pruneModels(cur.models ?? [], p.zones) : (cur.models ?? []))),
+          detail: p.detail ?? cur.detail ?? false,
         };
+        for (const m of next.models ?? []) {
+          this.detector(m.id);
+          if (m.zones.some((z) => !next.zones.some((x) => x.id === z && x.type !== 'line'))) throw bad('Invalid AI settings');
+        }
         const ids = next.zones.map((z) => z.id);
         if (
           configProblems(next).length || !['low', 'medium', 'high'].includes(next.sensitivity) || next.kinds.some((c) => !validClassName(c)) ||
@@ -195,20 +207,26 @@ export class MockAI {
         return this.status();
       },
       'ai.detectors.list': () => ({ active: this.active, detectors: structuredClone(this.detectors) }),
-      'ai.detectors.addPack': async (p: { path: string }) => {
-        const path = p?.path?.trim().replace(/[/\\]+$/, '') ?? '';
+      ...this.extra.handlers,
+      'ai.detectors.addPack': async (p: AIPackParams) => {
+        if (!p?.accept) throw bad('Accept responsibility for the model before adding it.');
+        if (p.url && !/^https:\/\/[^/]+/.test(p.url)) throw bad('Enter an address that starts with https://.');
+        if (p.url) await this.extra.progress('', 9_800_000);
+        const path = p.url ? `/${p.url.split('/').pop()!.replace(/\.zip$/i, '')}` : (p?.path?.trim().replace(/[/\\]+$|\.zip$/gi, '') ?? '');
         if (!path) throw bad('Invalid parameters.');
         await this.deps.slow(900);
         if (!/^(\/|[A-Za-z]:[\\/])/.test(path) || path.endsWith('/missing')) throw new RpcError(ErrorCode.NotFound, 'This folder does not exist.');
         if (path.endsWith('/bad')) throw bad('vnvr-model.json: format must be yolox, yolov5 or yolov8.');
         const base = path.split(/[/\\]/).pop()!.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'model';
-        if (base === 'builtin' || this.detectors.some((d) => d.id === base)) throw bad('A detector with this id is already added.');
+        if (p.replace) this.detectors = this.detectors.filter((d) => d.id !== base || d.kind !== 'pack');
+        if (base.startsWith('builtin') || this.detectors.some((d) => d.id === base)) throw bad('A detector with this id is already added.');
         const classes = base.includes('fire') ? ['fire', 'smoke'] : base.includes('helmet') ? ['person', 'helmet', 'no-helmet'] : ['person', 'dog', 'cat'];
         const d: AIDetector = { id: base, kind: 'pack', name: humanizeClass(base), version: '1.0.0', license: 'Apache-2.0', source: 'https://example.org/models', classes, bytes: 9_800_000 };
         this.detectors.push(d);
         return structuredClone(d);
       },
       'ai.detectors.addHttp': async (p: AIHttpParams) => {
+        if (!p?.accept) throw bad('Accept responsibility for the model before adding it.');
         const name = p?.name?.trim() ?? '';
         if (!name || name.length > 64 || !p.url) throw bad('Invalid parameters.');
         if (!isLanUrl(p.url)) throw bad('The plugin must be on this computer or in your local network. VNVR does not send video to the internet.');
@@ -220,7 +238,7 @@ export class MockAI {
         await this.deps.slow(700);
         if (new URL(p.url).hostname === '192.168.1.66') throw new RpcError(ErrorCode.Invalid, 'The plugin did not answer correctly: {error}', { error: 'dial tcp 192.168.1.66:32168: connect: no route to host' });
         let id = name.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'plugin';
-        while (id === 'builtin' || this.detectors.some((d) => d.id === id)) id += '-2';
+        while (id.startsWith('builtin') || this.detectors.some((d) => d.id === id)) id += '-2';
         const classes = Object.keys(map).length ? [...new Set(Object.values(map))] : [...STANDARD_CLASSES];
         const d: AIDetector = { id, kind: 'http', name, url: p.url.trim(), classes };
         this.detectors.push(d);
@@ -241,7 +259,7 @@ export class MockAI {
       'ai.detectors.remove': (p: { id: string }) => {
         const d = this.detector(p?.id);
         if (d.kind === 'builtin') throw bad('The built-in model cannot be removed.');
-        if (d.id === this.active) throw bad('This detector is in use. Choose another one first.');
+        if (d.id === this.active || [...this.configs.values()].some((c) => c.models?.some((m) => m.id === d.id))) throw bad('This model is in use, by default or by a camera. Choose another one there first.');
         this.detectors = this.detectors.filter((x) => x.id !== d.id);
         return {};
       },
@@ -258,6 +276,7 @@ export class MockAI {
   seedDemo(): void {
     this.files = { state: 'done', received: BUILTIN.bytes!, total: BUILTIN.bytes! };
     this.detectors.push(structuredClone(DEMO_PACK), structuredClone(DEMO_HTTP));
+    this.extra.seedDemo();
     for (const [d, ch] of [['dwh01', 1], ['dwh01', 2], ['dwh01', 8], ['dwh01', 9]] as const) this.on.add(channelKey(d, ch));
     // Gate camera: a yard zone, a gate line and three rules.
     this.configs.set(channelKey('dwh01', 1), {
@@ -271,6 +290,7 @@ export class MockAI {
         { id: 'r2', type: 'parked', zones: ['z1'], classes: ['car', 'truck', 'bus'], params: { minutes: 10 }, schedule: '', enabled: true },
         { id: 'r3', type: 'line_cross', name: 'Vào cổng ban đêm', zones: ['l1'], classes: ['person'], params: { dir: 'in' }, schedule: SCHEDULES.night, enabled: true },
       ],
+      models: [{ id: 'builtin', zones: [] }, { id: 'helmet-yolov8n', zones: ['z1'] }],
       plates: true,
       people: true,
     });
@@ -337,6 +357,7 @@ export class MockAI {
           ...(cfg.zones.some((z) => z.type === 'line') ? { lines: cfg.zones.filter((z) => z.type === 'line').length } : {}),
           ...(cfg.rules?.length ? { rules: cfg.rules.length } : {}),
           ...(cfg.plates ? { readPlates: true } : {}),
+          models: usesOf(cfg.models ?? [], this.active, []).map((m) => ({ id: m.id, name: this.detector(m.id).name })),
           ...(cfg.people ? { knownPeople: true, ...(enabled && !this.paused ? { peopleState: this.peopleState(), ...(c.index === 1 ? { faceView: 'good' as const } : c.index === 2 ? { faceView: 'fair' as const } : {}) } : {}) } : {}),
         };
         if (!enabled) {
@@ -379,8 +400,10 @@ export class MockAI {
       state,
       provider: ready ? provider : undefined,
       detector: structuredClone(det),
+      model: det.id === 'builtin-nano' ? 'yolox_nano' : det.kind === 'builtin' ? 'yolox_s_416' : undefined,
       ...(builtin && this.files.state !== 'done' && this.files.state !== 'idle' ? { download: { ...this.files } } : {}),
       channels,
+      load: channels.reduce((n, c) => n + (c.enabled ? (c.models?.length ?? 1) : 0), 0),
       recommendedMax: det.kind === 'http' ? 16 : 4,
       paused: this.paused,
       ...(idle ? { idle } : {}),
@@ -436,7 +459,10 @@ export class MockAI {
       running: ready && this.on.size > 0,
       ...(ready ? { provider: 'cpu' as const } : { download: { ...this.files } }),
       config: this.config(deviceId, channel),
-      classes: [...this.detector(this.active).classes],
+      detector: structuredClone(this.detector(this.active)),
+      detectors: usesOf(this.config(deviceId, channel).models ?? [], this.active, []).map((m) => structuredClone(this.detector(m.id))),
+      model: this.active === 'builtin' ? 'yolox_s_416' : undefined,
+      classes: classesOf(this.config(deviceId, channel).models ?? [], this.active, this.detectors),
     };
   }
 

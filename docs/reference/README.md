@@ -11,6 +11,7 @@
 | [relay-licence.md](relay-licence.md) | Relay licence format, plans and TURN limits |
 | [media.md](media.md) | go2rtc sidecar and media gateway |
 | [ai-detectors.md](ai-detectors.md) | AI model packs, HTTP plugins and their RPC |
+| [scenarios.md](scenarios.md) | Scenarios: blocks, running, RPC, encryption |
 | [webhooks-and-files.md](webhooks-and-files.md) | Webhook payloads and backup file format |
 | [cloud-backup.md](cloud-backup.md) | Uploading backups to the user’s own storage; app registrations |
 | [camera-brands.md](camera-brands.md) | Connection settings per camera brand |

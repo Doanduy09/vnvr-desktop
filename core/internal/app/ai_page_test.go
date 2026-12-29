@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/vnvr-app/vnvr-desktop/core/internal/ai"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/ai/registry"
+	"github.com/vnvr-app/vnvr-desktop/core/internal/ai/zone"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/audit"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/model"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/rpc"
@@ -88,26 +90,48 @@ func TestAIDetectors(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(src, "model.onnx"), []byte("onnx"), 0o600)
 
 	var det rpc.AIDetector
-	if err := call(c, rpc.MethodAIDetectorsAddPack, rpc.AIAddPackParams{Path: src}, &det); err != nil || det.ID != "helmet" {
+	wantCode(t, call(c, rpc.MethodAIDetectorsAddPack, rpc.AIAddPackParams{Path: src}, nil), rpc.CodeInvalid) // responsibility not accepted
+	if err := call(c, rpc.MethodAIDetectorsAddPack, rpc.AIAddPackParams{Path: src, Accept: true}, &det); err != nil || det.ID != "helmet" {
 		t.Fatalf("add pack: %+v %v", det, err)
 	}
-	err := call(c, rpc.MethodAIDetectorsAddHTTP, rpc.AIAddHTTPParams{Name: "Cloud", URL: "http://8.8.8.8/v1/vision/detection"}, nil)
+	err := call(c, rpc.MethodAIDetectorsAddHTTP, rpc.AIAddHTTPParams{Name: "Cloud", URL: "http://8.8.8.8/v1/vision/detection", Accept: true}, nil)
 	wantCode(t, err, rpc.CodeInvalid)
 	if re, ok := err.(*rpc.Error); !ok || !strings.Contains(re.Message, "local network") {
 		t.Fatalf("public plugin: %v", err)
 	}
-	if err := call(c, rpc.MethodAIDetectorsAddHTTP, rpc.AIAddHTTPParams{Name: "GPU box", URL: "http://192.168.1.50:32168/v1/vision/detection"}, &det); err != nil || det.ID != "gpu-box" {
+	if err := call(c, rpc.MethodAIDetectorsAddHTTP, rpc.AIAddHTTPParams{Name: "GPU box", URL: "http://192.168.1.50:32168/v1/vision/detection", Accept: true}, &det); err != nil || det.ID != "gpu-box" {
 		t.Fatalf("add http: %+v %v", det, err)
 	}
 	var list rpc.AIDetectorsListResult
-	if err := call(c, rpc.MethodAIDetectorsList, struct{}{}, &list); err != nil || list.Active != "builtin" || len(list.Detectors) != 3 {
+	if err := call(c, rpc.MethodAIDetectorsList, struct{}{}, &list); err != nil || list.Active != "builtin" || len(list.Detectors) != 4 {
 		t.Fatalf("list: %+v %v", list, err)
 	}
-	// Selecting the plugin restarts the sidecar and needs no ONNX files.
+	// A camera with its own models: they are listed, their classes offered,
+	// and none can be removed meanwhile.
+	area := []zone.Zone{{ID: "desk", Points: []zone.Point{{X: 0, Y: 0}, {X: 1, Y: 0}, {X: 1, Y: 1}}}}
+	use := []rpc.AIModelUse{{ID: "builtin", Zones: []string{}}, {ID: "helmet", Zones: []string{"desk"}}}
+	var own rpc.AISettingsResult
+	if err := call(c, rpc.MethodAISettingsSet, rpc.AISettingsPatch{DeviceID: d.ID, Channel: 1, Zones: &area, Models: &use}, &own); err != nil ||
+		len(own.Config.Models) != 2 || own.Config.Models[1].Zones[0] != "desk" || !slices.Contains(own.Classes, "no-helmet") || !slices.Contains(own.Classes, "car") {
+		t.Fatalf("camera models: %+v %v", own, err)
+	}
+	unknown := []rpc.AIModelUse{{ID: "nope"}}
+	wantCode(t, call(c, rpc.MethodAISettingsSet, rpc.AISettingsPatch{DeviceID: d.ID, Channel: 1, Models: &unknown}, nil), rpc.CodeNotFound)
+	wantCode(t, call(c, rpc.MethodAIDetectorsRemove, rpc.AIDetectorID{ID: "helmet"}, nil), rpc.CodeInvalid)
+	none := []zone.Zone{}
+	if err := call(c, rpc.MethodAISettingsSet, rpc.AISettingsPatch{DeviceID: d.ID, Channel: 1, Zones: &none}, &own); err != nil || len(own.Config.Models) != 1 {
+		t.Fatalf("without its area: %+v %v", own.Config, err)
+	}
+	use = []rpc.AIModelUse{}
+	if err := call(c, rpc.MethodAISettingsSet, rpc.AISettingsPatch{DeviceID: d.ID, Channel: 1, Models: &use}, &own); err != nil || len(own.Config.Models) != 0 {
+		t.Fatalf("back to the default: %+v %v", own.Config, err)
+	}
+	// Selecting the plugin reconnects the cameras that use the default one.
 	_ = call(c, rpc.MethodAISettingsSet, rpc.AISettingsSetParams{DeviceID: d.ID, Channel: 1, Enabled: true}, nil)
+	before := f.changed
 	var st rpc.AIStatus
-	if err := call(c, rpc.MethodAIDetectorsSelect, rpc.AIDetectorID{ID: "gpu-box"}, &st); err != nil || st.Detector.ID != "gpu-box" || st.Provider != "http" || f.restarts != 1 {
-		t.Fatalf("select: %+v %v (restarts %d)", st, err, f.restarts)
+	if err := call(c, rpc.MethodAIDetectorsSelect, rpc.AIDetectorID{ID: "gpu-box"}, &st); err != nil || st.Detector.ID != "gpu-box" || f.changed == before {
+		t.Fatalf("select: %+v %v (changed %d)", st, err, f.changed)
 	}
 	wantCode(t, call(c, rpc.MethodAIDetectorsRemove, rpc.AIDetectorID{ID: "gpu-box"}, nil), rpc.CodeInvalid)
 	wantCode(t, call(c, rpc.MethodAIDetectorsRemove, rpc.AIDetectorID{ID: "builtin"}, nil), rpc.CodeInvalid)

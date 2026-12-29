@@ -11,12 +11,12 @@
       "use": "person and vehicle detection on the CPU (416x416, COCO)"
     },
     {
-      "file": "yolox_tiny.onnx",
-      "url": "https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_tiny.onnx",
-      "sha256": "427cc366d34e27ff7a03e2899b5e3671425c262ea2291f88bb942bc1cc70b0f7",
-      "size": 20219662,
+      "file": "yolox_s_416.onnx",
+      "url": "https://github.com/vnvr-app/vnvr-desktop/releases/download/models-detector-v1/yolox_s_416.onnx",
+      "sha256": "172db7785fc82a620c06879a394533479cff353fa59f6560019352d142c5faca",
+      "size": 35849114,
       "license": "Apache-2.0",
-      "source": "Megvii-BaseDetection/YOLOX release 0.1.1rc0",
+      "source": "Megvii-BaseDetection/YOLOX release 0.1.1rc0 yolox_s.onnx, input changed from 640 to 416 by scripts/yolox-s416 (same weights)",
       "use": "person and vehicle detection with an accelerator (CoreML, DirectML)"
     },
     {

@@ -21,6 +21,9 @@ const (
 	MinEyes = 10
 	// MaxTurn: beyond it only a profile is seen.
 	MaxTurn = 0.9
+	// StrangerFaces is how many faces it takes to say, before they leave,
+	// that somebody is not enrolled.
+	StrangerFaces = 6
 )
 
 // Seer finds and embeds the faces of one channel (tests fake it).
@@ -170,6 +173,7 @@ type passer struct {
 	last     time.Time
 	tries    int
 	done     bool    // announced: nothing more to learn
+	early    bool    // told to be nobody known while in view
 	eyes     float64 // sums over the faces found
 	turn     float64
 	clear    float64 // of face: how good a picture it is
@@ -190,7 +194,8 @@ func NewCollector(s Seer, g *Gallery, rule Rule, p Pace) *Collector {
 }
 
 // Push looks at this frame's people and returns those just recognised for
-// sure; each person walking past is returned at most once.
+// sure, each person walking past at most once, and with Level None, also at
+// most once, those StrangerFaces faces of whom were like nobody enrolled.
 func (c *Collector) Push(now time.Time, img *vision.RGB, alive []*track.Track) ([]Seen, error) {
 	var cand []*track.Track
 	for _, t := range alive {
@@ -254,6 +259,9 @@ func (c *Collector) Push(now time.Time, img *vision.RGB, alive []*track.Track) (
 		if a := p.vote.Decide(c.rule); a.Level == Sure {
 			p.done = true
 			out = append(out, p.seen(t.ID, a))
+		} else if a.Level == None && !p.early && len(p.vote.ms) >= StrangerFaces {
+			p.early = true
+			out = append(out, p.passed(t.ID))
 		}
 	}
 	return out, nil

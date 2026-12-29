@@ -182,13 +182,15 @@ Any other method returns `1002` before reaching a handler.
 | `access.list`, `access.revoke` | admin |
 | `ai.status` (state only), `ai.live.start/stop/list`, `ai.search`, `ai.scan.status/cancel/notify`, `ai.appearance.picture` | search |
 | `ai.rules.types`, `ai.violations.list/review/picture`, `ai.objects.list`, `ai.plates.search`, `ai.plates.classes.get` | search |
+| `discovery.scan`, `devices.add`, `devices.update`, `devices.remove` | devices |
 
 | Role | Permissions |
 |---|---|
-| `owner` | view, playback, ptz, talk, admin, search |
+| `owner` | view, playback, ptz, talk, admin, search, devices |
 | `operator` | view, playback, ptz, talk |
 | `viewer` | view |
 
+- `devices` (finding, adding, editing and removing the Hub's devices) is left out of `perms` when the access is limited to some channels. `devices.add` and `devices.update` answer `{device}` with address and serial removed, as in `devices.list`; a `devices.update` that changes the address must carry the password. The login is sent over the end-to-end encrypted session, stored by the Hub only, and the addition is in the Hub's audit log with the Client's name.
 - Access can be limited to `[{deviceId, channel}]` (empty: all). Checked on every call and when a media channel opens.
 - A Client past `expiresAt` is treated as not paired.
 - `access.list` → `{clients: [{id, name, platform, role, access?, expiresAt?, pairedAt, lastSeen?, online, self?}]}`; `access` is `installer` or `maintenance`. `access.revoke {id}` cannot remove the caller.

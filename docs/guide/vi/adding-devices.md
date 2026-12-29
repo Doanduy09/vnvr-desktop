@@ -14,6 +14,8 @@ Mỗi thiết bị tìm thấy hiện model, hãng, địa chỉ IP, MAC và cá
 - **Đã thêm**: thiết bị đã có trong VNVR.
 - Không thấy thiết bị: kiểm tra máy tính và thiết bị cùng mạng, hoặc thêm bằng tay.
 
+Khi thêm nhiều thiết bị một lúc, cửa sổ nhập tài khoản không đóng khi bấm ra ngoài hay nhấn Esc; muốn đóng thì bấm ✕ hoặc nút đóng trong cửa sổ. Nếu đang thêm dở, VNVR hỏi lại trước khi dừng.
+
 ## Nhập thủ công (IP hoặc RTSP)
 
 | Ô | Ghi chú |

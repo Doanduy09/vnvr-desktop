@@ -44,7 +44,11 @@ func (r *faceRun) push(now time.Time, img *vision.RGB, alive []*track.Track) {
 		r.took += time.Since(t0)
 	}
 	for _, s := range seen {
-		r.emit(personMessage(s))
+		m := personMessage(s)
+		if s.Level == face.None { // still in view
+			m.Type = proto.TypeStranger
+		}
+		r.emit(m)
 	}
 	if err != nil {
 		r.off = true

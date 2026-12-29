@@ -53,24 +53,35 @@ func setupDetector(path, lib string, accel bool, threads int) (*pipeline.Engine,
 
 // openPack checks a pack and loads its model into a session.
 func openPack(dir, lib string, accel bool, threads int) (*ort.Runtime, *detector.Manifest, *ort.Model, error) {
-	m, err := detector.ReadManifest(dir)
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	b, err := m.ReadModel()
-	if err != nil {
+	if _, err := detector.ReadManifest(dir); err != nil { // a wrong folder is said first
 		return nil, nil, nil, err
 	}
 	rt, err := loadRuntime(lib)
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	sess, err := rt.Open(b, ort.ModelOptions{Options: ort.Options{Threads: threads, Accelerate: accel && rt.HasAccelerator()}, OnFallback: gpuLost(m.Name)})
+	m, sess, err := openPackOn(rt, dir, accel, threads)
 	if err != nil {
 		rt.Close()
 		return nil, nil, nil, err
 	}
 	return rt, m, sess, nil
+}
+
+func openPackOn(rt *ort.Runtime, dir string, accel bool, threads int) (*detector.Manifest, *ort.Model, error) {
+	m, err := detector.ReadManifest(dir)
+	if err != nil {
+		return nil, nil, err
+	}
+	b, err := m.ReadModel()
+	if err != nil {
+		return nil, nil, err
+	}
+	sess, err := rt.Open(b, ort.ModelOptions{Options: ort.Options{Threads: threads, Accelerate: accel && rt.HasAccelerator()}, OnFallback: gpuLost(m.Name)})
+	if err != nil {
+		return nil, nil, err
+	}
+	return m, sess, nil
 }
 
 // checkResult is the one JSON line -check-pack and -check-http print.

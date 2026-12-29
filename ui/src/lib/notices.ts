@@ -5,7 +5,7 @@ import type { NoticeItem } from '../core/types.ts';
 import { PAGES, type Page } from './layout.ts';
 import { t } from './i18n.svelte.ts';
 
-export const SETTINGS_TABS = ['general', 'devices', 'recording', 'storage', 'notifications', 'backup', 'installer', 'audit', 'about'] as const;
+export const SETTINGS_TABS = ['general', 'devices', 'ai', 'recording', 'storage', 'notifications', 'backup', 'installer', 'audit', 'about'] as const;
 export type NoticeTab = (typeof SETTINGS_TABS)[number];
 
 /** Where a notification leads: a page, and a Settings tab for "settings/<tab>". */
@@ -54,6 +54,8 @@ export function noticeText(n: Pick<NoticeItem, 'kind' | 'params'>): NoticeText {
       return { title: t('The AI service stopped working'), body: detail(p.error) };
     case 'relay.disconnected':
       return { title: t('Remote access is disconnected'), body: detail(p.error) };
+    case 'scenario':
+      return { title: p.text || p.scenario || t('Scenario'), body: [p.scenario, p.camera].filter(Boolean).join(' · ') };
     case 'person.seen':
       return { title: t('{name} was seen', { name: p.name ?? '' }), body: p.camera };
     case 'vehicle.pass': {

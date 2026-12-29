@@ -78,9 +78,14 @@ export function enabledCount(s: AIStatus | null): number {
   return (s?.channels ?? []).filter((c) => c.enabled).length;
 }
 
+/** What the cameras that are on ask of this computer: one per model. */
+export function aiLoad(s: AIStatus | null): number {
+  return s?.load ?? enabledCount(s);
+}
+
 /** More channels are on than this computer is expected to handle (warn, never block). */
 export function overRecommended(s: AIStatus | null): boolean {
-  return !!s && s.recommendedMax > 0 && enabledCount(s) > s.recommendedMax;
+  return !!s && s.recommendedMax > 0 && aiLoad(s) > s.recommendedMax;
 }
 
 /**

@@ -26,12 +26,14 @@ export interface GroupDialogTarget {
   oncreated?: (groupId: string) => void;
 }
 export type LiveStatus = 'connecting' | 'playing' | 'reconnecting' | 'offline' | 'login' | 'locked';
-export type SettingsTab = 'general' | 'devices' | 'recording' | 'storage' | 'notifications' | 'backup' | 'installer' | 'audit' | 'about';
+export type SettingsTab = 'general' | 'devices' | 'ai' | 'recording' | 'storage' | 'notifications' | 'backup' | 'installer' | 'audit' | 'about';
 
 export function settingsTabLabel(tab: SettingsTab): string {
   switch (tab) {
     case 'devices':
       return t('Devices');
+    case 'ai':
+      return t('AI');
     case 'recording':
       return t('Recording settings');
     case 'storage':
@@ -54,7 +56,7 @@ export function settingsTabLabel(tab: SettingsTab): string {
 export type PlaybackSearch = 'objects' | 'color' | 'plate';
 export type HubTab = 'hub' | 'connect';
 /** AI page tabs. */
-export type AITab = 'overview' | 'cameras' | 'vehicles' | 'people' | 'models';
+export type AITab = 'overview' | 'cameras' | 'vehicles' | 'people';
 export type AIPeopleTab = 'people' | 'review' | 'history' | 'cameras';
 /** Sub-tabs of the AI page's Camera and Vehicle management tabs. */
 export type AICamTab = 'cameras' | 'remote' | 'local';

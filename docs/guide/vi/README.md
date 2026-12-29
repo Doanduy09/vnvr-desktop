@@ -9,12 +9,14 @@ VNVR là ứng dụng mã nguồn mở (AGPL-3.0) để xem trực tiếp, xem l
 3. [Xem trực tiếp và phím tắt](live-view.md)
 4. [Xem lại và clip](playback.md)
 5. [Sự kiện và AI](events-and-ai.md)
-6. [Ghi hình trên máy tính này](recording.md)
-7. [Truy cập từ xa với Hub](hub.md)
-8. [Cảnh báo Telegram](telegram.md)
-9. [Sao lưu và khôi phục](backup.md)
-10. [Cài VNVR Server trên Linux](server.md) (beta): Proxmox, Debian, Ubuntu, Docker
-11. [Khắc phục sự cố](troubleshooting.md)
+6. [Chọn AI cho từng camera](ai-models.md)
+7. [Kịch bản: camera thấy, VNVR tự làm](scenarios.md)
+8. [Ghi hình trên máy tính này](recording.md)
+9. [Truy cập từ xa với Hub](hub.md)
+10. [Cảnh báo Telegram](telegram.md)
+11. [Sao lưu và khôi phục](backup.md)
+12. [Cài VNVR Server trên Linux](server.md) (beta): Proxmox, Debian, Ubuntu, Docker
+13. [Khắc phục sự cố](troubleshooting.md)
 
 ## Quy ước
 

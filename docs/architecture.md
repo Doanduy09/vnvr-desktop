@@ -20,6 +20,7 @@ vnvr-desktop/
 │   │   ├── vault/         device secrets (DPAPI on Windows, Keychain on macOS)
 │   │   ├── recorder/      recording on this computer
 │   │   ├── ai/            detection, plates, faces, counting and rules (ONNX Runtime)
+│   │   ├── flows/         scenarios: event, checks, actions (docs/reference/scenarios.md)
 │   │   ├── security/      device security check
 │   │   ├── installer/     customers, projects, handover packages
 │   │   └── …              alerts, notify, audit, backup, store and others

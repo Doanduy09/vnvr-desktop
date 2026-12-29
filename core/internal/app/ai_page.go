@@ -18,7 +18,10 @@ import (
 // table, so none of these is reachable from away.
 
 // SetAIRegistry attaches the detector registry (nil: built-in only).
-func (a *App) SetAIRegistry(r *registry.Registry) { a.aiReg = r }
+func (a *App) SetAIRegistry(r *registry.Registry) {
+	r.Used = a.modelUsed
+	a.aiReg = r
+}
 
 // NotifyAIStatus sends ai.status to every client, at most every 300 ms:
 // channel stats and state changes come in bursts.
@@ -42,7 +45,7 @@ func (a *App) NotifyAIStatus() {
 }
 
 func detectorRPC(d registry.Detector) rpc.AIDetector {
-	return rpc.AIDetector{ID: d.ID, Kind: d.Kind, Name: d.Name, Version: d.Version, License: d.License, Source: d.Source, URL: d.URL, Classes: d.Classes, Bytes: d.Bytes, Error: d.Error}
+	return rpc.AIDetector{ID: d.ID, Kind: d.Kind, Name: d.Name, Version: d.Version, License: d.License, Source: d.Source, URL: d.URL, Classes: d.Classes, Bytes: d.Bytes, Error: d.Error, Market: d.Market}
 }
 
 func (a *App) activeDetector(ctx context.Context) rpc.AIDetector {
@@ -68,7 +71,8 @@ func (a *App) enabledChannels(ctx context.Context) ([]rpc.AIChannelState, error)
 			cs, err := ai.GetSettings(ctx, a.d.Store, d.ID, ch.Index)
 			if err == nil && cs.Enabled {
 				out = append(out, rpc.AIChannelState{DeviceID: d.ID, Channel: ch.Index, Enabled: true,
-					Lines: len(zone.Lines(cs.Zones)), Rules: len(cs.Rules), ReadPlates: cs.Plates, KnownPeople: cs.People})
+					Lines: len(zone.Lines(cs.Zones)), Rules: len(cs.Rules), ReadPlates: cs.Plates, KnownPeople: cs.People,
+					Models: a.modelStates(ctx, cs)})
 			}
 		}
 	}
@@ -102,12 +106,20 @@ func (a *App) aiStatusNow(ctx context.Context) (st rpc.AIStatus, err error) {
 		if l, ok := live[fmt.Sprintf("%s:%d", c.DeviceID, c.Channel)]; ok {
 			st.Channels[i].Running, st.Channels[i].FPS, st.Channels[i].DetectMs, st.Channels[i].LastAt, st.Channels[i].Error = l.Running, l.FPS, l.DetectMs, l.LastAt, l.Error
 			st.Channels[i].PeopleState, st.Channels[i].FaceView = l.People, faceView(l)
+			for j := range st.Channels[i].Models {
+				m := &st.Channels[i].Models[j]
+				for _, x := range l.Models {
+					if x.ID == m.ID {
+						m.Provider, m.Model, m.Ms, m.Loading, m.Error = x.Provider, x.Model, x.Ms, x.Loading, x.Error
+					}
+				}
+			}
 		}
 	}
 	s := a.ai.Status()
 	st.Provider = s.Provider
-	if st.Detector.Kind == registry.KindHTTP && st.Provider != "" {
-		st.Provider = "http"
+	if st.Detector.Kind == registry.KindBuiltin {
+		st.Model = s.Model
 	}
 	switch p := st.Provider; {
 	case p == "cpu" || p == "":
@@ -117,7 +129,10 @@ func (a *App) aiStatusNow(ctx context.Context) (st rpc.AIStatus, err error) {
 	default:
 		st.RecommendedMax = 8
 	}
-	needsRuntime := st.Detector.Kind != registry.KindHTTP
+	for _, c := range st.Channels {
+		st.Load += max(len(c.Models), 1)
+	}
+	needsRuntime := a.anyNeedsRuntime(ctx, chans)
 	missing := needsRuntime && a.aiAssets != nil && !a.aiAssets.Ready()
 	if missing {
 		p := a.aiAssets.Progress()
@@ -180,7 +195,7 @@ func (a *App) aiSettingsSetMany(ctx context.Context, x *rpc.Session, raw json.Ra
 	if a.ai != nil {
 		a.ai.Changed()
 	}
-	if on && a.aiAssets != nil && !a.aiAssets.Ready() && a.aiAssets.Supported() && a.activeDetector(ctx).Kind != registry.KindHTTP {
+	if on && a.aiAssets != nil && !a.aiAssets.Ready() && a.aiAssets.Supported() && a.anyNeedsRuntime(ctx, a.channelsOn(ctx)) {
 		a.aiAssets.Install()
 	}
 	a.log.Info("ai settings changed", "channels", len(p.Items))
@@ -195,6 +210,11 @@ func (a *App) needReg() (*registry.Registry, error) {
 		return nil, rpc.NewError(rpc.CodeUnsupported, "AI detection is not installed")
 	}
 	return a.aiReg, nil
+}
+
+// errNotAccepted: nobody adds a detector without taking responsibility for it.
+func errNotAccepted() error {
+	return rpc.NewError(rpc.CodeInvalid, "Accept responsibility for the model before adding it.")
 }
 
 // regErr turns registry errors into RPC errors with message keys.
@@ -215,6 +235,10 @@ func regErr(err error) error {
 		return rpc.NewError(rpc.CodeInvalid, err.Error())
 	case errors.Is(err, registry.ErrUnavailable):
 		return rpc.NewError(rpc.CodeUnsupported, err.Error())
+	case errors.Is(err, context.Canceled):
+		return rpc.NewError(rpc.CodeInvalid, "Stopped. Nothing was added.")
+	case errors.Is(err, errAddBusy):
+		return rpc.NewError(rpc.CodeInvalid, err.Error())
 	case errors.Is(err, context.DeadlineExceeded):
 		return rpc.NewError(rpc.CodeUnreachable, "The detector did not answer in time.")
 	}
@@ -243,15 +267,23 @@ func (a *App) aiDetectorsAddPack(ctx context.Context, x *rpc.Session, raw json.R
 	if err := rpc.DecodeParams(raw, &p); err != nil {
 		return nil, err
 	}
+	if !p.Accept {
+		return nil, errNotAccepted()
+	}
 	r, err := a.needReg()
 	if err != nil {
 		return nil, err
 	}
-	d, err := r.AddPack(ctx, p.Path)
+	d, err := a.adding(ctx, r, "", func(ctx context.Context) (registry.Detector, error) {
+		return r.AddFrom(ctx, p.Path, p.URL, p.Replace)
+	})
 	if err != nil {
 		return nil, regErr(err)
 	}
-	a.audit(ctx, x, "ai.detector.add", d.ID, map[string]any{"kind": d.Kind, "name": d.Name, "version": d.Version, "license": d.License})
+	a.audit(ctx, x, "ai.detector.add", d.ID, map[string]any{"kind": d.Kind, "name": d.Name, "version": d.Version, "license": d.License, "from": hostOf(p.URL), "replaced": p.Replace, "accepted": true})
+	if p.Replace {
+		a.modelReplaced()
+	}
 	return detectorRPC(d), nil
 }
 
@@ -259,6 +291,9 @@ func (a *App) aiDetectorsAddHTTP(ctx context.Context, x *rpc.Session, raw json.R
 	var p rpc.AIAddHTTPParams
 	if err := rpc.DecodeParams(raw, &p); err != nil {
 		return nil, err
+	}
+	if !p.Accept {
+		return nil, errNotAccepted()
 	}
 	r, err := a.needReg()
 	if err != nil {
@@ -268,7 +303,7 @@ func (a *App) aiDetectorsAddHTTP(ctx context.Context, x *rpc.Session, raw json.R
 	if err != nil {
 		return nil, regErr(err)
 	}
-	a.audit(ctx, x, "ai.detector.add", d.ID, map[string]any{"kind": d.Kind, "name": d.Name, "url": d.URL})
+	a.audit(ctx, x, "ai.detector.add", d.ID, map[string]any{"kind": d.Kind, "name": d.Name, "url": d.URL, "accepted": true})
 	return detectorRPC(d), nil
 }
 
@@ -308,10 +343,10 @@ func (a *App) aiDetectorsSelect(ctx context.Context, x *rpc.Session, raw json.Ra
 	if prev != p.ID {
 		a.audit(ctx, x, "ai.detector.select", p.ID, map[string]any{"from": prev})
 		if a.ai != nil {
-			a.ai.Restart()
+			a.ai.Changed() // cameras that use the default one connect again
 		}
 		chans, _ := a.enabledChannels(ctx)
-		if d := a.activeDetector(ctx); len(chans) > 0 && d.Kind != registry.KindHTTP && a.aiAssets != nil && !a.aiAssets.Ready() && a.aiAssets.Supported() {
+		if a.anyNeedsRuntime(ctx, chans) && len(chans) > 0 && a.aiAssets != nil && !a.aiAssets.Ready() && a.aiAssets.Supported() {
 			a.aiAssets.Install()
 		}
 	}

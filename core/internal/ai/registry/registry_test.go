@@ -92,25 +92,20 @@ func TestPackLifecycle(t *testing.T) {
 		t.Fatalf("duplicate: %v", err)
 	}
 	list, _ := r.List(ctx)
-	if len(list) != 2 || list[0].ID != BuiltinID || list[1].ID != "helmet" {
+	if len(list) != 3 || list[0].ID != BuiltinID || list[1].ID != NanoID || list[2].ID != "helmet" {
 		t.Fatalf("list: %+v", list)
 	}
 	if r.Active(ctx) != BuiltinID {
 		t.Fatal("builtin must be active by default")
 	}
-	if args, rt := r.Args(ctx); args != nil || !rt {
-		t.Fatalf("builtin args: %v %v", args, rt)
+	if u, err := r.Use(ctx, ""); err != nil || u.ID != BuiltinID || u.Spec != nil || !u.Runtime {
+		t.Fatalf("builtin: %+v %v", u, err)
 	}
 	if err := r.Select(ctx, "helmet"); err != nil {
 		t.Fatal(err)
 	}
-	args, rt := r.Args(ctx)
-	if len(args) != 2 || args[0] != "-detector" || !rt {
-		t.Fatalf("pack args: %v %v", args, rt)
-	}
-	b, _ := os.ReadFile(args[1])
-	if !strings.Contains(string(b), `"type":"pack"`) {
-		t.Fatalf("detector.json: %s", b)
+	if u, err := r.Use(ctx, ""); err != nil || u.ID != "helmet" || !u.Runtime || !strings.Contains(string(u.Spec), `"type":"pack"`) {
+		t.Fatalf("pack: %+v %v", u, err)
 	}
 	if err := r.Remove(ctx, "helmet"); !errors.Is(err, ErrInUse) {
 		t.Fatalf("remove in use: %v", err)
@@ -119,10 +114,15 @@ func TestPackLifecycle(t *testing.T) {
 		t.Fatalf("remove builtin: %v", err)
 	}
 	_ = r.Select(ctx, BuiltinID)
+	r.Used = func(_ context.Context, id string) bool { return id == "helmet" }
+	if err := r.Remove(ctx, "helmet"); !errors.Is(err, ErrInUse) {
+		t.Fatalf("remove one a camera uses: %v", err)
+	}
+	r.Used = nil
 	if err := r.Remove(ctx, "helmet"); err != nil {
 		t.Fatal(err)
 	}
-	if list, _ := r.List(ctx); len(list) != 1 {
+	if list, _ := r.List(ctx); len(list) != 2 {
 		t.Fatalf("after remove: %+v", list)
 	}
 }
@@ -165,7 +165,7 @@ func TestPackRejected(t *testing.T) {
 	if _, err := r.AddPack(ctx, writePack(t, helmet(), []byte("x"))); !strings.Contains(msg(err), "did not load") {
 		t.Fatalf("bad model: %v", err)
 	}
-	if list, _ := r.List(ctx); len(list) != 1 {
+	if list, _ := r.List(ctx); len(list) != 2 {
 		t.Fatalf("failed pack kept: %+v", list)
 	}
 	ents, _ := os.ReadDir(r.packsDir())
@@ -197,9 +197,8 @@ func TestPlugins(t *testing.T) {
 	if err := r.Select(ctx, "gpu-box"); err != nil {
 		t.Fatal(err)
 	}
-	args, rt := r.Args(ctx)
-	if len(args) != 2 || rt {
-		t.Fatalf("http args: %v %v", args, rt)
+	if u, err := r.Use(ctx, "gpu-box"); err != nil || u.Runtime || !strings.Contains(string(u.Spec), `"type":"http"`) {
+		t.Fatalf("http: %+v %v", u, err)
 	}
 	if res, err := r.Test(ctx, "gpu-box"); err != nil || !res.OK {
 		t.Fatalf("test: %+v %v", res, err)
@@ -209,5 +208,19 @@ func TestPlugins(t *testing.T) {
 	}
 	if err := r.Remove(ctx, "nope"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("remove missing: %v", err)
+	}
+}
+
+func TestNano(t *testing.T) {
+	ctx := context.Background()
+	r := newReg(t, nil)
+	if err := r.Select(ctx, NanoID); err != nil || r.Active(ctx) != NanoID {
+		t.Fatalf("select: %v", err)
+	}
+	if u, err := r.Use(ctx, ""); err != nil || !u.Runtime || !strings.Contains(string(u.Spec), "yolox_nano") {
+		t.Fatalf("use: %+v %v", u, err)
+	}
+	if err := r.Remove(ctx, NanoID); !errors.Is(err, ErrBuiltin) {
+		t.Fatalf("remove: %v", err)
 	}
 }

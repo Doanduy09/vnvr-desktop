@@ -174,6 +174,16 @@ func (l *listener) OnTrackClosed(id, reason string) {
 
 func TestPairConnectLive(t *testing.T) {
 	h := newHub(t)
+	// Connecting also looks for the Hub on the Wi-Fi.
+	looked := make(chan string, 1)
+	was := findHub
+	t.Cleanup(func() { findHub = was })
+	findHub = func(_ context.Context, id string) <-chan string {
+		looked <- id
+		ch := make(chan string)
+		close(ch)
+		return ch
+	}
 	ps, err := h.pair.Start(proto.RoleViewer, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -233,6 +243,14 @@ func TestPairConnectLive(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Logf("path %s, hello %s", c.Path(), c.Hello())
+	select {
+	case id := <-looked:
+		if id != g.HubID {
+			t.Fatalf("looked for %q", id)
+		}
+	default:
+		t.Fatal("did not look on the local network")
+	}
 
 	devs, err := c.DevicesList()
 	if err != nil {

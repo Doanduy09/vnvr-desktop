@@ -45,7 +45,13 @@ func LineRegion(lines []zone.Zone, w, h int) (r Region, ok bool) {
 	}
 	r.X1, r.X2 = r.X1-0.05, r.X2+0.05
 	r.Y1, r.Y2 = r.Y1-0.25, r.Y2+0.12
-	// Towards a square, in pixels.
+	r = r.square(w, h).clamp()
+	return r, (r.X2-r.X1)*(r.Y2-r.Y1) < 0.7
+}
+
+// square widens r towards a square of w x h pixels, so a detector's square
+// input is not wasted on padding.
+func (r Region) square(w, h int) Region {
 	pw, ph := (r.X2-r.X1)*float64(w), (r.Y2-r.Y1)*float64(h)
 	if pw < ph {
 		grow := (ph - pw) / float64(w) / 2
@@ -54,8 +60,7 @@ func LineRegion(lines []zone.Zone, w, h int) (r Region, ok bool) {
 		grow := (pw - ph) / float64(h) / 2
 		r.Y1, r.Y2 = r.Y1-grow, r.Y2+grow
 	}
-	r = r.clamp()
-	return r, (r.X2-r.X1)*(r.Y2-r.Y1) < 0.7
+	return r
 }
 
 // clamp keeps r inside the frame, sliding it back in before cutting it.
@@ -85,6 +90,9 @@ type Tiled struct {
 	Whole   bool
 	// Lines, when set, replace Regions with LineRegion of the first frame.
 	Lines []zone.Zone
+	// Areas, when set, replace Regions with AreaRegion of the first frame.
+	Areas  []zone.Zone
+	Ground bool
 
 	bufs []*vision.RGB
 }
@@ -97,6 +105,13 @@ func (t *Tiled) Detect(img *vision.RGB) ([]vision.Detection, error) {
 			t.Regions = []Region{r}
 		}
 		t.Lines = nil
+	}
+	if t.Areas != nil {
+		t.Regions = nil
+		if r, ok := AreaRegion(t.Areas, t.Ground, img.W, img.H); ok {
+			t.Regions = []Region{r}
+		}
+		t.Areas = nil
 	}
 	if len(t.Regions) == 0 {
 		return t.Inner.Detect(img)
