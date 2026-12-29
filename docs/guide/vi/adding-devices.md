@@ -94,6 +94,18 @@ Cần biết trước:
 
 Muốn dùng điện thoại, xem [Dùng điện thoại làm camera](phone-camera.md).
 
+## Bỏ camera thừa của đầu ghi
+
+Một số đầu ghi liệt kê cả những camera không có thật. Bạn gỡ chúng khỏi VNVR như sau:
+
+1. Trong danh sách thiết bị, mở menu của đầu ghi và chọn **Chọn camera**.
+2. Đánh dấu những camera cần gỡ. **Đánh dấu camera mất tín hiệu** chọn nhanh các kênh đang không có hình; hãy xem lại, vì camera thật đang mất điện cũng nằm trong số đó.
+3. Bấm **Gỡ**, đọc cảnh báo rồi xác nhận.
+
+VNVR ngừng hiện, ghi hình, phân tích AI và gửi cảnh báo cho các camera đã gỡ. Bản ghi đã có trên máy không bị xóa, và đầu ghi không bị thay đổi gì. **Làm mới** thiết bị cũng không đưa chúng trở lại.
+
+Muốn lấy lại: mở **Chọn camera** lần nữa và bấm **Khôi phục**. Nút này đưa lại tất cả camera đã gỡ của đầu ghi đó. Đầu ghi phải giữ ít nhất 2 camera; muốn bỏ hết thì gỡ cả thiết bị.
+
 ## Mật khẩu được lưu ở đâu
 
 Ở mọi cách, mật khẩu thiết bị được dịch vụ VNVR mã hóa và lưu **trên máy tính này** (DPAPI trên Windows, Keychain trên macOS). Mật khẩu không được gửi tới VNVR hay ai khác, kể cả khi dùng Hub hay cloud của hãng.
