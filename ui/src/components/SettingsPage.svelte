@@ -16,6 +16,7 @@
   import InstallerSettings from './InstallerSettings.svelte';
   import AISettings from './AISettings.svelte';
   import AuditLog from './AuditLog.svelte';
+  import RecordingFolder from './RecordingFolder.svelte';
   import StorageSettings from './StorageSettings.svelte';
   import BackupSettings from './BackupSettings.svelte';
   import { isWeb } from '../core/platform.ts';
@@ -52,7 +53,6 @@
       () => (sys = null),
     );
   });
-  let rcDir = $state('');
   let rcError = $state('');
   let rcBusy = $state(false);
   $effect(() => {
@@ -62,7 +62,6 @@
       app.core!.getRecordingConfig().then(
         (c) => {
           if (gone) return;
-          if (!rc || rcDir === rc.dir) rcDir = c.dir;
           rc = c;
           rcUnavailable = false;
         },
@@ -73,13 +72,12 @@
     return () => { gone = true; clearInterval(id); };
   });
   let confirmRecording = $state(false);
-  async function saveRecording(p: { enabled?: boolean; dir?: string; retentionDays?: number; minFreePercent?: number }) {
+  async function saveRecording(p: { enabled?: boolean; retentionDays?: number; minFreePercent?: number }) {
     rcBusy = true;
     rcError = '';
     try {
       rc = await app.core!.setRecordingConfig(p);
       app.recording = rc;
-      rcDir = rc.dir;
     } catch (e) {
       rcError = errorText(e);
     } finally {
@@ -262,7 +260,7 @@
                     <div class="vn-row__main">
                       <b>{d.name}</b>
                       <span>
-                        {VENDOR_LABELS[d.info.vendor]}{d.info.model ? ` · ${d.info.model}` : ''} ·
+                        {t(VENDOR_LABELS[d.info.vendor])}{d.info.model ? ` · ${d.info.model}` : ''} ·
                         <span class:vn-mono={!deviceAddress(d, t).cloud}>{deviceAddress(d, t).text}</span> ·
                         {t('{count, plural, one {# channel} other {# channels}}', { count: d.channels.length })}{#if app.group(d.groupId)}{` · ${t('In group {name}', { name: app.group(d.groupId)!.name })}`}{/if}
                       </span>
@@ -325,13 +323,7 @@
                 </div>
                 <div class="app-disk__legend">{t('{count, plural, =0 {No camera is recording here.} one {# camera is recording here.} other {# cameras are recording here.}}', { count: rc.channels })}</div>
               </div>
-              <div class="app-setting app-setting--stack">
-                <label class="app-setting__label" for="rec-dir"><b>{t('Folder')}</b><span>{t('A separate disk is best. Network drives are not recommended.')}</span></label>
-                <div class="app-inline">
-                  <input id="rec-dir" class="vn-input vn-mono" bind:value={rcDir} spellcheck="false" />
-                  <button class="vn-btn" disabled={rcBusy || rcDir === rc.dir || !rcDir.trim()} onclick={() => void saveRecording({ dir: rcDir.trim() })}>{t('Use this folder')}</button>
-                </div>
-              </div>
+              <RecordingFolder config={rc} onchange={(c) => (rc = c)} />
               <div class="app-setting">
                 <label class="app-setting__label" for="rec-days"><b>{t('Keep recordings')}</b><span>{t('Older files are deleted. When space runs low, the oldest go first anyway.')}</span></label>
                 <select id="rec-days" class="vn-input" value={String(rc.retentionDays)} disabled={rcBusy} onchange={(e) => void saveRecording({ retentionDays: Number(e.currentTarget.value) })}>

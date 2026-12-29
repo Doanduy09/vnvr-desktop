@@ -40,6 +40,7 @@ import {
   type LocalRecordingPatch,
   type PictureKind,
   type RecordingConfig,
+  type RecordingConfigPatch,
   type StreamKind,
   type NoticeItem,
   type Channel,
@@ -97,7 +98,12 @@ export interface MockOptions {
 
 type Handler = (params: any) => unknown;
 
+const REC_DIR = '/Users/demo/Movies/VNVR/Recordings';
+/** Folders the demo takes for a NAS. */
+const NET_DIR = /^(\/Volumes\/|\\\\)/;
 const STORAGE_KEY = 'vnvr.mock.settings';
+
+const MOCK_WEBCAMS = [{ id: 'cam-built-in', name: 'FaceTime HD Camera' }, { id: 'cam-usb', name: 'USB Camera' }, { id: 'cam-busy', name: 'Webcam (Busy)' }];
 
 export class MockCore implements Transport {
   private failedAdd: string | null = null;
@@ -190,7 +196,7 @@ export class MockCore implements Transport {
   readonly alerts: MockAlerts;
   /** Demo: the next zone detection is inside (true) or outside the zones. */
   private zoneDemoInside = true;
-  private recCfg = { enabled: false, dir: '/Users/demo/Movies/VNVR/Recordings', retentionDays: 30, minFreePercent: 15 };
+  private recCfg = { enabled: false, dir: REC_DIR, retentionDays: 30, minFreePercent: 15 };
   private clipSeq = 0;
   /** The notification center, newest last. */
   private notices: NoticeItem[] = [];
@@ -475,6 +481,11 @@ export class MockCore implements Transport {
           throw e;
         }
       },
+      // The built-in camera is always there; "Busy" shows the error path.
+      'webcams.list': () => ({
+        supported: true,
+        webcams: MOCK_WEBCAMS.map((w) => ({ ...w, deviceId: this.devices.find((d) => d.info.vendor === 'webcam' && d.info.serial === w.id)?.id })),
+      }),
       'diag.report': (p: DiagReportParams) => {
         const id = p.reportId ?? (p.deviceId ? `dev-${this.device(p.deviceId).id}` : 'add');
         const d = id.startsWith('dev-') ? this.device(id.slice(4)) : undefined;
@@ -661,8 +672,13 @@ export class MockCore implements Transport {
       'system.info': () => ({ coreVersion: '0.1.0-mock', go2rtcVersion: '1.9.9' }),
       ...this.storage.handlers,
       'recording.config.get': () => this.recConfig(),
-      'recording.config.set': (p: { enabled?: boolean; dir?: string; retentionDays?: number; minFreePercent?: number }) => {
-        if (p.dir !== undefined && !p.dir.startsWith('/')) throw new RpcError(ErrorCode.Invalid, 'This folder cannot be used for recordings. Choose another folder.');
+      'recording.folder.check': (p: { dir: string }) => {
+        if (!NET_DIR.test(p.dir) && !p.dir.startsWith('/')) throw new RpcError(ErrorCode.Invalid, 'This folder cannot be used for recordings. Choose another folder.');
+        const network = NET_DIR.test(p.dir);
+        return { dir: p.dir, network, ...(network ? { free: 5.2e12, total: 8e12, speed: 62e6 } : { free: 312e9, total: 1000e9, speed: 900e6 }) };
+      },
+      'recording.config.set': ({ login: _, ...p }: RecordingConfigPatch) => {
+        if (p.dir !== undefined && !NET_DIR.test(p.dir) && !p.dir.startsWith('/')) throw new RpcError(ErrorCode.Invalid, 'This folder cannot be used for recordings. Choose another folder.');
         if (p.retentionDays !== undefined && (p.retentionDays < 0 || p.retentionDays > 3650)) throw new RpcError(ErrorCode.Invalid, 'Invalid parameters.');
         this.recCfg = { ...this.recCfg, ...Object.fromEntries(Object.entries(p).filter(([, v]) => v !== undefined)) };
         return this.recConfig();
@@ -968,7 +984,7 @@ export class MockCore implements Transport {
 
   private add(p: AddDeviceParams): Device {
     if (p?.groupId && !this.groups.some((g) => g.id === p.groupId)) throw new RpcError(ErrorCode.NotFound, 'Group not found');
-    const d = p?.link === 'dahua-p2p' ? this.addCloud(p) : this.addDirect(p);
+    const d = p?.vendor === 'webcam' ? this.addWebcam(p) : p?.link === 'dahua-p2p' ? this.addCloud(p) : this.addDirect(p);
     if (p.groupId) {
       if (d.channels.length !== 1) {
         this.devices = this.devices.filter((x) => x !== d);
@@ -1053,6 +1069,25 @@ export class MockCore implements Transport {
     if (moved || p.password !== undefined) for (const [id, t] of this.tracks) if (t.deviceId === d.id) this.closeTrack(id);
     this.emitLater({ method: 'devices.changed' });
     return d;
+  }
+
+  private addWebcam(p: AddDeviceParams): Device {
+    const cam = MOCK_WEBCAMS.find((w) => w.id === p.serial);
+    if (!cam) throw new RpcError(ErrorCode.Unreachable, 'This camera is not connected to this computer.');
+    if (this.devices.some((d) => d.info.serial === cam.id)) throw new RpcError(ErrorCode.Invalid, 'Device already added');
+    if (cam.id === 'cam-busy') throw new RpcError(ErrorCode.Unreachable, 'Another app is using this camera. Close it, then try again.');
+    const device: Device = {
+      id: `d${Date.now().toString(36)}${(this.seq++).toString(36)}`,
+      name: p.name || cam.name,
+      host: '',
+      port: 0,
+      info: { vendor: 'webcam', model: cam.name, serial: cam.id, channelCount: 1 },
+      capabilities: [],
+      channels: [{ index: 1, name: p.name || cam.name, online: true, main: { codec: 'h264', width: 1280, height: 720 }, sub: { codec: 'h264', width: 1280, height: 720 }, hasPtz: false, hasAudio: false }],
+    };
+    this.devices.push(device);
+    this.emitLater({ method: 'devices.changed' });
+    return device;
   }
 
   private addDirect(p: AddDeviceParams): Device {
@@ -1171,7 +1206,11 @@ export class MockCore implements Transport {
   }
 
   private recConfig(): RecordingConfig {
-    return { ...this.recCfg, free: 312e9, total: 1000e9, used: 86e9, channels: this.recOn.size, keepAwake: this.recCfg.enabled && this.recOn.size > 0, background: 'login' };
+    // A folder with "offline" in its name plays a NAS that is not connected.
+    const network = NET_DIR.test(this.recCfg.dir);
+    const offline = network && /offline/i.test(this.recCfg.dir);
+    const disk = network && !offline ? { free: 5.2e12, total: 8e12, network } : { free: 312e9, total: 1000e9 };
+    return { ...this.recCfg, defaultDir: REC_DIR, ...(offline && { offline, fallback: REC_DIR }), ...disk, used: 86e9, channels: this.recOn.size, keepAwake: this.recCfg.enabled && this.recOn.size > 0, background: 'login' };
   }
 
   private recPref(k: string): Omit<LocalRecordingSettings, 'enabled' | 'stream' | 'state'> {

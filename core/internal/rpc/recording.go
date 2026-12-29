@@ -6,6 +6,7 @@ import "time"
 const (
 	MethodRecordingConfigGet   = "recording.config.get"
 	MethodRecordingConfigSet   = "recording.config.set"
+	MethodRecordingFolderCheck = "recording.folder.check"
 	MethodRecordingSettingsGet = "recording.settings.get"
 	MethodRecordingSettingsSet = "recording.settings.set"
 	MethodRecordingList        = "recording.list"
@@ -15,8 +16,11 @@ const (
 // RecordingConfig is the recording folder, the disk policy and the disk.
 type RecordingConfig struct {
 	// Enabled is the master switch, off by default.
-	Enabled        bool   `json:"enabled"`
-	Dir            string `json:"dir"`
+	Enabled bool   `json:"enabled"`
+	Dir     string `json:"dir"`
+	// DefaultDir is used until the user picks a folder and while that one is
+	// not connected.
+	DefaultDir     string `json:"defaultDir"`
 	RetentionDays  int    `json:"retentionDays"`
 	MinFreePercent int    `json:"minFreePercent"`
 	// Read-only: the disk holding Dir and VNVR's use of it.
@@ -24,6 +28,12 @@ type RecordingConfig struct {
 	Total  uint64 `json:"total"`
 	Used   int64  `json:"used"`
 	Paused bool   `json:"paused,omitempty"`
+	// Offline: the chosen folder cannot be reached; Fallback is then the
+	// default folder, used until it can (Free and Total are its disk's).
+	// Network: the folder in use is on another machine.
+	Offline  bool   `json:"offline,omitempty"`
+	Fallback string `json:"fallback,omitempty"`
+	Network  bool   `json:"network,omitempty"`
 	// Channels is how many channels are set to record.
 	Channels int `json:"channels"`
 	// KeepAwake: the computer is being kept from sleeping (a channel records).
@@ -41,6 +51,32 @@ type RecordingConfigSetParams struct {
 	Dir            *string `json:"dir,omitempty"`
 	RetentionDays  *int    `json:"retentionDays,omitempty"`
 	MinFreePercent *int    `json:"minFreePercent,omitempty"`
+	// Login is for a network folder (\\server\share) on Windows, where the
+	// VNVR service does not have the user's connections. It is kept in the
+	// vault and never sent back.
+	Login *RecordingLogin `json:"login,omitempty"`
+}
+
+// RecordingLogin is the user of a network folder.
+type RecordingLogin struct {
+	Username string `json:"username"`
+	Password string `json:"password"`
+}
+
+// RecordingFolderCheckParams tries a folder without choosing it.
+type RecordingFolderCheckParams struct {
+	Dir   string          `json:"dir"`
+	Login *RecordingLogin `json:"login,omitempty"`
+}
+
+// RecordingFolderCheck is what the user is told before choosing the folder.
+type RecordingFolderCheck struct {
+	Dir     string `json:"dir"`
+	Network bool   `json:"network"`
+	Free    uint64 `json:"free"`
+	Total   uint64 `json:"total"`
+	// Speed of writing a test file, bytes per second.
+	Speed int64 `json:"speed"`
 }
 
 // RecordingSettings is one channel's recording on this computer.

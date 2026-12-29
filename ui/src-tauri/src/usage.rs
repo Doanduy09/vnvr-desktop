@@ -1,4 +1,4 @@
-//! CPU and memory VNVR uses, in three parts: the app window (this process and
+//! CPU, memory and GPU VNVR uses, in three parts: the app window (this process and
 //! the webview processes that draw it), the VNVR service (`vnvr-core`, also
 //! one this app did not start: the Windows service, a LaunchAgent), and what
 //! the service runs (video engine, converter, AI). Other processes are not read.
@@ -7,8 +7,10 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 
 use serde::Serialize;
-use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
+use sysinfo::{MemoryRefreshKind, Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 use tauri::State;
+
+use crate::usage_gpu::{busiest, Gpu};
 
 #[derive(Debug, Default, Clone, Copy, Serialize)]
 pub struct Part {
@@ -16,13 +18,19 @@ pub struct Part {
     cpu: f32,
     /// Bytes.
     memory: u64,
+    /// Percent of the graphics engine VNVR keeps busiest; None where the
+    /// system does not say.
+    gpu: Option<f32>,
 }
 
 #[derive(Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Usage {
     app: Part,
     service: Part,
     helpers: Part,
+    /// Bytes of memory in this computer; 0 where the system does not say.
+    memory_total: u64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -115,13 +123,14 @@ fn memory_of(_: u32, resident: u64) -> u64 {
     resident
 }
 
-/// Keeps the last sample: CPU is measured between two of them.
+/// Keeps the last sample: CPU and GPU are measured between two of them.
 #[derive(Default)]
-pub struct Sampler(Mutex<System>);
+pub struct Sampler(Mutex<(System, Gpu)>);
 
 impl Sampler {
     fn sample(&self) -> Usage {
-        let mut sys = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let mut last = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let (sys, gpu) = &mut *last;
         sys.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing().with_cpu().with_memory());
         let me = std::process::id();
         let procs: Vec<Proc> = sys
@@ -135,9 +144,18 @@ impl Sampler {
                 core: matches!(p.name().to_str(), Some("vnvr-core" | "vnvr-core.exe")),
             })
             .collect();
-        let groups = classify(&procs, me, &webview_pids(&sys, me));
+        let groups = classify(&procs, me, &webview_pids(sys, me));
         let cores = std::thread::available_parallelism().map_or(1, |n| n.get()) as f32;
-        let mut usage = Usage::default();
+        if sys.total_memory() == 0 {
+            sys.refresh_memory_specifics(MemoryRefreshKind::nothing().with_ram());
+        }
+        let mut usage = Usage { memory_total: sys.total_memory(), ..Usage::default() };
+        let gpu = gpu.sample().map(|loads| busiest(&loads, |pid| groups.contains_key(&pid)));
+        if gpu.is_some() {
+            for part in [&mut usage.app, &mut usage.service, &mut usage.helpers] {
+                part.gpu = Some(0.0);
+            }
+        }
         for (pid, group) in groups {
             let Some(p) = sys.process(Pid::from_u32(pid)) else { continue };
             let part = match group {
@@ -147,6 +165,9 @@ impl Sampler {
             };
             part.cpu += p.cpu_usage() / cores;
             part.memory += memory_of(pid, p.memory());
+            if let (Some(sum), Some(gpu)) = (&mut part.gpu, &gpu) {
+                *sum += gpu.get(&pid).copied().unwrap_or(0.0);
+            }
         }
         usage
     }
@@ -192,5 +213,6 @@ mod tests {
     fn measures_itself() {
         let u = Sampler::default().sample();
         assert!(u.app.memory > 0);
+        assert!(u.memory_total > u.app.memory);
     }
 }

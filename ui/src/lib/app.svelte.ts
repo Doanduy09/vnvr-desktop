@@ -132,7 +132,7 @@ class AppState {
   openConfig(deviceId: string, channel?: number, tab?: 'general' | 'network' | 'time' | 'account' | 'maintenance'): void {
     this.configTarget = { deviceId, channel, ...(tab ? { tab } : {}) };
   }
-  addDeviceTab = $state<'scan' | 'manual' | 'cloud'>('scan');
+  addDeviceTab = $state<'scan' | 'manual' | 'cloud' | 'webcam'>('scan');
   /** First-run setup on screen (also reopened from Help). */
   setupOpen = $state(false);
   helpOpen = $state(false);
@@ -869,7 +869,7 @@ class AppState {
   }
 
   /** Opens Add device; with a group, a camera added goes straight into it. */
-  openAddDevice(tab: 'scan' | 'manual' | 'cloud' = 'scan', groupId = ''): void {
+  openAddDevice(tab: 'scan' | 'manual' | 'cloud' | 'webcam' = 'scan', groupId = ''): void {
     this.addDeviceTab = tab;
     this.addDeviceGroupId = groupId;
     this.addDeviceOpen = true;

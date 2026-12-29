@@ -14,9 +14,14 @@ const ProtocolVersion = 1
 
 // Method names.
 const (
-	MethodHello          = "hello"
-	MethodDevicesList    = "devices.list"
-	MethodDevicesAdd     = "devices.add"
+	MethodHello       = "hello"
+	MethodDevicesList = "devices.list"
+	MethodDevicesAdd  = "devices.add"
+	MethodWebcamsList = "webcams.list" // cameras of this computer
+	// A paired phone used as a camera (remote only, PermDevices).
+	MethodPhonecamOpen   = "phonecam.open"
+	MethodPhonecamData   = "phonecam.data"
+	MethodPhonecamClose  = "phonecam.close"
 	MethodDevicesRemove  = "devices.remove"
 	MethodDevicesRefresh = "devices.refresh"
 	// MethodDevicesChannelsSet takes channels out of a recorder, or brings
@@ -112,12 +117,65 @@ type DevicesAddParams struct {
 	// Link "dahua-p2p" adds the device through Dahua's P2P service by
 	// Serial; Host and Port are then not used.
 	Link   model.Link `json:"link,omitempty"`
-	Serial string     `json:"serial,omitempty"`
+	Serial string     `json:"serial,omitempty"` // for vendor "webcam": the id from webcams.list
 	// GroupID puts the new camera straight into a camera group.
 	GroupID string `json:"groupId,omitempty"`
 	// Source says how the form was filled, for the camera report: "scan",
 	// "manual", "qr" or "bulk". Optional.
 	Source string `json:"source,omitempty"`
+}
+
+// PhonecamOpenParams turns the calling phone into a camera of this Hub
+// (phonecam.open). The first time adds it to the device list under Name.
+type PhonecamOpenParams struct {
+	Name string `json:"name"`
+}
+
+// PhonecamOpenResult names the feed for phonecam.data.
+type PhonecamOpenResult struct {
+	CamID    string `json:"camId"`
+	DeviceID string `json:"deviceId"`
+	Name     string `json:"name"` // as the Hub shows it; the owner may have renamed it
+}
+
+// PhonecamDataParams carry the next pictures. The phone calls at least every
+// 5 s, without frames while the last answer said wanted false.
+type PhonecamDataParams struct {
+	CamID  string          `json:"camId"`
+	Frames []PhonecamFrame `json:"frames,omitempty"`
+}
+
+// PhonecamFrame is one H.264 picture with start codes; a picture that stands
+// on its own carries its parameter sets.
+type PhonecamFrame struct {
+	T    int64  `json:"t"` // ms on a steady clock of the phone
+	Data []byte `json:"d"`
+}
+
+// PhonecamDataResult tells the phone what to send next.
+type PhonecamDataResult struct {
+	Wanted bool `json:"wanted"` // somebody is watching or recording
+	Key    bool `json:"key"`    // the next picture must stand on its own
+}
+
+// PhonecamCloseParams end the feed.
+type PhonecamCloseParams struct {
+	CamID string `json:"camId"`
+}
+
+// WebcamsListResult lists the cameras of this computer (webcams.list).
+type WebcamsListResult struct {
+	// Supported is false where VNVR cannot use them (Linux).
+	Supported bool     `json:"supported"`
+	Webcams   []Webcam `json:"webcams"`
+}
+
+// Webcam is one camera of this computer.
+type Webcam struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// DeviceID is the VNVR device it was added as, "" if it was not.
+	DeviceID string `json:"deviceId,omitempty"`
 }
 
 // DiagReportParams asks for a camera report (diag.report): of the device

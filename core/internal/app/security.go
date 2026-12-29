@@ -258,6 +258,9 @@ func (a *App) auditOne(ctx context.Context, d *model.Device) model.DeviceSecurit
 	ctx, cancel := context.WithTimeout(ctx, securityDeviceTimeout)
 	defer cancel()
 	res := model.DeviceSecurity{DeviceID: d.ID, CheckedAt: time.Now().UTC(), Findings: []model.SecurityFinding{}, Checked: []string{}}
+	if d.Info.Vendor.Attached() {
+		return res // no address, no password: nothing to break into
+	}
 	drv, ok := a.d.Drivers.Get(d.Info.Vendor)
 	if !ok {
 		res.Error = errUnsupported.Message

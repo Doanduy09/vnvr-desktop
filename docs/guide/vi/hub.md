@@ -71,6 +71,8 @@ Trên điện thoại, mở **Cài đặt**, bấm tên Hub rồi kéo xuống p
 1. **Lưu** thay đổi.
 2. **Gỡ thiết bị**: xóa thiết bị, các camera của nó và tài khoản đã lưu khỏi Hub, với tất cả mọi người.
 
+Muốn dùng chính điện thoại làm camera của Hub, xem [Dùng điện thoại làm camera](phone-camera.md).
+
 ## Trên máy khách
 
 Sau khi ghép, camera của Hub hiện trong danh sách thiết bị với nhãn "Qua <tên Hub>", và xem được ở Trực tiếp, Sự kiện, và Xem lại nếu quyền cho phép. Mật khẩu camera vẫn chỉ nằm trên máy Hub.

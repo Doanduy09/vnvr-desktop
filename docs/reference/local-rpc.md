@@ -26,6 +26,7 @@ Times are RFC 3339; `data` fields are base64; channels start at 1.
 | `hello` | `{proto: 1, client, token}` → `{proto, coreVersion, role}` |
 | `devices.list` | → `{devices, groups?, order?: {[unitId]: string[]}}`; keys are `<deviceId>:<channel>`, unit is a recorder id or `g:<groupId>` |
 | `devices.add` | `{host, port?, vendor?, username, password, name?, rtspUrl?, groupId?, source?}` → `{device}` |
+| `webcams.list` | → `{supported, webcams: [{id, name, deviceId?}]}`: cameras of this computer (Windows, macOS), without opening them. Add one with `devices.add` `{vendor: "webcam", serial: <id>, host: "", username: "", password: "", name?}`, which opens it once. This computer only. Vendor `phone` is a paired phone's own camera: only the phone adds it (`phonecam.*`, [hub-protocol.md](hub-protocol.md)) |
 | `devices.update` | `{deviceId, name?, username?, password?, host?, port?, rtspUrl?, serial?, groupId?}` → `{device}`; a new address or login is tested before saving |
 | `devices.remove` / `devices.refresh` | `{deviceId}` |
 | `devices.order.set` | `{unitId, keys}`; empty `keys` restores the default order |
@@ -76,7 +77,7 @@ Playback in the webview: MSE over `mseUrl?token=…` (go2rtc `/api/ws` protocol)
 
 - An alert goes to every ready provider outside its quiet hours. One alert per channel and part (camera, AI) within `cooldownSec` (0 → 60, max 86400). Events older than 5 minutes are dropped; the send queue holds 32; network and 5xx errors are retried (up to 4 attempts).
 - Webhook body and signature: [webhooks-and-files.md](webhooks-and-files.md).
-- The 200 newest notifications are kept. Kinds: `update.available`, `update.installed`, `update.failed`, `update.rolledBack`, `recording.paused`, `ai.failed`, `relay.disconnected`, `hub.pairRequest`.
+- The 200 newest notifications are kept. Kinds: `update.available`, `update.installed`, `update.failed`, `update.rolledBack`, `recording.paused`, `recording.offline`, `recording.online`, `ai.failed`, `relay.disconnected`, `hub.pairRequest`.
 
 ## AI
 
@@ -159,7 +160,8 @@ Notification `ai.gates.changed`. Visits are kept 400 days. Gate webhook: [webhoo
 
 | Method | Params → result |
 |---|---|
-| `recording.config.get` / `set` | `{enabled?, dir?, retentionDays? (0–3650), minFreePercent? (5–90)}` → `{enabled, dir, retentionDays, minFreePercent, free, total, used, paused?, channels, keepAwake, background}` |
+| `recording.config.get` / `set` | `{enabled?, dir?, login?: {username, password}, retentionDays? (0–3650), minFreePercent? (5–90)}` → `{enabled, dir, defaultDir, offline?, fallback?, network?, retentionDays, minFreePercent, free, total, used, paused?, channels, keepAwake, background}`. `offline`: the chosen folder does not answer and recordings go to `fallback` until it does. `login` is for a Windows share, kept in the vault, never returned |
+| `recording.folder.check` | `{dir, login?}` → `{dir, network, free, total, speed}`: tries a folder (writes and deletes a test file, `speed` in bytes/s) without choosing it |
 | `recording.settings.get` / `set` | `{deviceId, channel, enabled, stream?, mode?: "continuous"\|"schedule"\|"events", schedule?, eventKinds?, preSeconds? (0–30), postSeconds? (0–120)}` → settings, `state`, `bitrate` |
 | `recording.list` | `{deviceId, channel, from, to}` (≤ 31 days) → `{files: [{id, start, end, size, stream, trigger}]}` |
 | `recording.open` | `{id}` → `{url, mime}`, valid 1 hour, supports Range |

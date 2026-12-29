@@ -143,7 +143,7 @@ func (a *App) configDevice(ctx context.Context, id string) (*model.Device, drive
 	if err != nil {
 		return nil, nil, t, err
 	}
-	if d.Remote != nil || d.Link != model.LinkDirect || d.Info.Vendor == model.VendorRTSP {
+	if d.Remote != nil || d.Link != model.LinkDirect || d.Info.Vendor == model.VendorRTSP || d.Info.Vendor.Attached() {
 		return nil, nil, t, errUnsupported
 	}
 	return d, drv, t, nil

@@ -267,7 +267,7 @@
           <dl class="vn-grid" style:margin="0">
             <div class="vn-kv"><dt>{t('Channel')}</dt><dd class="vn-mono">CH{String(channel.index).padStart(2, '0')}</dd></div>
             <div class="vn-kv"><dt>{t('Device')}</dt><dd title={device.name}>{device.name}</dd></div>
-            <div class="vn-kv"><dt>{t('Vendor')}</dt><dd>{VENDOR_LABELS[device.info.vendor]}</dd></div>
+            <div class="vn-kv"><dt>{t('Vendor')}</dt><dd>{t(VENDOR_LABELS[device.info.vendor])}</dd></div>
             <div class="vn-kv"><dt>{t('Model')}</dt><dd>{device.info.model ?? '—'}</dd></div>
             {#if device.remote}
               <div class="vn-kv"><dt>{t('Hub')}</dt><dd>{device.remote.hubName}</dd></div>

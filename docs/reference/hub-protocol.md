@@ -146,7 +146,7 @@ A Client on the same network connects directly first: [hub-discovery.md](hub-dis
 
 Reliable, ordered. JSON-RPC 2.0 lines as in [local-rpc.md](local-rpc.md), treated as a byte stream: each DataChannel message ≤ 16 KiB, one line ≤ 16 MB.
 The first call is `hello {proto: 1, client, caps}` → `{proto, hubId, hubName, version, clientId, role, channels?, perms, caps, direct?}`.
-Capabilities: `media-fmp4`, `ai-search`, `ai-stats`, `ai-violations`, `ai-objects`.
+Capabilities: `media-fmp4`, `ai-search`, `ai-stats`, `ai-violations`, `ai-objects`, `phone-camera`.
 Before closing a session the Hub sends `session.closed {reason: "revoked"|"closed"|"disabled"}`.
 
 ### `media:<trackId>`
@@ -183,6 +183,9 @@ Any other method returns `1002` before reaching a handler.
 | `ai.status` (state only), `ai.live.start/stop/list`, `ai.search`, `ai.scan.status/cancel/notify`, `ai.appearance.picture` | search |
 | `ai.rules.types`, `ai.violations.list/review/picture`, `ai.objects.list`, `ai.plates.search`, `ai.plates.classes.get` | search |
 | `discovery.scan`, `devices.add`, `devices.update`, `devices.remove` | devices |
+| `phonecam.open`, `phonecam.data`, `phonecam.close` | devices |
+
+`phonecam.*` makes the calling phone a camera of the Hub (vendor `phone`, one per paired client; the first `open` adds it to the device list). `phonecam.open {name}` → `{camId, deviceId, name}`; `phonecam.data {camId, frames?: [{t, d}]}` → `{wanted, key}`, with `t` in ms on a steady clock and `d` one H.264 picture (Annex B, base64, at most 2 MiB; one that stands on its own carries SPS and PPS). The phone makes one call at a time and at least one every 5 s, and sends pictures only after `wanted: true`; `key: true` asks for a picture that stands on its own. The camera closes after 12 s without a call, with the session, or when the device is removed from the Hub.
 
 | Role | Permissions |
 |---|---|

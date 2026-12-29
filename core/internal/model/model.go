@@ -12,7 +12,13 @@ const (
 	VendorDahua     Vendor = "dahua"     // Dahua, KBVision, Imou with LAN access (CGI)
 	VendorONVIF     Vendor = "onvif"     // any ONVIF Profile S device
 	VendorRTSP      Vendor = "rtsp"      // a plain RTSP URL added by hand
+	VendorWebcam    Vendor = "webcam"    // a camera of this computer; Info.Serial is its id
+	VendorPhone     Vendor = "phone"     // a paired phone's own camera; Info.Serial is its client id
 )
+
+// Attached reports a camera that is part of this computer or of a paired
+// phone: it has no address and no login.
+func (v Vendor) Attached() bool { return v == VendorWebcam || v == VendorPhone }
 
 // StreamKind is the main (full resolution) or sub (low bitrate) stream of a channel.
 type StreamKind string

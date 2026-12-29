@@ -55,6 +55,13 @@ func errRank(err error) int {
 // normalizeAdd validates params and fills defaults. It returns the device
 // skeleton (no id yet) and the credentials.
 func (a *App) normalizeAdd(p *rpc.DevicesAddParams) (model.Device, model.Credentials, error) {
+	if p.Vendor == model.VendorPhone {
+		return model.Device{}, model.Credentials{}, invalid("A phone adds itself, in VNVR on the phone")
+	}
+	if p.Vendor == model.VendorWebcam {
+		d, err := a.normalizeWebcam(p)
+		return d, model.Credentials{}, err
+	}
 	creds := model.Credentials{Username: p.Username, Password: p.Password}
 	d := model.Device{Name: strings.TrimSpace(p.Name), Host: strings.TrimSpace(p.Host), Port: p.Port}
 	if utf8.RuneCountInString(d.Name) > 100 || len(p.Username) > 128 || len(p.Password) > 256 {
@@ -170,6 +177,12 @@ func duplicateOf(d model.Device, list []model.Device) bool {
 			}
 			continue
 		}
+		if d.Info.Vendor.Attached() || e.Info.Vendor.Attached() {
+			if d.Info.Vendor == e.Info.Vendor && d.Info.Serial == e.Info.Serial {
+				return true
+			}
+			continue
+		}
 		if d.Info.Vendor == model.VendorRTSP {
 			if e.RTSPURL == d.RTSPURL {
 				return true
@@ -189,10 +202,13 @@ func soloName(d *model.Device) {
 	}
 }
 
-func (a *App) devicesAdd(ctx context.Context, _ *rpc.Session, raw json.RawMessage) (res any, err error) {
+func (a *App) devicesAdd(ctx context.Context, x *rpc.Session, raw json.RawMessage) (res any, err error) {
 	var p rpc.DevicesAddParams
 	if err := rpc.DecodeParams(raw, &p); err != nil {
 		return nil, err
+	}
+	if p.Vendor == model.VendorWebcam && x.Actor().Kind != rpc.ActorLocal {
+		return nil, errWebcamLocal
 	}
 	d, creds, err := a.normalizeAdd(&p)
 	if err != nil {
@@ -292,6 +308,17 @@ func (a *App) devicesAdd(ctx context.Context, _ *rpc.Session, raw json.RawMessag
 		a.log.Info("device add: probe failed", "vendor", string(d.Info.Vendor), "err", rpc.Redact(best.Error()))
 		return nil, mapErr(best)
 	}
+	if ts, ok := drv.(drivers.Tester); ok {
+		// The system may be asking the user to allow the camera.
+		tctx, cancel := context.WithTimeout(ctx, webcamTestTimeout)
+		err := ts.Test(tctx, t)
+		cancel()
+		if err != nil {
+			cause = err
+			a.log.Info("device add: test failed", "driver", string(drv.Vendor()), "err", rpc.Redact(err.Error()))
+			return nil, mapErr(err)
+		}
+	}
 	info.Vendor = drv.Vendor()
 	d.Info = *info
 
@@ -380,6 +407,9 @@ func (a *App) removeDevice(ctx context.Context, id string) error {
 	}
 	a.closeDeviceStreams(id, "Device removed")
 	a.stopEvents(id)
+	if removed.Info.Vendor == model.VendorPhone && a.d.Phones != nil {
+		a.d.Phones.End(removed.Info.Serial)
+	}
 	if err := a.d.Store.DeleteDevice(ctx, id); err != nil {
 		return mapErr(err)
 	}
