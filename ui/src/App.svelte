@@ -13,6 +13,7 @@
   import SitePage from './components/site/SitePage.svelte';
   import DeviceConfigDialog from './components/DeviceConfigDialog.svelte';
   import HubPage from './components/HubPage.svelte';
+  import FlowsPage from './components/flows/FlowsPage.svelte';
   import AIPage from './components/AIPage.svelte';
   import LiveWall from './components/LiveWall.svelte';
   import HomePage from './components/HomePage.svelte';
@@ -104,6 +105,8 @@
         <EventsPage />
       {:else if app.page === 'ai'}
         <AIPage />
+      {:else if app.page === 'scenarios'}
+        <FlowsPage />
       {:else if app.page === 'hub'}
         <HubPage />
       {:else if app.page === 'tools'}

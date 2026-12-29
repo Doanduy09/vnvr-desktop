@@ -209,6 +209,9 @@ func run(ctx context.Context, c config, log *slog.Logger) error {
 		return fmt.Errorf("open store: %w", err)
 	}
 	defer st.Close()
+	if err := st.Seal(ctx, v); err != nil {
+		log.Error("the encrypted settings (AI and scenarios) cannot be read", "err", err)
+	}
 
 	var streamReplaced atomic.Pointer[func(string)] // set once the app exists
 	var media stream.MSESource                      // remote access reads go2rtc's MSE output
@@ -351,13 +354,14 @@ func run(ctx context.Context, c config, log *slog.Logger) error {
 	// is shown, and cleared, in Settings.
 	a.SetPictures(&pictures.Store{DB: st.DB(), EventDir: eventDir, ObjectDir: filepath.Join(c.DataDir, "ai-objects"),
 		PlateDir: filepath.Join(c.DataDir, "ai-plates"), ViolationDir: filepath.Join(c.DataDir, "violations"), ScanDir: filepath.Join(c.DataDir, "ai-scan")})
+	defer a.StartFlows(ctx, nil)()
 	if c.AI != "off" {
 		bin := c.AI
 		if bin == "" {
 			bin = ai.DefaultBinary()
 		}
 		opts := ai.Options{Binary: bin, Store: st, Streams: a.AIStreams(), EventDir: deps.EventDir, Notify: a.NotifyEvent, Logger: log, OnChange: a.NotifyAIStatus,
-			Objects: a.RecordObject, Violation: a.RecordViolation, People: a.People, Person: a.RecordPerson, Away: a.Away, Tracks: a.LiveTracks}
+			Objects: a.RecordObject, Violation: a.RecordViolation, People: a.People, Person: a.RecordPerson, Away: a.Away, Tracks: a.LiveTracks, Appear: a.FlowAppear, Plates: a.FlowTracks}
 		// A server has no app window to be closed: its AI always runs.
 		if c.Web.Addr == "" {
 			a.SetLocalClients(srv.LocalClients)
@@ -534,7 +538,7 @@ func backupSecrets(st *store.SQLite, v vault.Vault) func(context.Context) (map[s
 		if err != nil {
 			return nil, err
 		}
-		keys := []string{notify.VaultKey, notify.ZaloVaultKey, notify.WebhookURLKey, notify.WebhookSecretKey, people.VaultKey, backup.SiteVaultKey}
+		keys := []string{notify.VaultKey, notify.ZaloVaultKey, notify.WebhookURLKey, notify.WebhookSecretKey, people.VaultKey, store.SealKey, backup.SiteVaultKey}
 		for _, d := range ds {
 			keys = append(keys, "device/"+d.ID)
 		}

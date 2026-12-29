@@ -68,6 +68,15 @@ func TestCloudAI(t *testing.T) {
 	if err := call(c, rpc.MethodAICloudChecksSet, p, &got); err != nil || len(got.Checks) != 1 {
 		t.Fatalf("%+v %v", got, err)
 	}
+	// Not before AI is on for the camera.
+	time.Sleep(200 * time.Millisecond)
+	var early rpc.EventsListResult
+	if err := call(c, rpc.MethodEventsList, rpc.EventsListParams{Source: "ai", From: time.Now().Add(-time.Hour), To: time.Now().Add(time.Hour)}, &early); err != nil || len(early.Events) != 0 {
+		t.Fatalf("asked with AI off: %+v %v", early, err)
+	}
+	if err := call(c, rpc.MethodAISettingsSet, map[string]any{"deviceId": d.ID, "channel": 1, "enabled": true}, nil); err != nil {
+		t.Fatal(err)
+	}
 	now := time.Now()
 	var list rpc.EventsListResult
 	for i := 0; len(list.Events) == 0 && i < 200; i++ {

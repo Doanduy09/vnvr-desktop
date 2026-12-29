@@ -6,6 +6,8 @@ Bật AI cho một camera là dùng được ngay: VNVR nhận diện **người
 
 Mở **Giám sát › Camera**, bấm nút cài đặt AI của camera.
 
+Công tắc trên cùng bật AI cho camera này. Khi tắt, phần cài đặt bên dưới được ẩn nhưng vẫn giữ nguyên.
+
 1. Ba thẻ: cần phát hiện gì, vùng và đường đếm, quy tắc.
 2. Những gì camera báo. Bấm vào một mục để tắt hoặc bật lại.
 3. Model đang dùng. Muốn đổi thì chọn model khác ở đây.
@@ -13,7 +15,7 @@ Mở **Giám sát › Camera**, bấm nút cài đặt AI của camera.
 
 1. Gõ thứ bạn cần tìm, ví dụ "điện thoại" hoặc "chó".
 2. **Người và vật**: model trên máy theo dõi liên tục. Thứ nào chưa có model thì ghi **Từ chợ model** kèm dung lượng. Bấm vào để xem và cài, VNVR tự gắn model vào camera.
-3. **Tình huống**: AI online xem một ảnh theo chu kỳ và trả lời câu hỏi, ví dụ có ai đang ngủ không. Cần tài khoản ở dịch vụ đó.
+3. **Tình huống**: model của nhà cung cấp AI xem một ảnh theo chu kỳ và trả lời câu hỏi, ví dụ có ai đang ngủ không. Cần khoá API của nhà cung cấp đó.
 
 Xong thì bấm **Lưu**. Nhiều model chạy cùng lúc được trên một camera, tối đa 4 model và 4 câu hỏi.
 
@@ -28,13 +30,15 @@ Vật quá nhỏ, như điện thoại trên tay, cần bật thêm **Nhìn vậ
 
 Nếu bạn xoá vùng duy nhất của một model, model đó bị bỏ khỏi camera. Nó không tự chuyển sang xem toàn khung hình.
 
+Muốn VNVR tự làm gì đó khi phát hiện, như phát ra loa hoặc gửi Zalo: xem [Kịch bản](scenarios.md).
+
 ## Các model trên máy này
 
-**Giám sát › Model AI** liệt kê mọi model và số camera đang dùng.
+**Cài đặt › AI › Model trên máy** liệt kê mọi model và số camera đang dùng.
 
 1. **Thêm model** từ chợ, từ máy hoặc từ đường dẫn.
 2. **Cập nhật** khi chợ có bản mới. VNVR không tự cập nhật.
-3. **Thêm dịch vụ online**.
+3. Nhà cung cấp AI nằm ở **Cài đặt › AI › Nhà cung cấp AI**.
 
 Hai model có sẵn:
 
@@ -108,17 +112,17 @@ Gồm giấy phép, nguồn gốc, những gì model phát hiện và cách dùn
 
 Chợ chỉ nhận giấy phép cho dùng trong kinh doanh như Apache-2.0 hoặc MIT, không nhận AGPL, GPL hay phi thương mại. Yêu cầu đầy đủ nằm trong [hướng dẫn của chợ](https://github.com/vnvr-app/vnvr-market/blob/main/README.vi.md).
 
-## Hỏi AI online
+## Hỏi nhà cung cấp AI
 
-Một số tình huống khó train thành model: ngủ trong giờ làm, cửa để mở, người nằm dưới đất. AI online trả lời được bằng một câu hỏi. Nó **xem từng ảnh theo chu kỳ, không theo dõi video**, nên chuyện xảy ra giữa hai lần hỏi sẽ bị bỏ lỡ.
+Một số tình huống khó train thành model: ngủ trong giờ làm, cửa để mở, người nằm dưới đất. Model của nhà cung cấp AI như Claude hoặc Gemini trả lời được bằng một câu hỏi. Model này **xem từng ảnh theo chu kỳ, không theo dõi video**, nên chuyện xảy ra giữa hai lần hỏi sẽ bị bỏ lỡ.
 
-### Thêm dịch vụ
+### Thêm nhà cung cấp AI
 
-1. Chọn dịch vụ: **Claude**, **Google Gemini**, **OpenAI**, **OpenRouter**, **Google Cloud Vision**, hoặc máy chủ riêng tương thích OpenAI như Ollama và LM Studio.
-2. Dán khoá API. **Lấy khoá** mở đúng trang của dịch vụ. Khoá được khoá trên máy này.
+1. Chọn nhà cung cấp: **Claude**, **Google Gemini**, **OpenAI**, **OpenRouter**, **Google Cloud Vision**, hoặc máy chủ riêng tương thích OpenAI như Ollama và LM Studio.
+2. Dán khoá API. **Lấy khoá** mở đúng trang của nhà cung cấp. Khoá được khoá trên máy này.
 3. Số ảnh tối đa mỗi ngày, tính chung mọi camera. Hết số này thì VNVR dừng hỏi tới ngày hôm sau, để chi phí không vượt dự tính.
 
-Với Claude, bạn chọn thêm một trong ba model: Haiku rẻ nhất, Opus nhìn kỹ nhất và đắt nhất, Sonnet ở giữa. Dịch vụ khác thì nhập tên model đọc được ảnh.
+Với Claude, bạn chọn thêm một trong ba model: Haiku rẻ nhất, Opus nhìn kỹ nhất và đắt nhất, Sonnet ở giữa. Nhà cung cấp khác thì nhập tên model đọc được ảnh.
 
 Google Cloud Vision chỉ tìm vật theo tên tiếng Anh, không trả lời câu hỏi.
 
@@ -136,17 +140,17 @@ Câu trả lời "có" tạo một sự kiện kèm ảnh. Trong lúc câu trả
 
 ### Ảnh đi đâu
 
-Ảnh chỉ rời máy ở những camera và khung giờ bạn đặt câu hỏi. Dịch vụ giữ ảnh bao lâu và tính tiền thế nào là theo điều khoản của họ. Chọn chỉ một vùng thì chỉ phần đó được gửi. Các model chạy trên máy không gửi gì ra ngoài.
+Ảnh chỉ rời máy ở những camera và khung giờ bạn đặt câu hỏi. Tắt AI của camera thì câu hỏi của camera đó cũng dừng. Nhà cung cấp giữ ảnh bao lâu và tính tiền thế nào là theo điều khoản của họ. Chọn chỉ một vùng thì chỉ phần đó được gửi. Các model chạy trên máy không gửi gì ra ngoài.
 
 ## Máy chạy được bao nhiêu
 
-Mỗi model trên mỗi camera tính là một phần tải: camera có 2 model được tính như 2 camera. Trang **Giám sát** cảnh báo khi vượt mức máy nên chạy. Model chỉ tìm thứ khác người và xe được chạy khoảng 2 đến 3 lần mỗi giây để giảm tải. Câu hỏi online gần như không tốn sức máy.
+Mỗi model trên mỗi camera tính là một phần tải: camera có 2 model được tính như 2 camera. Trang **Giám sát** cảnh báo khi vượt mức máy nên chạy. Model chỉ tìm thứ khác người và xe được chạy khoảng 2 đến 3 lần mỗi giây để giảm tải. Câu hỏi gửi nhà cung cấp AI gần như không tốn sức máy.
 
 Nếu một model hỏng hoặc trả lời chậm, các model khác vẫn chạy. Lỗi hiện dưới tên camera, và VNVR tự thử lại.
 
 ## Xoá model
 
-Bấm thùng rác ở **Giám sát › Model AI**. Model đang là mặc định hoặc đang được camera dùng thì phải chọn model khác ở đó trước. Sự kiện và ảnh cũ được giữ lại.
+Bấm thùng rác ở **Cài đặt › AI › Model trên máy**. Model đang là mặc định hoặc đang được camera dùng thì phải chọn model khác ở đó trước. Sự kiện và ảnh cũ được giữ lại.
 
 ## Khi gặp lỗi
 
@@ -154,6 +158,6 @@ Bấm thùng rác ở **Giám sát › Model AI**. Model đang là mặc định
 |---|---|
 | Không mở được chợ | Kiểm tra internet. VNVR vẫn hiện danh sách lần trước. |
 | Model không nạp được | Đọc lý do trong thông báo. Thường là sai `format`, sai kích thước ảnh vào hoặc thiếu nhãn. |
-| Dịch vụ từ chối, mã 401 hoặc 403 | Khoá sai hoặc hết hạn. Bấm **Thay đổi** ở dịch vụ và dán khoá mới. |
+| Nhà cung cấp AI từ chối, mã 401 hoặc 403 | Khoá sai hoặc hết hạn. Bấm **Thay đổi** ở nhà cung cấp và dán khoá mới. |
 | Hết số ảnh trong ngày | Hỏi thưa hơn, thu hẹp giờ, hoặc tăng số ảnh tối đa. |
 | Báo nhầm nhiều | Hạ **Độ nhạy**, giới hạn vào một vùng, hoặc viết câu hỏi cụ thể hơn. |

@@ -59,7 +59,7 @@
       <div class="vn-field" class:vn-field--error={urlBad}>
         <label for="ai-http-url">{t('Address')}</label>
         <input id="ai-http-url" class="vn-input vn-input--mono" bind:value={url} spellcheck="false" autocomplete="off" placeholder="http://192.168.1.50:32168/v1/vision/detection" disabled={busy} />
-        {#if urlBad}<span class="vn-field__help">{t('Use an address on this computer or your local network. For an online AI, choose one of the services instead.')}</span>{/if}
+        {#if urlBad}<span class="vn-field__help">{t('Use an address on this computer or your local network. For an AI on the internet, choose one of the providers instead.')}</span>{/if}
       </div>
     </div>
 

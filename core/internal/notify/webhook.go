@@ -35,16 +35,33 @@ const (
 
 // WebhookPayload is the body of every webhook call.
 type WebhookPayload struct {
-	Type    string         `json:"type"` // "vnvr.alert", "vnvr.scan", "vnvr.person", "vnvr.vehicle" or "vnvr.test"
+	Type    string         `json:"type"` // "vnvr.alert", "vnvr.scan", "vnvr.person", "vnvr.vehicle", "vnvr.scenario" or "vnvr.test"
 	Version int            `json:"version"`
 	Event   *WebhookEvent  `json:"event,omitempty"`
 	Scan    *WebhookScan   `json:"scan,omitempty"`
 	Person  *WebhookPerson `json:"person,omitempty"`
 	// Vehicle is set for "vnvr.vehicle".
 	Vehicle *WebhookVehicle `json:"vehicle,omitempty"`
-	Text    string          `json:"text"`
+	// Scenario is set for "vnvr.scenario".
+	Scenario *WebhookScenario `json:"scenario,omitempty"`
+	Text     string           `json:"text"`
 	// Picture is the event's JPEG, base64, when it has one.
 	Picture string `json:"picture,omitempty"`
+}
+
+// WebhookScenario describes what a scenario tells another system
+// ("vnvr.scenario").
+type WebhookScenario struct {
+	ID       string    `json:"id"`
+	Name     string    `json:"name"`
+	DeviceID string    `json:"deviceId"`
+	Channel  int       `json:"channel"`
+	Camera   string    `json:"camera"`
+	At       time.Time `json:"at"`
+	// Speak is set when Text is to be read aloud on a speaker, Volume in
+	// percent.
+	Speak  bool `json:"speak,omitempty"`
+	Volume int  `json:"volume,omitempty"`
 }
 
 // WebhookPerson describes somebody recognised ("vnvr.person").

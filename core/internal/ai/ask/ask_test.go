@@ -45,12 +45,12 @@ func TestChat(t *testing.T) {
 		"no schema":   {replies: []reply{{400, `{"error":{"message":"response_format"}}`}, {200, chatSays(`{"answer":"unsure","reason":"dark"}`)}}, want: Answer{Unsure, "dark"}},
 		"prose":       {replies: []reply{{200, chatSays("I think so")}}, err: "The model did not answer in the expected form. Try another model."},
 		"maybe":       {replies: []reply{{200, chatSays(`{"answer":"maybe"}`)}}, err: "The model did not answer in the expected form. Try another model."},
-		"no choices":  {replies: []reply{{200, `{"choices":[]}`}}, err: "The service gave no answer."},
-		"html":        {replies: []reply{{200, `<html>`}}, err: "The service gave no answer."},
-		"bad key":     {replies: []reply{{401, `{"error":{"message":"Incorrect key ` + key + `"}}`}}, err: "The service refused: 401 Incorrect key …", refused: true},
-		"gemini list": {replies: []reply{{403, `[{"error":{"message":"denied"}}]`}}, err: "The service refused: 403 denied", refused: true},
-		"busy":        {replies: []reply{{429, `{"error":{"message":"slow down"}}`}}, err: "The service refused: 429 slow down"},
-		"redirect":    {replies: []reply{{302, ``}}, err: "The service refused: 302"},
+		"no choices":  {replies: []reply{{200, `{"choices":[]}`}}, err: "The AI provider gave no answer."},
+		"html":        {replies: []reply{{200, `<html>`}}, err: "The AI provider gave no answer."},
+		"bad key":     {replies: []reply{{401, `{"error":{"message":"Incorrect key ` + key + `"}}`}}, err: "The AI provider refused: 401 Incorrect key …", refused: true},
+		"gemini list": {replies: []reply{{403, `[{"error":{"message":"denied"}}]`}}, err: "The AI provider refused: 403 denied", refused: true},
+		"busy":        {replies: []reply{{429, `{"error":{"message":"slow down"}}`}}, err: "The AI provider refused: 429 slow down"},
+		"redirect":    {replies: []reply{{302, ``}}, err: "The AI provider refused: 302"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			n := 0
@@ -104,8 +104,8 @@ func TestClaude(t *testing.T) {
 		"declined":  {[]int{200}, []string{`{"stop_reason":"refusal","content":[]}`}, Answer{}, "The model declined to look at this picture.", false},
 		"cut":       {[]int{200}, []string{says("max_tokens", yes)}, Answer{}, "The model did not answer in the expected form. Try another model.", false},
 		"schema":    {[]int{200}, []string{says("schema_enforcement_failed", yes)}, Answer{}, "The model did not answer in the expected form. Try another model.", false},
-		"bad key":   {[]int{401}, []string{`{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key ` + key + `"}}`}, Answer{}, "The service refused: 401 invalid x-api-key …", true},
-		"busy":      {[]int{529}, []string{`{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}`}, Answer{}, "The service refused: 529 Overloaded", false},
+		"bad key":   {[]int{401}, []string{`{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key ` + key + `"}}`}, Answer{}, "The AI provider refused: 401 invalid x-api-key …", true},
+		"busy":      {[]int{529}, []string{`{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}`}, Answer{}, "The AI provider refused: 529 Overloaded", false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			n := 0
@@ -165,7 +165,7 @@ func TestVision(t *testing.T) {
 		}
 	}
 	body = `{"responses":[{"error":{"message":"Bad image"}}]}`
-	if _, err := c.Ask(context.Background(), Service{Kind: KindVision}, "k", []byte("J"), "Dog"); err == nil || err.Error() != "The service refused: Bad image" {
+	if _, err := c.Ask(context.Background(), Service{Kind: KindVision}, "k", []byte("J"), "Dog"); err == nil || err.Error() != "The AI provider refused: Bad image" {
 		t.Error(err)
 	}
 }
@@ -223,6 +223,7 @@ type bench struct {
 	asked  atomic.Int64
 	clock  atomic.Int64
 	paused atomic.Bool
+	off    atomic.Bool
 	gone   atomic.Bool
 	noZone atomic.Bool
 	begun  atomic.Int64
@@ -273,6 +274,7 @@ func newBench(t *testing.T) *bench {
 		},
 		Zone:   func(context.Context, string, int, string) (zone.Zone, bool) { return zone.Zone{}, !b.noZone.Load() },
 		Paused: func(context.Context) bool { return b.paused.Load() },
+		On:     func(context.Context, string, int) bool { return !b.off.Load() },
 		Begin:  func(context.Context, Check, []byte, time.Time) int64 { return b.begun.Add(1) },
 		End:    func(context.Context, int64, time.Time) { b.ended.Add(1) }})
 	return b
@@ -428,7 +430,7 @@ func TestServices(t *testing.T) {
 	// Another kind of service never gets this one's key.
 	x := l[0]
 	x.Kind = KindGemini
-	if _, err := b.PutService(ctx, x, ""); err == nil || err.Error() != "Enter the service's API key." {
+	if _, err := b.PutService(ctx, x, ""); err == nil || err.Error() != "Enter the provider's API key." {
 		t.Fatal(err)
 	}
 	x = l[0]
@@ -463,5 +465,26 @@ func TestStopEndsEvents(t *testing.T) {
 	b.Stop()
 	if b.begun.Load() != 1 || b.ended.Load() != 1 {
 		t.Fatalf("begun %d ended %d", b.begun.Load(), b.ended.Load())
+	}
+}
+
+// With AI off on the camera nothing is asked and an open event ends.
+func TestCameraOff(t *testing.T) {
+	b := newBench(t)
+	b.setup(t, 100, Check{})
+	b.answer = "yes"
+	b.tick(time.Minute)
+	if b.asked.Load() != 1 || b.begun.Load() != 1 {
+		t.Fatalf("asked %d begun %d", b.asked.Load(), b.begun.Load())
+	}
+	b.off.Store(true)
+	b.tick(time.Hour)
+	if b.asked.Load() != 1 || b.ended.Load() != 1 {
+		t.Fatalf("off: asked %d ended %d", b.asked.Load(), b.ended.Load())
+	}
+	b.off.Store(false)
+	b.tick(time.Minute)
+	if b.asked.Load() != 2 {
+		t.Fatalf("on again: asked %d", b.asked.Load())
 	}
 }

@@ -31,6 +31,7 @@ const (
 	// KindVehiclePass: a vehicle went in or out, or stays too long (params
 	// event, plate, gate, vehicle, unknown, at).
 	KindVehiclePass      = "vehicle.pass"
+	KindScenario         = "scenario" // what a scenario of the user's says
 	KindUpdateAvailable  = "update.available"
 	KindUpdateInstalled  = "update.installed"
 	KindUpdateFailed     = "update.failed"

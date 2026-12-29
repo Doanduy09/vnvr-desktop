@@ -1,6 +1,6 @@
 <script lang="ts">
   // "What should this camera detect?" Things models know, on this computer or
-  // in the market, and situations an online AI can be asked about.
+  // in the market, and situations an AI provider can be asked about.
   import { t } from '../lib/i18n.svelte.ts';
   import { app } from '../lib/app.svelte.ts';
   import { modelName } from '../lib/ai-text.ts';
@@ -28,7 +28,7 @@
     plates: boolean;
     /** How many questions the camera has. */
     asked: number;
-    /** The core knows online services. */
+    /** The core knows AI providers. */
     online: boolean;
     full: boolean;
     onclose: () => void;
@@ -76,7 +76,7 @@
       </section>
     {/if}
     {#if online}
-      <section><h3>{t('Situations')}</h3><span class="pi-note">{asked >= MAX_CHECKS ? t('A camera can have up to {max} questions.', { max: MAX_CHECKS }) : t('An online AI such as Claude or Gemini looks at a still picture from time to time. You need an account there.')}</span>
+      <section><h3>{t('Situations')}</h3><span class="pi-note">{asked >= MAX_CHECKS ? t('A camera can have up to {max} questions.', { max: MAX_CHECKS }) : t('A model of an AI provider, such as Claude or Gemini, looks at a still picture from time to time. You need an API key of that provider.')}</span>
         <div class="pi-grid">
           {#each asks as p (p.id)}<button type="button" class="pi-item" disabled={asked >= MAX_CHECKS} onclick={() => onask(p)}><b>{p.name}</b><CloudIcon /><span>{p.question}</span></button>{/each}
           <button type="button" class="pi-item" disabled={asked >= MAX_CHECKS} onclick={() => onask(q ? { id: 'own', name: query.trim().slice(0, 40), question: '' } : null)}>

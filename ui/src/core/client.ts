@@ -2,6 +2,13 @@
 // the Tauri shell (src/core/tauri.ts) or the mock core (src/core/mock).
 
 import {
+  type Flow,
+  type FlowCam,
+  type FlowProgress,
+  type FlowRun,
+  type FlowsList,
+  type FlowState,
+  type FlowStep,
   type HandoverCode,
   type HandoverPreview,
   type HandoverResult,
@@ -892,6 +899,51 @@ export class CoreClient {
       if (n.method === 'ai.people.changed') fn();
     });
   }
+  // ---- Scenarios ----
+  flows(): Promise<FlowsList> {
+    return this.call('flows.list', {});
+  }
+  /** accept: the user agreed to what an active scenario sends out. */
+  saveFlow(flow: Flow, accept = false): Promise<FlowState> {
+    return this.call('flows.save', { flow, accept });
+  }
+  turnFlow(id: string, on: boolean, accept = false): Promise<FlowState> {
+    return this.call('flows.turn', { id, on, accept });
+  }
+  async removeFlow(id: string): Promise<void> {
+    await this.call('flows.remove', { id });
+  }
+  /** The last runs, newest first. */
+  async flowRuns(id: string): Promise<FlowRun[]> {
+    return (await this.call('flows.runs', { id })).runs ?? [];
+  }
+  /** The way a run would take; nothing is sent or played. */
+  async tryFlow(flow: Flow, event: string, answers: Record<string, string>): Promise<FlowStep[]> {
+    return (await this.call('flows.try', { flow, event, answers })).steps ?? [];
+  }
+  /** Reads a sentence aloud on the computer VNVR runs on. */
+  async speakTest(text: string, volume: number): Promise<void> {
+    await this.call('flows.speak', { text, volume });
+  }
+  /** Runs it once now, for real, on or off; accept: the user agreed to what it sends out. The id of the run. */
+  async runFlow(flow: Flow, event: string, cam: FlowCam | undefined, plate: string, accept: boolean): Promise<number> {
+    return (await this.call('flows.run', { flow, event, cam, plate, accept })).run;
+  }
+  async stopFlow(run: number): Promise<void> {
+    await this.call('flows.stop', { run });
+  }
+  onFlowProgress(fn: (p: FlowProgress) => void): () => void {
+    return this.transport.subscribe((n) => {
+      if (n.method === 'flows.progress') fn(n.params);
+    });
+  }
+  /** A scenario ran or changed; its id. */
+  onFlows(fn: (id: string) => void): () => void {
+    return this.transport.subscribe((n) => {
+      if (n.method === 'flows.changed') fn(n.params.id);
+    });
+  }
+
   /** The vehicle log changed (a pass, an edit). */
   onGates(fn: () => void): () => void {
     return this.transport.subscribe((n) => {

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Models & plugins: the built-in model, model packs and HTTP plugins. One is
+  // Settings › AI: the built-in model, model packs and HTTP plugins. One is
   // the default; a camera can use others (AIModelsEditor).
   import { t } from '../lib/i18n.svelte.ts';
   import { app } from '../lib/app.svelte.ts';
@@ -19,6 +19,8 @@
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
 
   interface Props {
+    /** The models on this computer, or the AI providers. */
+    part?: 'models' | 'online';
     /** The detector in use (from ai.status). */
     active: string | undefined;
     /** The built-in model file that runs (from ai.status). */
@@ -28,7 +30,7 @@
     /** A new status after switching detector. */
     onstatus: (s: AIStatus) => void;
   }
-  let { active, model, cameras = {}, onstatus }: Props = $props();
+  let { part = 'models', active, model, cameras = {}, onstatus }: Props = $props();
 
   let list = $state<AIDetector[]>([]);
   let listActive = $state('');
@@ -125,10 +127,11 @@
   };
 </script>
 
+{#if part === 'models'}
 <section class="vn-section">
   <div class="vn-section__head">
     <Boxes class="vn-ico--lg" />
-    <h2>{t('Models & plugins')}</h2>
+    <h2>{t('Models on this computer')}</h2>
     <span class="app-spacer"></span>
     <button class="vn-btn vn-btn--primary" onclick={() => (adding = { from: 'market' })}><Plus />{t('Add a model')}</button>
   </div>
@@ -182,8 +185,9 @@
     <p class="app-ai-small">{t('These models look at the video on this computer or your local network; it is not sent to the internet.')}</p>
   </div>
 </section>
-
+{:else}
 <AICloudServices version={services} onadd={() => (adding = { from: 'service' })} />
+{/if}
 <AIAddModelDialog open={!!adding} from={adding?.from} model={adding?.model} onclose={() => (adding = null)} onadded={(d, u) => void added(d, u)} onservice={() => services++} />
 
 <Dialog open={!!removing} size="sm" title={t('Remove {name}?', { name: removing?.name ?? '' })} onclose={() => (removing = null)}>

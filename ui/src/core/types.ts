@@ -1062,6 +1062,15 @@ export interface Methods {
   'backup.fetch': [{ kind: BackupDriveKind; id: string }, { path: string }];
   'ai.vehicles.export': [{ format?: ExportFormat; labels?: string[]; template?: boolean }, ExportFile];
   'ai.vehicles.parse': [{ name: string; data: string }, { rows: (Omit<FleetVehicle, 'id' | 'created'> & { line: number })[]; bad?: number[]; header?: boolean }];
+  'flows.list': [Record<string, never>, FlowsList];
+  'flows.save': [{ flow: Flow; accept?: boolean }, FlowState];
+  'flows.turn': [{ id: string; on: boolean; accept?: boolean }, FlowState];
+  'flows.remove': [{ id: string }, Record<string, never>];
+  'flows.runs': [{ id: string }, { runs: FlowRun[] }];
+  'flows.try': [{ flow: Flow; event?: string; answers?: Record<string, string> }, { steps: FlowStep[] }];
+  'flows.speak': [{ text: string; volume: number }, Record<string, never>];
+  'flows.run': [{ flow: Flow; event?: string; cam?: FlowCam; plate?: string; accept?: boolean }, { run: number }];
+  'flows.stop': [{ run: number }, Record<string, never>];
   'ai.vehicles.list': [{ query?: string }, { vehicles: FleetVehicle[] }];
   'ai.vehicles.set': [{ vehicles: Omit<FleetVehicle, 'id' | 'created'>[] }, { added: number; updated: number }];
   'ai.vehicles.delete': [{ id: number }, Record<string, never>];
@@ -1348,6 +1357,8 @@ export interface Notifications {
   'ai.gates.changed': Record<string, never>;
   'ai.plates.changed': Record<string, never>;
   'ai.people.changed': Record<string, never>;
+  'flows.changed': { id: string };
+  'flows.progress': FlowProgress;
   'backup.status': BackupInfo;
   'backup.signInFailed': { kind: BackupDriveKind; error: string };
   'tools.speed': ToolsSpeedState;
@@ -1393,6 +1404,8 @@ export type Notification =
   | { method: 'ai.gates.changed'; params: Record<string, never> }
   | { method: 'ai.plates.changed'; params: Record<string, never> }
   | { method: 'ai.people.changed'; params: Record<string, never> }
+  | { method: 'flows.changed'; params: { id: string } }
+  | { method: 'flows.progress'; params: FlowProgress }
   | { method: 'handover.receive.changed'; params: Record<string, never> };
 
 /** Error codes. `message` is always an English sentence usable as a t() key. */
@@ -2670,4 +2683,133 @@ export interface HandoverResult {
   changed: number;
   removed: number;
   needPassword: string[];
+}
+
+// ---- Scenarios (flows.*, docs/reference/scenarios.md) ----
+export type FlowNodeType =
+  | 'start' | 'see' | 'behave' | 'plate' | 'device' | 'clock' | 'face' | 'ask' | 'list' | 'hours'
+  | 'snap' | 'zalo' | 'tele' | 'notice' | 'hook' | 'mark' | 'speak' | 'end';
+export interface FlowCam {
+  device: string;
+  channel: number;
+}
+/** Settings of a block; each type uses its own fields. */
+export interface FlowCfg {
+  cams?: FlowCam[];
+  /** Seconds between two runs on one camera. */
+  rest?: number;
+  busy?: 'skip' | 'queue' | 'both';
+  /** "HH:MM"; both empty: all day. */
+  from?: string;
+  to?: string;
+  /** person, vehicle (any) or a class of an own model. */
+  class?: string;
+  zone?: string;
+  hold?: number;
+  rule?: string;
+  kind?: 'loss' | 'tamper' | 'motion';
+  every?: number;
+  /** Ids of saved people; empty: everybody saved. */
+  people?: string[];
+  wait?: number;
+  service?: string;
+  question?: string;
+  fail?: 'yes' | 'no' | 'unsure';
+  group?: string;
+  cam?: FlowCam;
+  object?: boolean;
+  /** Empty: every linked chat. */
+  chats?: string[];
+  /** May hold {camera} {time} {person} {plate} {answer}. */
+  text?: string;
+  picture?: boolean;
+  loud?: boolean;
+  url?: string;
+  label?: string;
+  where?: 'computer' | 'remote';
+  volume?: number;
+}
+export interface FlowNode {
+  id: string;
+  type: FlowNodeType;
+  /** Its centre, and its top. */
+  x: number;
+  y: number;
+  cfg: FlowCfg;
+  /** Switched off by the user: an event starts nothing, another block is passed over. */
+  off?: boolean;
+}
+export interface FlowEdge {
+  id: string;
+  from: string;
+  port: string;
+  to: string;
+}
+export interface Flow {
+  /** '' for one not saved yet. */
+  id: string;
+  name: string;
+  icon?: string;
+  on: boolean;
+  nodes: FlowNode[];
+  edges: FlowEdge[];
+  updated?: string;
+}
+export interface FlowProblem {
+  node?: string;
+  code: 'no_camera' | 'no_event' | 'not_an_event' | 'event_inside' | 'unreachable' | 'empty' | 'zone_many_cameras' | 'event_off' | 'no_action' | 'open_branch';
+  field?: string;
+  port?: string;
+  warning?: boolean;
+}
+/** Something a camera lacks for the scenario to work there; 'module': class is switched off on the whole computer. */
+export interface FlowNeed {
+  cam: FlowCam;
+  node: string;
+  what: 'ai' | 'model' | 'kind' | 'rule' | 'plates' | 'people' | 'camera' | 'module';
+  class?: string;
+  rule?: string;
+}
+export interface FlowStep {
+  node: string;
+  port?: string;
+  note?: string;
+  error?: string;
+  /** The block is switched off. */
+  skip?: boolean;
+  /** Since the run began. */
+  ms: number;
+}
+export interface FlowRun {
+  id: number;
+  flow: string;
+  at: string;
+  cam: FlowCam;
+  steps: FlowStep[];
+  done: boolean;
+  /** Run by hand. */
+  test?: boolean;
+}
+/** A run under way: node begins, step ended, or (end) all is over; done: it was not stopped. */
+export interface FlowProgress {
+  run: number;
+  flow: string;
+  cam: FlowCam;
+  test?: boolean;
+  node?: string;
+  step?: FlowStep;
+  end?: boolean;
+  done?: boolean;
+}
+export interface FlowState extends Flow {
+  problems: FlowProblem[];
+  needs: FlowNeed[];
+  sends: ('ask' | 'zalo' | 'tele' | 'hook' | 'speak')[];
+  lastRun?: FlowRun;
+}
+export interface FlowsList {
+  flows: FlowState[];
+  paused: boolean;
+  /** These and the AI settings are encrypted on the disk. */
+  sealed: boolean;
 }

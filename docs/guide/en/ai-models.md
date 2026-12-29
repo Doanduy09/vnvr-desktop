@@ -6,6 +6,8 @@ Turn on AI for a camera and it works straight away: VNVR detects **people and ve
 
 Open **Monitoring › Cameras** and click the camera's AI settings button.
 
+The switch at the top turns AI on for this camera. While it is off, the settings below are hidden but kept.
+
 1. Three tabs: what to detect, zones and counting lines, rules.
 2. What the camera reports. Click one to turn it off or on again.
 3. The model in use. Choose another one here to change it.
@@ -13,7 +15,7 @@ Open **Monitoring › Cameras** and click the camera's AI settings button.
 
 1. Type what you are looking for, such as "phone" or "dog".
 2. **Things**: a model on this computer watches all the time. When no model here knows it, the item says **From the market** and its size. Click it to read about the model and install it; VNVR adds it to the camera.
-3. **Situations**: an online AI looks at a picture from time to time and answers a question, such as whether someone is asleep. You need an account there.
+3. **Situations**: a model of an AI provider looks at a picture from time to time and answers a question, such as whether someone is asleep. You need an API key of that provider.
 
 Then click **Save**. Several models can run at once on one camera: up to 4 models and 4 questions.
 
@@ -28,13 +30,15 @@ Very small things, such as a phone in a hand, also need **Look for small things*
 
 If you delete a model's only zone, the model is removed from the camera. It does not start watching the whole picture by itself.
 
+To have VNVR do something when it detects, such as play on a speaker or send a message, see [Scenarios](scenarios.md).
+
 ## The models on this computer
 
-**Monitoring › AI models** lists every model and how many cameras use it.
+**Settings › AI › Models on this computer** lists every model and how many cameras use it.
 
 1. **Add a model** from the market, this computer or a link.
 2. **Update** when the market has a new version. VNVR does not update by itself.
-3. **Add an online service**.
+3. AI providers are in **Settings › AI › AI providers**.
 
 Two models are built in:
 
@@ -108,17 +112,17 @@ That covers their licence, where they come from, what they detect and what is do
 
 The market takes licences that allow business use, such as Apache-2.0 or MIT, not AGPL, GPL or non-commercial ones. The full requirements are in the [market's guide](https://github.com/vnvr-app/vnvr-market#readme).
 
-## Ask an online AI
+## Ask an AI provider
 
-Some situations are hard to train a model for: asleep at work, a door left open, someone lying on the floor. An online AI can answer a question about them. It **looks at single pictures from time to time and does not watch the video**, so anything between two questions is missed.
+Some situations are hard to train a model for: asleep at work, a door left open, someone lying on the floor. The model of an AI provider, such as Claude or Gemini, can answer a question about them. It **looks at single pictures from time to time and does not watch the video**, so anything between two questions is missed.
 
-### Add a service
+### Add an AI provider
 
-1. Choose the service: **Claude**, **Google Gemini**, **OpenAI**, **OpenRouter**, **Google Cloud Vision**, or a server of your own that speaks the OpenAI API, such as Ollama or LM Studio.
-2. Paste the API key. **Get a key** opens the right page of the service. The key is kept locked on this computer.
+1. Choose the provider: **Claude**, **Google Gemini**, **OpenAI**, **OpenRouter**, **Google Cloud Vision**, or a server of your own that speaks the OpenAI API, such as Ollama or LM Studio.
+2. Paste the API key. **Get a key** opens the right page of the provider. The key is kept locked on this computer.
 3. The most pictures a day, for all cameras together. After that VNVR stops asking until the next day, so the cost stays within what you planned.
 
-For Claude you also choose one of three models: Haiku costs least, Opus sees the most and costs the most, Sonnet is in between. For other services, enter the name of a model that can read pictures.
+For Claude you also choose one of three models: Haiku costs least, Opus sees the most and costs the most, Sonnet is in between. For other providers, enter the name of a model that can read pictures.
 
 Google Cloud Vision only finds objects by their English names; it does not answer questions.
 
@@ -136,17 +140,17 @@ A "yes" becomes an event with its picture. While the answer stays "yes", no new 
 
 ### Where pictures go
 
-Pictures leave the computer only for the cameras and hours you ask about. How long the service keeps them and what it charges is in its own terms. If you choose one zone, only that part is sent. Models on this computer send nothing out.
+Pictures leave the computer only for the cameras and hours you ask about. Turning AI off for a camera also stops its questions. How long the provider keeps them and what it charges is in its own terms. If you choose one zone, only that part is sent. Models on this computer send nothing out.
 
 ## How much a computer can run
 
-Each model on each camera counts: a camera with 2 models counts as 2 cameras. The **Monitoring** page warns when that is more than the computer is expected to handle. Models that look only for things other than people and vehicles run about 2 to 3 times a second, to save work. Online questions take almost nothing.
+Each model on each camera counts: a camera with 2 models counts as 2 cameras. The **Monitoring** page warns when that is more than the computer is expected to handle. Models that look only for things other than people and vehicles run about 2 to 3 times a second, to save work. Questions to an AI provider take almost nothing.
 
 If a model fails or answers slowly, the others go on. The error is shown under the camera's name and VNVR tries again by itself.
 
 ## Remove a model
 
-Click the bin in **Monitoring › AI models**. If the model is the default or a camera uses it, choose another one there first. Past events and their pictures are kept.
+Click the bin in **Settings › AI › Models on this computer**. If the model is the default or a camera uses it, choose another one there first. Past events and their pictures are kept.
 
 ## When something goes wrong
 
@@ -154,6 +158,6 @@ Click the bin in **Monitoring › AI models**. If the model is the default or a 
 |---|---|
 | The market cannot be reached | Check the internet connection. VNVR still shows the last list. |
 | A model does not load | Read the reason shown. It is usually a wrong `format`, a wrong input size or missing labels. |
-| The service refused, 401 or 403 | The key is wrong or expired. Click **Change** at the service and paste a new one. |
+| The AI provider refused, 401 or 403 | The key is wrong or expired. Click **Change** at the provider and paste a new one. |
 | The day's pictures are used up | Ask less often, narrow the hours, or raise the daily maximum. |
 | Many false alarms | Lower **Sensitivity**, limit it to a zone, or make the question more exact. |

@@ -433,6 +433,17 @@ func absInt(n int) int {
 	return n
 }
 
+// Listed reports whether a plate, as read, is a vehicle of the list; group
+// narrows it to one group.
+func (s *Store) Listed(ctx context.Context, text, group string) (bool, error) {
+	l, err := s.Vehicles(ctx, "")
+	if err != nil {
+		return false, err
+	}
+	v := vehicleFor(l, plate.Normalize(text), nil)
+	return v != nil && (group == "" || strings.EqualFold(v.Group, group)), nil
+}
+
 // ---- passes ----
 
 // Record applies one lane pass to every enabled gate that has the camera as

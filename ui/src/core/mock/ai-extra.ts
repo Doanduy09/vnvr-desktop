@@ -52,23 +52,23 @@ export class MockAIExtra {
       },
       'ai.cloud.list': () => this.list(),
       'ai.cloud.service.set': async (p: AICloudServiceParams) => {
-        if (!p?.accept) throw bad('Confirm that pictures may be sent to this service.');
+        if (!p?.accept) throw bad('Confirm that pictures may be sent to this AI provider.');
         const old = this.services.find((s) => s.id === p.id);
-        if (!p.key && p.kind !== 'custom' && !(old?.kind === p.kind)) throw bad("Enter the service's API key.");
+        if (!p.key && p.kind !== 'custom' && !(old?.kind === p.kind)) throw bad("Enter the provider's API key.");
         await this.deps.slow(900);
-        if (p.key === 'bad') throw bad('The service refused: {error}', { error: '401 Incorrect API key provided' });
+        if (p.key === 'bad') throw bad('The AI provider refused: {error}', { error: '401 Incorrect API key provided' });
         const s: AICloudService = { id: old?.id ?? `s${this.services.length + 1}`, kind: p.kind, name: p.name, url: p.url, model: p.model, dailyMax: p.dailyMax, hasKey: !!p.key || !!old?.hasKey, today: old?.today ?? 0 };
         this.services = old ? this.services.map((x) => (x.id === s.id ? s : x)) : [...this.services, s];
         return this.list();
       },
       'ai.cloud.service.remove': (p: { id: string }) => {
-        if (this.checks.some((c) => c.service === p.id)) throw bad('A camera still uses this service. Remove its checks first.');
+        if (this.checks.some((c) => c.service === p.id)) throw bad('A camera still uses this AI provider. Remove its questions first.');
         this.services = this.services.filter((s) => s.id !== p.id);
         return this.list();
       },
       'ai.cloud.checks.set': (p: { deviceId: string; channel: number; checks: AICloudCheck[]; accept?: boolean }) => {
-        if (p.checks.length && !p.accept) throw bad('Confirm that pictures may be sent to this service.');
-        if (p.checks.some((c) => !this.services.some((s) => s.id === c.service))) throw bad('Choose a service.');
+        if (p.checks.length && !p.accept) throw bad('Confirm that pictures may be sent to this AI provider.');
+        if (p.checks.some((c) => !this.services.some((s) => s.id === c.service))) throw bad('Choose an AI provider.');
         const old = this.checks;
         this.checks = [
           ...old.filter((c) => c.deviceId !== p.deviceId || c.channel !== p.channel),
@@ -77,11 +77,15 @@ export class MockAIExtra {
         return this.list();
       },
       'ai.cloud.checks.test': async (p: { accept?: boolean }) => {
-        if (!p.accept) throw bad('Confirm that pictures may be sent to this service.');
+        if (!p.accept) throw bad('Confirm that pictures may be sent to this AI provider.');
         await this.deps.slow(1100);
         return { answer: 'no', reason: say('Nobody is holding a phone', 'Không thấy ai cầm điện thoại'), ms: 1240 };
       },
     };
+  }
+
+  get serviceList(): readonly AICloudService[] {
+    return this.services;
   }
 
   private list(): AICloud {

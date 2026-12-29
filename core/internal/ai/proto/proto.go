@@ -163,6 +163,10 @@ const (
 	// FaceFound, FaceEyes, FaceTurn). The core keeps it in memory for a
 	// short while, to tell the user why nobody was named.
 	TypePasser = "passer"
+	// TypeStranger is a TypePasser told while the person is still in view,
+	// after enough clear faces that nobody enrolled is like; TypePerson or
+	// TypePasser may still follow. At most one per track.
+	TypeStranger = "stranger"
 	// TypeEmbedding answers Hello.Embed, in Embedding.
 	TypeEmbedding = "embedding"
 	// TypeFrame (Hello.Lab only) is one analysed frame's tracks, in Frame.
