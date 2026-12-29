@@ -88,6 +88,9 @@ const (
 	// CapAIObjects: the Hub answers ai.objects.list (people and vehicles
 	// with colours and thumbs) to remote clients with PermSearch.
 	CapAIObjects = "ai-objects"
+	// CapPhoneCamera: a phone with PermDevices can send its own camera to the
+	// Hub (phonecam.*).
+	CapPhoneCamera = "phone-camera"
 )
 
 // Remote notifications sent by the Hub on the rpc channel, besides the

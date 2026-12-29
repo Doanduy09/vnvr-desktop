@@ -30,6 +30,8 @@ export const VENDOR_LABELS: Record<Vendor, string> = {
   dahua: 'Dahua',
   onvif: 'ONVIF',
   rtsp: 'RTSP',
+  webcam: 'Capture device',
+  phone: 'Phone',
 };
 
 /** Prefills the form from a discovery result. */
@@ -235,18 +237,23 @@ export function toCloudParams(f: DeviceForm, provider: CloudProvider = CLOUD_PRO
 }
 
 /** Where a device is reached, for lists: its address, or which cloud (translated with tr). */
-export function deviceAddress(d: Pick<Device, 'host' | 'port' | 'link'>, tr: (key: string) => string): { text: string; cloud: boolean } {
+export function deviceAddress(d: Pick<Device, 'host' | 'port' | 'link'> & { info?: Pick<Device['info'], 'vendor'> }, tr: (key: string) => string): { text: string; cloud: boolean } {
   const cloud = d.link ? cloudProvider(d.link) : undefined;
   if (cloud) return { text: tr(cloud.via), cloud: true };
   if (d.link) return { text: tr(t('Via vendor cloud')), cloud: true };
+  if (d.info?.vendor === 'webcam') return { text: tr(t('This computer')), cloud: true };
+  if (d.info?.vendor === 'phone') return { text: tr(t('Paired phone')), cloud: true };
   return { text: `${d.host}${d.port && d.port !== 80 ? `:${d.port}` : ''}`, cloud: false };
 }
 
 // ---- Editing a device (devices.update) ----
 
+/** Part of this computer or of a paired phone: no address, no login. */
+export const isAttached = (v: Vendor): boolean => v === 'webcam' || v === 'phone';
+
 /** How a device is reached, which decides the address fields of its edit form. */
-export type DeviceKind = 'cloud' | 'rtsp' | 'direct';
-export const deviceKind = (d: Pick<Device, 'link' | 'info'>): DeviceKind => (d.link ? 'cloud' : d.info.vendor === 'rtsp' ? 'rtsp' : 'direct');
+export type DeviceKind = 'cloud' | 'rtsp' | 'attached' | 'direct';
+export const deviceKind = (d: Pick<Device, 'link' | 'info'>): DeviceKind => (d.link ? 'cloud' : d.info.vendor === 'rtsp' ? 'rtsp' : isAttached(d.info.vendor) ? 'attached' : 'direct');
 
 export interface EditForm {
   name: string;
@@ -289,7 +296,7 @@ export function validateEdit(d: Device, f: EditForm): EditErrors {
     const serial = normalSerial(f.serial);
     if (!serial) e.serial = t('Enter the serial number');
     else if (p && !p.serial.test(serial)) e.serial = t('A serial number has 8 to 32 letters and digits');
-  } else {
+  } else if (kind === 'direct') {
     if (!f.host.trim()) e.host = t('Enter the IP address or host name');
     else if (!HOST.test(f.host.trim())) e.host = t('This is not a valid IP address or host name');
     if (f.port.trim()) {
@@ -351,7 +358,7 @@ export function editPlan(d: Device, f: EditForm, groups: DeviceGroup[], noGroup:
       changes.push({ label: t('Serial number'), from: d.cloudSerial ?? '', to: serial });
       reconnects = true;
     }
-  } else {
+  } else if (kind === 'direct') {
     const host = f.host.trim();
     const port = f.port.trim() ? Number(f.port) : 80;
     if (host !== d.host || port !== (d.port || 80)) {

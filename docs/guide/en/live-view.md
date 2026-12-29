@@ -63,9 +63,11 @@ To watch on a second display, press **Second screen** in the toolbar. VNVR opens
 - It is for watching only: no sound, snapshots, clips or AI boxes. Use the main window for those.
 - With both windows playing, the computer decodes more video.
 
-## CPU and RAM in use
+## CPU, RAM and GPU in use
 
-The foot of the left bar shows the **CPU** and **RAM** VNVR is using. Press it for the parts: **App window**, **VNVR service**, **Video and AI helpers** and **Total**. CPU is the share of the whole computer; other apps are not counted.
+The foot of the left bar has small meters, like volume meters, for how much of the computer's **CPU**, **RAM** and **GPU** VNVR is using. The higher, the more: yellow from 70%, red from 90%. The number above each is what is in use (G is GB). Press them for the parts: **App window**, **VNVR service**, **Video and AI helpers** and **Total**. CPU is the share of the whole computer; other apps are not counted.
+
+The **GPU** meter is there only on a computer with a graphics card or chip. On Windows it is the share of the busiest part of the graphics card, such as 3D or video decoding. On a Mac it is the share of the graphics chip, without AI on the Apple Neural Engine and video decoding. If GPU is not there, the computer does not report it.
 
 ## Sound and two-way talk
 

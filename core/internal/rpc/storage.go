@@ -44,6 +44,8 @@ type StorageInfo struct {
 type StorageDisk struct {
 	Free  uint64 `json:"free"`
 	Total uint64 `json:"total"`
+	// Network: on another machine.
+	Network bool `json:"network,omitempty"`
 }
 
 // StorageRecordings: Trigger is "continuous" or "event".

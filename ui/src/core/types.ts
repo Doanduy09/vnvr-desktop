@@ -3,7 +3,9 @@
 
 export const PROTOCOL_VERSION = 1;
 
-export type Vendor = 'hikvision' | 'dahua' | 'onvif' | 'rtsp';
+/** 'webcam': a camera of the computer the core runs on; info.serial is its id.
+ *  'phone': a paired phone's own camera. */
+export type Vendor = 'hikvision' | 'dahua' | 'onvif' | 'rtsp' | 'webcam' | 'phone';
 export type StreamKind = 'main' | 'sub';
 export type Codec = 'h264' | 'h265' | '';
 export type Role = 'standalone' | 'hub' | 'client';
@@ -219,12 +221,26 @@ export interface AddDeviceParams {
   name?: string;
   rtspUrl?: string;
   link?: DeviceLink;
-  /** With link: the device's serial number. */
+  /** With link: the device's serial number. Vendor 'webcam': its id. */
   serial?: string;
   /** Puts the new camera straight into this camera group. */
   groupId?: string;
   /** How the form was filled, for the camera report. */
   source?: 'scan' | 'manual' | 'qr';
+}
+
+/** webcams.list: the cameras of this computer. */
+export interface WebcamList {
+  /** false where VNVR cannot use them (Linux). */
+  supported: boolean;
+  webcams: Webcam[];
+}
+
+export interface Webcam {
+  id: string;
+  name: string;
+  /** The device it was added as, if it was. */
+  deviceId?: string;
 }
 
 /** diag.report: of a device, of a report made earlier (to add notes), or of the last failed add. */
@@ -756,12 +772,40 @@ export interface RecordingConfig {
   used: number;
   /** Recording stopped: the disk is almost full (under 10% or 10 GB). */
   paused?: boolean;
+  /** Used until a folder is chosen, and while that one is not connected. Older cores leave it out. */
+  defaultDir?: string;
+  /** The chosen folder (a NAS) is not connected; `fallback` is used until it is. */
+  offline?: boolean;
+  fallback?: string;
+  /** The folder in use is on another machine. */
+  network?: boolean;
   /** Channels set to record. */
   channels: number;
   /** The computer is being kept from sleeping (a channel records). */
   keepAwake: boolean;
   /** How the service keeps running: Windows service, starts at login (macOS), or while the app is open. */
   background: 'service' | 'login' | 'app';
+}
+/** The user of a network folder (Windows, \\server\share). */
+export interface RecordingLogin {
+  username: string;
+  password: string;
+}
+export interface RecordingConfigPatch {
+  enabled?: boolean;
+  dir?: string;
+  retentionDays?: number;
+  minFreePercent?: number;
+  login?: RecordingLogin;
+}
+/** What a folder is like, before it is chosen. */
+export interface RecordingFolderCheck {
+  dir: string;
+  network: boolean;
+  free: number;
+  total: number;
+  /** Bytes per second, writing a test file. */
+  speed: number;
 }
 /** Pictures VNVR keeps by itself (core package pictures). */
 export const PICTURE_KINDS = ['events', 'objects', 'plates', 'violations', 'scan', 'people'] as const;
@@ -1018,6 +1062,7 @@ export interface Methods {
   'groups.update': [{ groupId: string; name: string }, { group: DeviceGroup }];
   'groups.remove': [{ groupId: string }, Record<string, never>];
   'devices.add': [AddDeviceParams, { device: Device }];
+  'webcams.list': [Record<string, never>, WebcamList];
   'diag.report': [DiagReportParams, DiagReport];
   'diag.debug.get': [Record<string, never>, DiagDebug];
   'diag.debug.set': [{ on: boolean }, DiagDebug];
@@ -1157,7 +1202,8 @@ export interface Methods {
   'security.fix': [{ deviceId: string; action: SecurityAction }, { device: DeviceSecurity }];
   'security.ack': [{ deviceId: string; findingId: string; ack: boolean }, { device: DeviceSecurity }];
   'recording.config.get': [Record<string, never>, RecordingConfig];
-  'recording.config.set': [{ enabled?: boolean; dir?: string; retentionDays?: number; minFreePercent?: number }, RecordingConfig];
+  'recording.config.set': [RecordingConfigPatch, RecordingConfig];
+  'recording.folder.check': [{ dir: string; login?: RecordingLogin }, RecordingFolderCheck];
   'storage.get': [{ refresh?: boolean }, StorageInfo];
   'storage.pictures.clear': [{ kinds: PictureKind[]; before: string }, StorageInfo];
   'recording.settings.get': [{ deviceId: string; channel: number }, LocalRecordingSettings];

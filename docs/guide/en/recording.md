@@ -32,10 +32,37 @@ With the master switch on, select a camera on the **Live** page, then in the **D
 In **Settings › Recording settings**:
 
 - The disk bar shows how much VNVR's recordings use, the free space, and how many cameras are recording.
-- **Folder**: where recordings go. A separate disk is best; network drives are not recommended. Type the path, then **Use this folder**.
+- **Folder**: where recordings go. A separate disk in the computer is best. To change it, see [below](#another-folder-a-nas-or-a-network-drive).
 - **Keep recordings**: 7, 14, 30, 60 or 90 days, or **Until space runs low**. When space runs low, the oldest go first anyway.
 - **Keep free space**: 10, 15, 20 or 30%. Below this, the oldest recordings are deleted.
 - With under 10% or 10 GB free on the disk, recording **pauses** and the settings page says so: free some space or choose a folder on another disk.
+
+## Another folder, a NAS or a network drive
+
+By default recordings are kept on this computer's disk. You can choose another disk, a NAS or a network drive. **A separate disk in the computer is still the safest**; a network folder works, with risks.
+
+1. In **Settings › Recording settings**, click **Choose folder** or type a path, for example `/Volumes/NAS/VNVR` on macOS or `\\NAS\VNVR` on Windows.
+2. For a `\\computer\folder` address on Windows, enter the **User name on the NAS** and the **Password** if the NAS needs them.
+3. Click **Use this folder**. VNVR writes a test file, then shows a dialog; nothing has changed yet:
+
+4. Click **Accept the risks and use it**.
+
+Earlier recordings stay in the old folder and still play; new ones go to the new folder. To go back, click **Back to the default folder**.
+
+### When the NAS is not connected
+
+VNVR **records to the default folder** on this computer by itself, and tells you at the notification bell and in **Settings › Recording settings**. When the NAS is back, VNVR returns to it by itself and tells you again.
+
+- Around a minute of video can be lost at the switch.
+- This computer's disk fills up. When space runs low, the oldest recordings in the default folder are deleted.
+- What was recorded meanwhile is not moved to the NAS, but still plays in VNVR.
+- Recordings on the NAS cannot be watched until it is back.
+
+### For steady recording to a NAS
+
+- Connect the computer and the NAS by cable, not Wi-Fi. Each HD camera writes about 2 to 8 Mb/s all the time.
+- Turn off the NAS's sleep mode.
+- Recordings are not encrypted: let only people you trust open that folder.
 
 ## See and free disk space
 

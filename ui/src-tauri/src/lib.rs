@@ -12,6 +12,7 @@ mod papers;
 mod pdf;
 mod updates;
 mod usage;
+mod usage_gpu;
 
 use core_link::{CoreLink, RpcError};
 use serde_json::{json, Value};
@@ -99,9 +100,35 @@ async fn pick_folder(app: tauri::AppHandle, title: String) -> Option<String> {
     use tauri_plugin_dialog::DialogExt;
     let (tx, rx) = tokio::sync::oneshot::channel();
     app.dialog().file().set_title(title).pick_folder(move |f| {
-        let _ = tx.send(f.and_then(|p| p.into_path().ok()).map(|p| p.display().to_string()));
+        let _ = tx.send(f.and_then(|p| p.into_path().ok()).map(|p| share_of(p.display().to_string())));
     });
     rx.await.ok().flatten()
+}
+
+/// A mapped drive letter exists only in the user's own session; the core's
+/// service needs the share behind it (`Z:\cam` is `\\nas\video\cam`).
+#[cfg(windows)]
+fn share_of(path: String) -> String {
+    use windows_sys::Win32::NetworkManagement::WNet::WNetGetConnectionW;
+    let b = path.as_bytes();
+    if b.len() < 2 || !b[0].is_ascii_alphabetic() || b[1] != b':' {
+        return path;
+    }
+    let drive: Vec<u16> = path[..2].encode_utf16().chain([0]).collect();
+    let mut buf = [0u16; 1024];
+    let mut len = buf.len() as u32;
+    // Fails for a local disk, whose path is right as it is.
+    if unsafe { WNetGetConnectionW(drive.as_ptr(), buf.as_mut_ptr(), &mut len) } != 0 {
+        return path;
+    }
+    let end = buf.iter().position(|c| *c == 0).unwrap_or(buf.len());
+    let share = String::from_utf16_lossy(&buf[..end]);
+    format!("{}{}", share.trim_end_matches('\\'), path[2..].trim_end_matches('\\'))
+}
+
+#[cfg(not(windows))]
+fn share_of(path: String) -> String {
+    path
 }
 
 /// Backups: a backup file to restore. The core opens it only with the

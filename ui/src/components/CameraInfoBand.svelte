@@ -100,7 +100,7 @@
       <dl class="app-band__kv">
         <div><dt>{t('Channel')}</dt><dd class="vn-mono">CH{String(channel.index).padStart(2, '0')}</dd></div>
         <div><dt>{t('Device')}</dt><dd title={device.name}>{device.name}</dd></div>
-        <div><dt>{t('Model')}</dt><dd title={device.info.model ?? ''}>{VENDOR_LABELS[device.info.vendor]}{device.info.model ? ` · ${device.info.model}` : ''}</dd></div>
+        <div><dt>{t('Model')}</dt><dd title={device.info.model ?? ''}>{t(VENDOR_LABELS[device.info.vendor])}{device.info.model ? ` · ${device.info.model}` : ''}</dd></div>
         {#if device.remote}
           <div><dt>{t('Hub')}</dt><dd>{device.remote.hubName}</dd></div>
         {:else}

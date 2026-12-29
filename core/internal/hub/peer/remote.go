@@ -349,7 +349,7 @@ func (m *Manager) serveRPC(s *session, conn *dc.Stream) {
 			}
 			return proto.HelloResult{Proto: proto.Version, HubID: proto.ID(key.Public().(ed25519.PublicKey)), HubName: m.o.HubName(),
 				Version: m.o.Version, ClientID: s.clientID, Role: g.Role, Channels: g.Channels, Perms: perms, Direct: addrs,
-				Caps: []string{proto.CapMSE, proto.CapAISearch, proto.CapAIStats, proto.CapAIViolations, proto.CapAIObjects}}, nil
+				Caps: []string{proto.CapMSE, proto.CapAISearch, proto.CapAIStats, proto.CapAIViolations, proto.CapAIObjects, proto.CapPhoneCamera}}, nil
 		},
 		Guard: func(method string, params json.RawMessage) error {
 			err := s.grantNow(m).Check(method, params)

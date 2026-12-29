@@ -41,7 +41,7 @@ func init() {
 		devices.reboot discovery.scan discovery.network.set
 		live.open live.close snapshot.get ptz.move ptz.stop ptz.preset.goto talk.open talk.data talk.close
 		recordings.search playback.open clip.start clip.stop image.save events.list events.snapshot
-		recording.config.get recording.config.set recording.settings.get recording.settings.set
+		recording.config.get recording.config.set recording.folder.check recording.settings.get recording.settings.set
 		recording.list recording.open storage.get
 		settings.get settings.set system.info stats.get stats.set
 		groups.add groups.update groups.remove
@@ -111,6 +111,8 @@ func init() {
 	// Cloud accounts are signed in to with a browser on the computer VNVR runs
 	// on (a loopback redirect), and their pages are not in the web interface
 	// yet, so a browser elsewhere may not use them.
+	// The computer VNVR runs on asks its own user about its cameras.
+	classify(deny, `webcams.list phonecam.open phonecam.data phonecam.close`)
 	classify(deny, `backup.connect backup.disconnect backup.remoteFiles backup.fetch`)
 	classify(allow, `ai.lab.open`)
 }
@@ -188,6 +190,10 @@ func checkPaths(roots []string, method string, params json.RawMessage) error {
 		if err = json.Unmarshal(params, &p); err == nil && p.Dir != nil {
 			named = *p.Dir
 		}
+	case "recording.folder.check":
+		var p rpc.RecordingFolderCheckParams
+		err = json.Unmarshal(params, &p)
+		named = p.Dir
 	case "backup.set":
 		var p rpc.BackupSetParams
 		err = json.Unmarshal(params, &p)

@@ -10,10 +10,12 @@
   import { forgetPictures } from '../lib/event-pictures.ts';
   import { bytesText } from '../lib/cloud.ts';
   import { amount, clearBefore, diskParts, pictureKindLabel, sum, toClear, type DiskPart } from '../lib/storage.ts';
-  import { PICTURE_AGES, PICTURE_KINDS, type PictureKind, type StorageInfo } from '../core/index.ts';
+  import { PICTURE_AGES, PICTURE_KINDS, type PictureKind, type RecordingConfig, type StorageInfo } from '../core/index.ts';
+  import RecordingFolder from './RecordingFolder.svelte';
   import Dialog from './Dialog.svelte';
   import ChartPie from '@lucide/svelte/icons/chart-pie';
   import Images from '@lucide/svelte/icons/images';
+  import FolderOpen from '@lucide/svelte/icons/folder-open';
   import Film from '@lucide/svelte/icons/film';
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
@@ -50,6 +52,13 @@
       gone = true;
       clearTimeout(timer);
     };
+  });
+
+  // Where recordings go; none on a service without a recorder.
+  let rc = $state.raw<RecordingConfig | null>(null);
+  $effect(() => {
+    if (!app.core) return;
+    app.core.getRecordingConfig().then((c) => (rc = c), () => (rc = null));
   });
 
   function ended(c: NonNullable<StorageInfo['cleared']>) {
@@ -163,6 +172,15 @@
       {#if error || info?.error}<div class="vn-banner vn-banner--danger" role="alert"><TriangleAlert /><div>{error || t('The folders could not be measured. Try again.')}</div></div>{/if}
     </div>
   </section>
+
+  {#if rc}
+    <section class="vn-section">
+      <div class="vn-section__head"><FolderOpen class="vn-ico--lg" /><h2>{t('Where recordings go')}</h2></div>
+      <div class="vn-card">
+        <RecordingFolder config={rc} onchange={(c) => { rc = c; void load(true); }} />
+      </div>
+    </section>
+  {/if}
 
   {#if measured && pictures && recordings}
     <section class="vn-section">

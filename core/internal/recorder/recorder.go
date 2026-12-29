@@ -84,6 +84,13 @@ type Disk struct {
 	Used  int64  `json:"used"` // bytes of VNVR recordings
 	// Paused is true while recording is stopped for lack of space.
 	Paused bool `json:"paused,omitempty"`
+	// Offline: the chosen folder cannot be reached.
+	Offline bool `json:"offline,omitempty"`
+	// Fallback is the default folder while it is used instead; Free and
+	// Total are then its disk's.
+	Fallback string `json:"fallback,omitempty"`
+	// Network: the folder is on another machine.
+	Network bool `json:"network,omitempty"`
 }
 
 // Options configure a Manager.
@@ -112,6 +119,9 @@ type Options struct {
 	Awake func(recording bool)
 	// Location is the time zone of schedules (default: the computer's).
 	Location *time.Location
+	// Login is the user name and password of the network folder, when the
+	// user gave one (Windows).
+	Login func() *Login
 	// RingBytes bounds each channel's pre-event buffer (48 MiB).
 	RingBytes int
 }
@@ -135,6 +145,7 @@ type chanKey struct {
 
 // want is what a channel's worker does; a change restarts the worker.
 type want struct {
+	dir    string // the folder in use
 	stream model.StreamKind
 	window Window // WindowContinuous or WindowEvents
 	pre    time.Duration
@@ -159,7 +170,10 @@ type Manager struct {
 	trig     map[chanKey]*trigger
 	open     map[int64]bool // recordings being written
 	paused   bool
-	awake    bool // last value given to Options.Awake
+	offline  bool // the chosen folder could not be reached at the last look
+	looks    map[string]*looking
+	recheck  chan struct{} // look at the folder now
+	awake    bool          // last value given to Options.Awake
 	kick     chan struct{}
 	cancel   context.CancelFunc
 	wg       sync.WaitGroup
@@ -203,6 +217,8 @@ func New(o Options) *Manager {
 		trig:     map[chanKey]*trigger{},
 		open:     map[int64]bool{},
 		kick:     make(chan struct{}, 1),
+		looks:    map[string]*looking{},
+		recheck:  make(chan struct{}, 1),
 	}
 }
 
@@ -262,40 +278,78 @@ func (m *Manager) GetConfig(ctx context.Context) (Config, error) {
 	return c, nil
 }
 
+// DefaultDir is the folder used until the user picks one, and while the
+// picked one is not connected.
+func (m *Manager) DefaultDir() string { return m.o.DefaultDir }
+
 // ErrBadDir is returned by SetConfig for a folder that cannot be used.
 var ErrBadDir = errors.New("the recording folder cannot be used")
 
 // SetConfig validates and stores the folder and policy. Files already
-// recorded stay where they are and remain playable.
+// recorded stay where they are and remain playable. The folder is only looked
+// at when it changes or was never tried: a NAS that is off must not
+// keep the user from changing the rest.
 func (m *Manager) SetConfig(ctx context.Context, c Config) error {
+	return m.SetConfigLogin(ctx, c, nil)
+}
+
+// SetConfigLogin is SetConfig with the login of a network folder; nil uses
+// the stored one.
+func (m *Manager) SetConfigLogin(ctx context.Context, c Config, login *Login) error {
 	if c.Dir == "" {
 		c.Dir = m.o.DefaultDir
 	}
-	if !filepath.IsAbs(c.Dir) {
-		return fmt.Errorf("%w: it must be a full path", ErrBadDir)
+	var err error
+	if c.Dir, err = cleanDir(c.Dir); err != nil {
+		return err
 	}
-	c.Dir = filepath.Clean(c.Dir)
-	if err := os.MkdirAll(c.Dir, 0o750); err != nil {
-		return fmt.Errorf("%w: %v", ErrBadDir, err)
-	}
-	probe, err := os.CreateTemp(c.Dir, ".vnvr-probe-*")
-	if err != nil {
-		return fmt.Errorf("%w: it is not writable", ErrBadDir)
-	}
-	probe.Close()
-	os.Remove(probe.Name())
 	if c.RetentionDays < 0 || c.RetentionDays > 3650 || c.MinFreePercent < 0 || c.MinFreePercent > 90 {
 		return errors.New("invalid retention")
 	}
 	if c.MinFreePercent == 0 {
 		c.MinFreePercent = 15
 	}
+	old, err := m.GetConfig(ctx)
+	if err != nil {
+		return err
+	}
+	// A folder that has its id was tried when it was chosen. Trying it again
+	// while it is away would take its empty mount point for it.
+	untried := c.Enabled && !old.Enabled && m.folderIDs(ctx)[c.Dir] == ""
+	if c.Dir != old.Dir || login != nil || untried {
+		l := login
+		if l == nil {
+			l = m.login()
+		}
+		var id string
+		if err := limited(ioWait, func() error {
+			got, err := use(c.Dir, l)
+			if err == nil {
+				id = got
+			}
+			return err
+		}); err != nil {
+			return err
+		}
+		if err := m.saveID(ctx, c.Dir, id); err != nil {
+			return err
+		}
+	}
 	b, _ := json.Marshal(c)
 	if err := m.o.Store.SetSetting(ctx, configKey, string(b)); err != nil {
 		return err
 	}
+	m.look()
 	m.Changed()
 	return nil
+}
+
+// look has the folder looked at now instead of at the next minute.
+func (m *Manager) look() {
+	select {
+	case m.recheck <- struct{}{}:
+	default:
+	}
 }
 
 // GetChannel returns a channel's settings (off by default, main stream,
@@ -346,12 +400,21 @@ func (m *Manager) Disk(ctx context.Context) (Disk, error) {
 		return Disk{}, err
 	}
 	var d Disk
-	_ = os.MkdirAll(c.Dir, 0o750)
-	d.Free, d.Total, _ = m.o.DiskFree(c.Dir)
+	l := m.lookAt(ctx, c.Dir)
+	d.Offline = l.err != nil
+	if d.Offline && c.Dir != m.o.DefaultDir {
+		d.Fallback = m.o.DefaultDir
+		l = m.lookAt(ctx, d.Fallback)
+	}
+	d.Free, d.Total, d.Network = l.free, l.total, l.network
 	d.Used, _ = m.o.Store.RecordingsSize(ctx)
 	m.mu.Lock()
 	d.Paused = m.paused
+	changed := d.Offline != m.offline
 	m.mu.Unlock()
+	if changed {
+		m.look() // do not wait for the next minute
+	}
 	return d, nil
 }
 
@@ -393,6 +456,10 @@ func (m *Manager) wanted(ctx context.Context) (map[chanKey]want, map[chanKey]boo
 	} else if !c.Enabled {
 		return wants, idle, nil
 	}
+	dir, err := m.dirInUse(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
 	now := m.o.Now()
 	for _, d := range devs {
 		var chans []int
@@ -413,9 +480,9 @@ func (m *Manager) wanted(ctx context.Context) (map[chanKey]want, map[chanKey]boo
 			settings[k] = cs
 			switch w := cs.WindowAt(now, m.o.Location); w {
 			case WindowContinuous:
-				wants[k] = want{stream: cs.Stream, window: w}
+				wants[k] = want{dir: dir, stream: cs.Stream, window: w}
 			case WindowEvents:
-				wants[k] = want{stream: cs.Stream, window: w, pre: cs.pre(), post: cs.post()}
+				wants[k] = want{dir: dir, stream: cs.Stream, window: w, pre: cs.pre(), post: cs.post()}
 			default:
 				idle[k] = true
 			}
@@ -536,6 +603,9 @@ func (m *Manager) run(ctx context.Context, k chanKey, kind want) {
 		if err != nil {
 			msg = err.Error()
 		}
+		if errors.Is(err, errWrite) {
+			m.look() // the folder may be gone
+		}
 		m.log.Warn("recorder: channel stopped", "device", k.device, "channel", k.channel, "err", msg)
 		m.setStatus(k, ChannelStatus{State: "retrying", Error: msg})
 		if m.o.Now().Sub(t0) > time.Minute {
@@ -551,16 +621,15 @@ func (m *Manager) run(ctx context.Context, k chanKey, kind want) {
 }
 
 func (m *Manager) session(ctx context.Context, k chanKey, w want) error {
-	cfg, err := m.GetConfig(ctx)
-	if err != nil {
-		return err
+	if err := m.lookAt(ctx, w.dir).err; err != nil {
+		return fmt.Errorf("%w%w", errWrite, err)
 	}
 	name, release, err := m.o.Streams.Acquire(ctx, k.device, k.channel, w.stream)
 	if err != nil {
 		return err
 	}
 	defer release()
-	rot := &rotator{m: m, k: k, kind: w.stream, dir: cfg.Dir, events: w.window == WindowEvents, pre: w.pre, post: w.post}
+	rot := &rotator{m: m, k: k, kind: w.stream, dir: w.dir, folder: m.folderIDs(ctx)[w.dir], events: w.window == WindowEvents, pre: w.pre, post: w.post}
 	defer rot.close()
 	fr := &fragmenter{
 		onInit: func(init []byte) error {
@@ -585,7 +654,9 @@ type rotator struct {
 	k    chanKey
 	kind model.StreamKind
 	dir  string
-	init []byte
+	// folder is the id dir must carry ("" for none).
+	folder string
+	init   []byte
 
 	events    bool
 	pre, post time.Duration
@@ -652,8 +723,12 @@ func (r *rotator) write(frag []byte, key bool, now time.Time) error {
 		}
 	}
 	rebase(frag, r.base)
-	if _, err := r.f.Write(frag); err != nil {
-		return fmt.Errorf("recorder: write: %w", err)
+	f := r.f
+	if err := limited(ioWait, func() error { _, err := f.Write(frag); return err }); err != nil {
+		if errors.Is(err, ErrOffline) {
+			r.abandon()
+		}
+		return fmt.Errorf("%w%w", errWrite, err)
 	}
 	r.size += int64(len(frag))
 	if r.winStart.IsZero() {
@@ -676,21 +751,16 @@ func (r *rotator) openFile(now time.Time) error {
 	rel := filepath.Join(r.k.device, fmt.Sprintf("%02d", r.k.channel), local.Format("2006-01-02"),
 		fmt.Sprintf("%s-%s.mp4", local.Format("150405"), r.kind))
 	p := filepath.Join(r.dir, rel)
-	if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {
-		return fmt.Errorf("recorder: %w", err)
-	}
-	f, err := os.OpenFile(p, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o640)
-	if errors.Is(err, os.ErrExist) {
-		p = p[:len(p)-4] + fmt.Sprintf("-%d.mp4", now.UnixMilli()%1000)
-		f, err = os.OpenFile(p, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o640)
-	}
+	var f *os.File
+	err := limited(ioWait, func() error {
+		got, path, err := create(r.dir, r.folder, p, now, r.init)
+		if err == nil {
+			f, p = got, path
+		}
+		return err
+	})
 	if err != nil {
-		return fmt.Errorf("recorder: %w", err)
-	}
-	if _, err := f.Write(r.init); err != nil {
-		f.Close()
-		os.Remove(p)
-		return fmt.Errorf("recorder: write: %w", err)
+		return fmt.Errorf("%w%w", errWrite, err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -718,6 +788,35 @@ func (r *rotator) openFile(now time.Time) error {
 	return nil
 }
 
+// create makes a recording file that starts with init. folder is the id root
+// must carry: without it the network drive is gone and this is only its empty
+// mount point.
+func create(root, folder, p string, now time.Time, init []byte) (*os.File, string, error) {
+	if folder != "" && !marked(root, folder) {
+		return nil, "", ErrOffline
+	}
+	if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {
+		return nil, "", err
+	}
+	f, err := os.OpenFile(p, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o640)
+	if errors.Is(err, os.ErrExist) {
+		p = p[:len(p)-4] + fmt.Sprintf("-%d.mp4", now.UnixMilli()%1000)
+		f, err = os.OpenFile(p, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o640)
+	}
+	if err != nil {
+		return nil, "", err
+	}
+	if _, err := f.Write(init); err != nil {
+		f.Close()
+		os.Remove(p)
+		return nil, "", err
+	}
+	return f, p, nil
+}
+
+// errWrite marks a failure of the recording folder, not of the camera.
+var errWrite = errors.New("")
+
 func (r *rotator) update(now time.Time) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -730,9 +829,22 @@ func (r *rotator) close() {
 	if r.f == nil {
 		return
 	}
-	_ = r.f.Sync()
-	_ = r.f.Close()
+	f := r.f
+	_ = limited(ioWait, func() error { return errors.Join(f.Sync(), f.Close()) })
 	r.update(r.m.o.Now())
+	r.done()
+}
+
+// abandon leaves a file whose folder does not answer; the call that hangs
+// still holds it.
+func (r *rotator) abandon() {
+	f := r.f
+	go f.Close()
+	r.update(r.m.o.Now())
+	r.done()
+}
+
+func (r *rotator) done() {
 	r.m.mu.Lock()
 	delete(r.m.open, r.id)
 	r.m.mu.Unlock()
@@ -742,6 +854,7 @@ func (r *rotator) close() {
 // ---- janitor ----
 
 func (m *Manager) janitorLoop(ctx context.Context) {
+	m.adopt(ctx)
 	m.cleanMissing(ctx)
 	t := time.NewTicker(m.o.Janitor)
 	defer t.Stop()
@@ -751,18 +864,35 @@ func (m *Manager) janitorLoop(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-t.C:
+		case <-m.recheck:
 		}
 	}
 }
 
-// cleanMissing drops index rows whose file is gone (deleted by hand).
+// cleanMissing drops index rows whose file is gone (deleted by hand). Files
+// in a folder that is not connected are not gone.
 func (m *Manager) cleanMissing(ctx context.Context) {
 	recs, err := m.o.Store.ListRecordings(ctx, store.RecordingQuery{})
 	if err != nil {
 		return
 	}
+	ids := m.folderIDs(ctx)
+	there := map[string]bool{}
 	for _, r := range recs {
-		if _, err := os.Stat(r.Path); errors.Is(err, os.ErrNotExist) {
+		if ctx.Err() != nil {
+			return
+		}
+		root := rootOf(r.Path)
+		if _, ok := there[root]; !ok {
+			there[root] = m.reachable(ctx, root, ids)
+		}
+		if !there[root] {
+			continue
+		}
+		err := limited(probeWait, func() error { _, err := os.Stat(r.Path); return err })
+		if errors.Is(err, ErrOffline) {
+			there[root] = false
+		} else if errors.Is(err, os.ErrNotExist) {
 			_ = m.o.Store.DeleteRecording(ctx, r.ID)
 		}
 	}
@@ -777,12 +907,19 @@ func (m *Manager) remove(ctx context.Context, r store.Recording, root string) bo
 	if open {
 		return false
 	}
-	if err := os.Remove(r.Path); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if err := limited(ioWait, func() error { return removeFile(r.Path, root) }); err != nil {
 		m.log.Warn("recorder: cannot delete a file", "err", err)
 		return false
 	}
+	return m.o.Store.DeleteRecording(ctx, r.ID) == nil
+}
+
+func removeFile(path, root string) error {
+	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
 	root = filepath.Clean(root)
-	for d := filepath.Dir(r.Path); ; d = filepath.Dir(d) {
+	for d := filepath.Dir(path); ; d = filepath.Dir(d) {
 		rel, err := filepath.Rel(root, d)
 		if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 			break
@@ -791,7 +928,7 @@ func (m *Manager) remove(ctx context.Context, r store.Recording, root string) bo
 			break
 		}
 	}
-	return m.o.Store.DeleteRecording(ctx, r.ID) == nil
+	return nil
 }
 
 func (m *Manager) janitor(ctx context.Context) {
@@ -799,39 +936,79 @@ func (m *Manager) janitor(ctx context.Context) {
 	if err != nil {
 		return
 	}
+	offline := m.lookAt(ctx, cfg.Dir).err != nil
+	if ctx.Err() != nil {
+		return
+	}
+	m.mu.Lock()
+	moved := offline != m.offline
+	m.offline = offline
+	m.mu.Unlock()
+	if moved {
+		if offline {
+			m.log.Warn("recorder: the folder is not connected, using the default one", "dir", cfg.Dir)
+		} else {
+			m.log.Info("recorder: the folder is connected again", "dir", cfg.Dir)
+		}
+		m.Changed()
+	}
 	now := m.o.Now()
+	inUse, err := m.dirInUse(ctx)
+	if err != nil {
+		return
+	}
+	ids := m.folderIDs(ctx)
+	there := map[string]bool{}
 	if cfg.RetentionDays > 0 {
-		old, err := m.o.Store.ListRecordings(ctx, store.RecordingQuery{To: now.AddDate(0, 0, -cfg.RetentionDays), Limit: 500})
-		if err == nil {
+		past := store.RecordingQuery{To: now.AddDate(0, 0, -cfg.RetentionDays), Limit: 500}
+		here := past
+		here.Under = under(inUse).Under
+		// This folder on its own first: files that cannot be deleted because
+		// an earlier folder is not connected must not hold these up.
+		for _, q := range []store.RecordingQuery{here, past} {
+			old, err := m.o.Store.ListRecordings(ctx, q)
+			if err != nil {
+				break
+			}
 			for _, r := range old {
-				if r.End.Before(now.AddDate(0, 0, -cfg.RetentionDays)) {
-					m.remove(ctx, r, cfg.Dir)
+				if !r.End.Before(now.AddDate(0, 0, -cfg.RetentionDays)) {
+					continue
+				}
+				// Files may still be in a folder used before.
+				root := rootOf(r.Path)
+				if _, ok := there[root]; !ok {
+					there[root] = m.reachable(ctx, root, ids)
+				}
+				if there[root] {
+					m.remove(ctx, r, root)
 				}
 			}
 		}
 	}
 	low := func() (bool, bool) {
-		free, total, err := m.o.DiskFree(cfg.Dir)
-		if err != nil || total == 0 {
+		l := m.lookAt(ctx, inUse)
+		free, total := l.free, l.total
+		if l.err != nil || total == 0 {
 			return false, false
 		}
 		pct := free * 100 / total
 		return pct < uint64(cfg.MinFreePercent), pct < pauseBelowPercent || free < pauseBelowBytes
 	}
 	// Oldest first, one file at a time, until free space is back over the
-	// threshold (at most 1000 files a pass).
+	// threshold (at most 1000 files a pass). Only files of this folder: one
+	// used before may be on another disk, where deleting frees nothing here.
 	removed := 0
 	for removed < 1000 {
 		if needSpace, _ := low(); !needSpace {
 			break
 		}
-		oldest, err := m.o.Store.ListRecordings(ctx, store.RecordingQuery{OldestFirst: true, Limit: 20})
+		oldest, err := m.o.Store.ListRecordings(ctx, under(inUse))
 		if err != nil || len(oldest) == 0 {
 			break
 		}
 		progress := false
 		for _, r := range oldest {
-			if m.remove(ctx, r, cfg.Dir) {
+			if m.remove(ctx, r, inUse) {
 				removed++
 				progress = true
 				break
@@ -851,7 +1028,7 @@ func (m *Manager) janitor(ctx context.Context) {
 	m.mu.Unlock()
 	if changed {
 		if pause {
-			m.log.Warn("recorder: paused, the disk is almost full", "dir", cfg.Dir)
+			m.log.Warn("recorder: paused, the disk is almost full", "dir", inUse)
 		} else {
 			m.log.Info("recorder: resumed")
 		}

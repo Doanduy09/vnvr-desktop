@@ -32,10 +32,37 @@ Bật công tắc tổng xong, ở trang **Trực tiếp** chọn camera rồi t
 Trong **Cài đặt › Ghi hình**:
 
 - Thanh dung lượng cho biết bản ghi VNVR chiếm bao nhiêu, phần còn trống, và số camera đang ghi.
-- **Thư mục**: nơi lưu bản ghi. Tốt nhất là một ổ riêng; không nên dùng ổ mạng. Nhập đường dẫn rồi **Dùng thư mục này**.
+- **Thư mục**: nơi lưu bản ghi. Tốt nhất là một ổ riêng gắn trong máy. Muốn đổi, xem [phần dưới](#đổi-thư-mục-ghi-vào-nas-hoặc-ổ-mạng).
 - **Giữ bản ghi**: 7, 14, 30, 60, 90 ngày, hoặc **Đến khi ổ sắp đầy**. Khi ổ sắp hết chỗ, bản cũ nhất vẫn bị xóa trước.
 - **Giữ dung lượng trống**: 10, 15, 20 hoặc 30%. Dưới mức này, bản ghi cũ nhất bị xóa.
 - Nếu ổ còn dưới 10% hoặc dưới 10 GB, việc ghi **tạm dừng** và trang cài đặt báo lỗi: giải phóng chỗ hoặc chọn thư mục trên ổ khác.
+
+## Đổi thư mục, ghi vào NAS hoặc ổ mạng
+
+Mặc định bản ghi nằm trên ổ của máy tính này. Bạn có thể chọn ổ khác, NAS hoặc ổ mạng. **Ổ riêng gắn trong máy vẫn an toàn nhất**; thư mục qua mạng dùng được nhưng có rủi ro.
+
+1. Trong **Cài đặt › Ghi hình**, bấm **Chọn thư mục** hoặc nhập đường dẫn, ví dụ `/Volumes/NAS/VNVR` trên macOS hay `\\NAS\VNVR` trên Windows.
+2. Với địa chỉ dạng `\\máy\thư mục` trên Windows, nhập **Tên đăng nhập trên NAS** và **Mật khẩu** nếu NAS cần.
+3. Bấm **Dùng thư mục này**. VNVR ghi thử một file rồi hiện hộp thoại, chưa đổi gì:
+
+4. Bấm **Chấp nhận rủi ro và dùng**.
+
+Bản ghi cũ vẫn nằm ở thư mục cũ và vẫn xem lại được; bản ghi mới vào thư mục mới. Muốn quay lại, bấm **Về thư mục mặc định**.
+
+### Khi mất kết nối NAS
+
+VNVR **tự ghi vào thư mục mặc định** trên máy này, báo ở chuông thông báo và trong **Cài đặt › Ghi hình**. Khi NAS có lại, VNVR tự quay về NAS và báo lần nữa.
+
+- Lúc chuyển có thể mất khoảng một phút video.
+- Ổ của máy này đầy dần. Khi sắp hết chỗ, bản ghi cũ nhất trong thư mục mặc định bị xóa.
+- Phần đã ghi tạm không được chuyển sang NAS, nhưng vẫn xem lại được trong VNVR.
+- Bản ghi nằm trên NAS không xem lại được cho tới khi NAS có lại.
+
+### Để ghi vào NAS ổn định
+
+- Nối máy tính và NAS bằng dây mạng, không dùng Wi-Fi. Mỗi camera HD ghi khoảng 2 đến 8 Mb/s liên tục.
+- Tắt chế độ ngủ của NAS.
+- Bản ghi không được mã hóa: chỉ cho người bạn tin tưởng quyền mở thư mục đó.
 
 ## Xem và dọn dung lượng
 

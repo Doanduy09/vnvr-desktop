@@ -145,10 +145,16 @@ func (a *App) measureStorage(ctx context.Context) (rpc.StorageInfo, error) {
 			recDir = c.Dir
 		}
 	}
-	if recDir != "" && !recorder.SameDisk(ps.EventDir, recDir) {
-		var d rpc.StorageDisk
-		if d.Free, d.Total, err = recorder.DiskFree(recDir); err == nil {
-			info.RecordingDisk = &d
+	if recDir != "" {
+		// Through the recorder: a network folder that is gone would hang here.
+		if d, err := a.rec.Disk(ctx); err == nil {
+			inUse := recDir
+			if d.Fallback != "" {
+				inUse = d.Fallback
+			}
+			if d.Network || !recorder.SameDisk(ps.EventDir, inUse) {
+				info.RecordingDisk = &rpc.StorageDisk{Free: d.Free, Total: d.Total, Network: d.Network}
+			}
 		}
 	}
 	info.Saved, err = a.savedMedia(ctx, recDir)

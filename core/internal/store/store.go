@@ -56,7 +56,7 @@ type Recording struct {
 	DeviceID string
 	Channel  int
 	Stream   string // "main" or "sub"
-	Path     string // relative to the recording folder, with forward slashes
+	Path     string // absolute
 	Start    time.Time
 	End      time.Time
 	Size     int64
@@ -71,6 +71,8 @@ type RecordingQuery struct {
 	From, To    time.Time
 	OldestFirst bool
 	Limit       int
+	// Under selects files whose path starts with it.
+	Under string
 }
 
 // Recordings is the index of files recorded on this computer (SQLite has it).

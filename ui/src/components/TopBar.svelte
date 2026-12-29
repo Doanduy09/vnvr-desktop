@@ -175,11 +175,12 @@
     <span class="vn-topbar__sep"></span>
   {/if}
 
-  {#if app.recording?.enabled && (app.recording.keepAwake || app.recording.paused)}
-    <!-- Red only while a camera is actually recording here; amber when paused for disk space. -->
-    <button class="vn-badge app-rec-badge" class:vn-badge--danger={!app.recording.paused} class:vn-badge--warn={app.recording.paused} onclick={() => app.openSettings('recording')}
-      title={app.recording.paused ? t('Paused: the disk is almost full.') : t('Recording on this computer. This computer is kept from sleeping while recording.')}>
-      <span class="app-rec-badge__dot" class:app-rec-badge__dot--paused={app.recording.paused}></span>{app.recording.paused ? t('Recording paused') : t('Recording now')}
+  {#if app.recording?.enabled && (app.recording.keepAwake || app.recording.paused || app.recording.offline)}
+    {@const warn = app.recording.paused || app.recording.offline}
+    <!-- Red only while a camera is actually recording here; amber when paused for disk space or when the chosen folder is away. -->
+    <button class="vn-badge app-rec-badge" class:vn-badge--danger={!warn} class:vn-badge--warn={warn} onclick={() => app.openSettings('recording')}
+      title={app.recording.paused ? t('Paused: the disk is almost full.') : app.recording.offline ? t('The recording folder is not connected. Recordings go to the default folder until it is back.') : t('Recording on this computer. This computer is kept from sleeping while recording.')}>
+      <span class="app-rec-badge__dot" class:app-rec-badge__dot--paused={warn}></span>{app.recording.paused ? t('Recording paused') : app.recording.offline ? t('Recording folder away') : t('Recording now')}
     </button>
   {/if}
   {#if app.mock}<span class="vn-badge" title={t('The interface is running on sample devices, without the VNVR service.')}>{t('Demo data')}</span>{/if}

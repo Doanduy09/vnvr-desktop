@@ -237,6 +237,11 @@ func (a *App) devicesUpdate(ctx context.Context, x *rpc.Session, raw json.RawMes
 // reads them. Fields for another kind of device are refused.
 func (a *App) editAddress(d *model.Device, p *DevicesUpdateParams, c *model.Credentials, credsChanged *bool) error {
 	switch {
+	case d.Info.Vendor.Attached():
+		if p.Host != nil || p.Port != nil || p.RTSPURL != nil || p.Serial != nil {
+			return invalid("This camera has no address")
+		}
+		return nil
 	case d.Link != model.LinkDirect:
 		if p.Host != nil || p.Port != nil || p.RTSPURL != nil {
 			return invalid("This device is reached by its serial number")
@@ -309,6 +314,8 @@ func addressText(d *model.Device) string {
 		return string(d.Link) + " " + maskSerial(d.CloudSerial)
 	case d.RTSPURL != "":
 		return d.RTSPURL
+	case d.Info.Vendor.Attached():
+		return d.Info.Model
 	}
 	return net.JoinHostPort(d.Host, strconv.Itoa(d.Port))
 }

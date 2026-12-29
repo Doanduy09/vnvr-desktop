@@ -72,7 +72,7 @@ type Chan struct {
 // needs. Anything else is refused with CodeForbidden before any handler runs,
 // so no remote call can reach settings, the vault, recording or AI
 // configuration; of device management only scanning, adding, editing and
-// removing are remote. Methods marked channel-scoped also have
+// removing are remote, and a phone sending its own camera. Methods marked channel-scoped also have
 // their deviceId/channel checked against the client's channel list; a
 // "channels" list (AI search) is checked the same way, every item.
 //
@@ -103,6 +103,9 @@ var RemoteMethods = map[string]Perm{
 	"devices.add":        PermDevices, // answers without address or serial
 	"devices.update":     PermDevices, // likewise; a new address needs the password
 	"devices.remove":     PermDevices,
+	"phonecam.open":      PermDevices, // the caller's own camera becomes one of the Hub's
+	"phonecam.data":      PermDevices, // only the session that opened it
+	"phonecam.close":     PermDevices,
 
 	"ai.status":             PermSearch, // {state} only
 	"ai.live.start":         PermSearch, // ends with the session

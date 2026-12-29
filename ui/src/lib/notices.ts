@@ -48,6 +48,13 @@ export function noticeText(n: Pick<NoticeItem, 'kind' | 'params'>): NoticeText {
       return { title: t('VNVR went back to {version}', { version: p.from ?? '' }), body: t('The update to {version} will be skipped.', { version: p.version ?? '' }) };
     case 'recording.paused':
       return { title: t('Recording paused: the disk is almost full'), body: t('Free some space or choose another folder for recordings.') };
+    case 'recording.offline':
+      return {
+        title: t('The recording folder is not connected'),
+        body: p.fallback ? t('Recordings go to {fallback} until {folder} is back.', { fallback: p.fallback, folder: p.folder ?? '' }) : p.folder,
+      };
+    case 'recording.online':
+      return { title: t('The recording folder is connected again'), body: t('Recordings go to {folder} again.', { folder: p.folder ?? '' }) };
     case 'backup.failed':
       return { title: t('Scheduled backups keep failing'), body: detail(p.error) ?? t('Open Backup in Settings to check the folder.') };
     case 'ai.failed':
