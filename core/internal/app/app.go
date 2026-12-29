@@ -321,6 +321,7 @@ func (a *App) Register(s *rpc.Server) {
 	s.Handle(rpc.MethodDevicesAdd, a.devicesAdd)
 	s.Handle(rpc.MethodDevicesRemove, a.devicesRemove)
 	s.Handle(rpc.MethodDevicesRefresh, a.devicesRefresh)
+	s.Handle(rpc.MethodDevicesChannelsSet, a.devicesChannelsSet)
 	s.Handle(rpc.MethodDevicesExportQR, a.devicesExportQR)
 	s.Handle(rpc.MethodDevicesOrderSet, a.devicesOrderSet)
 	s.Handle(rpc.MethodDiscoveryScan, a.discoveryScan)

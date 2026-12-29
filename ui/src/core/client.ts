@@ -270,6 +270,11 @@ export class CoreClient {
     await this.call('devices.remove', { deviceId });
   }
 
+  /** Removes channels of a recorder, or brings every removed one back. */
+  async setDeviceChannels(deviceId: string, p: { remove?: number[]; restore?: boolean }): Promise<Device> {
+    return (await this.call('devices.channels.set', { deviceId, ...p })).device;
+  }
+
   async refreshDevice(deviceId: string): Promise<Device> {
     return (await this.call('devices.refresh', { deviceId })).device;
   }

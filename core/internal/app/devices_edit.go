@@ -163,8 +163,12 @@ func (a *App) devicesUpdate(ctx context.Context, x *rpc.Session, raw json.RawMes
 				return nil, mapErr(err)
 			}
 			info.Vendor = d.Info.Vendor
-			nd.Info = *info
-			nd.Channels = channels
+			// The same recorder at a new address keeps what was removed from
+			// it; another device starts whole.
+			if info.Serial == "" || info.Serial != d.Info.Serial {
+				nd.Info.Removed = nil
+			}
+			takeChannels(&nd, *info, channels)
 		}
 	}
 

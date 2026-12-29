@@ -19,6 +19,9 @@ const (
 	MethodDevicesAdd     = "devices.add"
 	MethodDevicesRemove  = "devices.remove"
 	MethodDevicesRefresh = "devices.refresh"
+	// MethodDevicesChannelsSet takes channels out of a recorder, or brings
+	// them all back.
+	MethodDevicesChannelsSet = "devices.channels.set"
 	// MethodDevicesExportQR draws a recorder's login as the code a phone app
 	// scans to add it. This computer only.
 	MethodDevicesExportQR = "devices.exportQr"
@@ -148,6 +151,14 @@ type DeviceResult struct {
 }
 type DeviceIDParams struct {
 	DeviceID string `json:"deviceId"`
+}
+
+// DevicesChannelsSetParams removes channels of a recorder (by number), or
+// with Restore brings back every removed one.
+type DevicesChannelsSetParams struct {
+	DeviceID string `json:"deviceId"`
+	Remove   []int  `json:"remove,omitempty"`
+	Restore  bool   `json:"restore,omitempty"`
 }
 
 type DiscoveryScanParams struct {

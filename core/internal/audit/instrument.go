@@ -132,6 +132,16 @@ func (l *Log) hooks() map[string]hook {
 			p, _ := decode[rpc.DeviceIDParams](c.raw)
 			return KindDeviceRemove, target(p.DeviceID, 0, c.before), map[string]any{"deviceId": p.DeviceID}, true
 		},
+		rpc.MethodDevicesChannelsSet: func(c *call) (string, string, map[string]any, bool) {
+			p, _ := decode[rpc.DevicesChannelsSetParams](c.raw)
+			det := map[string]any{"deviceId": p.DeviceID}
+			if p.Restore {
+				det["restored"] = true
+			} else {
+				det["removedChannels"] = p.Remove
+			}
+			return KindDeviceEdit, target(p.DeviceID, 0, c.dev(p.DeviceID)), det, true
+		},
 		rpc.MethodSettingsSet: func(c *call) (string, string, map[string]any, bool) {
 			p, _ := decode[rpc.SettingsSetParams](c.raw)
 			// ui.wall.* changes with every layout click: not worth an entry.

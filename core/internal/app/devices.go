@@ -406,11 +406,22 @@ func (a *App) devicesRefresh(ctx context.Context, _ *rpc.Session, raw json.RawMe
 	if err != nil {
 		return nil, err
 	}
+	if err := a.rereadDevice(ctx, d, drv, t); err != nil {
+		return nil, err
+	}
+	a.notify(rpc.NotifyDevicesChanged, nil)
+	a.withCaps(d)
+	return rpc.DeviceResult{Device: *d}, nil
+}
+
+// rereadDevice asks the device for its details and channels again and saves
+// them.
+func (a *App) rereadDevice(ctx context.Context, d *model.Device, drv drivers.Driver, t drivers.Target) error {
 	pctx, cancel := context.WithTimeout(ctx, a.probeTimeout(d))
 	info, err := drv.Probe(pctx, t)
 	cancel()
 	if err != nil {
-		return nil, mapErr(err)
+		return mapErr(err)
 	}
 	cctx, cancel := context.WithTimeout(ctx, a.probeTimeout(d))
 	channels, err := drv.Channels(cctx, t)
@@ -419,21 +430,18 @@ func (a *App) devicesRefresh(ctx context.Context, _ *rpc.Session, raw json.RawMe
 		channels, err = defaultChannels(info.ChannelCount), nil
 	}
 	if err != nil {
-		return nil, mapErr(err)
+		return mapErr(err)
 	}
 	info.Vendor = d.Info.Vendor
-	d.Info = *info
-	d.Channels = channels
+	takeChannels(d, *info, channels)
 	if len(d.Channels) != 1 {
 		d.GroupID = "" // a camera became a recorder: it leaves its group
 	}
 	soloName(d)
 	if err := a.d.Store.PutDevice(ctx, *d); err != nil {
-		return nil, err
+		return err
 	}
-	a.notify(rpc.NotifyDevicesChanged, nil)
-	a.withCaps(d)
-	return rpc.DeviceResult{Device: *d}, nil
+	return nil
 }
 
 // withCaps fills Device.Capabilities from the optional driver interfaces.

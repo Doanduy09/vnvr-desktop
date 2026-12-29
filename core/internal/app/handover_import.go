@@ -908,7 +908,7 @@ func (a *App) probeOne(ctx context.Context, id string) {
 		if info.Serial == "" {
 			info.Serial = cur.Info.Serial
 		}
-		cur.Info, cur.Channels = *info, channels
+		takeChannels(cur, *info, channels)
 		if len(cur.Channels) != 1 {
 			cur.GroupID = ""
 		}

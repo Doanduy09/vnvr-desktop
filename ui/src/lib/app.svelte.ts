@@ -101,6 +101,8 @@ class AppState {
   editDeviceId = $state<string | null>(null);
   /** Camera group dialog: a new group (with these cameras moved in), or renaming one. */
   groupDialog = $state<GroupDialogTarget | null>(null);
+  /** The "choose cameras" dialog of a recorder; `channel` starts ticked. */
+  channelsDialog = $state<{ deviceId: string; channel?: number } | null>(null);
   /** Camera group the Add device dialog puts the new camera in ('' for none). */
   addDeviceGroupId = $state('');
 

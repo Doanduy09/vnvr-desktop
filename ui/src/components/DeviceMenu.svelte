@@ -26,6 +26,7 @@
   import ClipboardList from '@lucide/svelte/icons/clipboard-list';
   import QrCode from '@lucide/svelte/icons/qr-code';
   import Pencil from '@lucide/svelte/icons/pencil';
+  import ListChecks from '@lucide/svelte/icons/list-checks';
   import FolderPlus from '@lucide/svelte/icons/folder-plus';
   import FolderInput from '@lucide/svelte/icons/folder-input';
   import FolderOutput from '@lucide/svelte/icons/folder-output';
@@ -190,6 +191,10 @@
         <button role="menuitem" onclick={() => run(() => (app.reportTarget = { deviceId: d.id }))}><ClipboardList size={14} />{t('Error details')}</button>
         {#if d.info.vendor === 'dahua' && (d.cloudSerial || d.info.serial)}
           <button role="menuitem" onclick={() => run(() => (app.exportDeviceId = d.id))}><QrCode size={14} />{t('Export as QR code')}</button>
+        {/if}
+        {#if !isCamera(d) && (d.channels.length > 2 || d.info.removed?.length)}
+          {@const channel = menu.channel}
+          <button role="menuitem" onclick={() => run(() => (app.channelsDialog = { deviceId: d.id, channel }))}><ListChecks size={14} />{channel === undefined ? t('Choose cameras') : t('Remove from the recorder list')}</button>
         {/if}
         {#if isCamera(d)}
           {#if d.groupId && app.group(d.groupId)}

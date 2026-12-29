@@ -3712,5 +3712,20 @@
   "No camera on this page reads plates.": "Chưa camera nào trên trang này bật đọc biển số.",
   "Click a camera first to turn its AI on or off here.": "Bấm chọn một camera để bật tắt AI của camera đó tại đây.",
   "Until AI is on again, this camera detects nothing: no count, no plate, no visit and no alert. What passes meanwhile is missing from the logs.": "Đến khi bật lại AI, camera này không nhận diện gì: không đếm, không đọc biển số, không ghi lượt ra vào và không cảnh báo. Xe và người đi qua trong lúc đó sẽ không có trong nhật ký.",
-  "Past results, their pictures and the camera's settings are kept. Recording is not affected.": "Kết quả cũ, ảnh và cấu hình của camera được giữ nguyên. Ghi hình không bị ảnh hưởng."
+  "Past results, their pictures and the camera's settings are kept. Recording is not affected.": "Kết quả cũ, ảnh và cấu hình của camera được giữ nguyên. Ghi hình không bị ảnh hưởng.",
+  "{count, plural, one {# camera was removed before.} other {# cameras were removed before.}}": "{count, plural, other {# camera đã được gỡ trước đó.}}",
+  "{count, plural, one {# camera} other {# cameras}} removed from {name}.": "Đã gỡ {count, plural, other {# camera}} khỏi {name}.",
+  "A recorder can list cameras that are not there. Tick the ones to remove from VNVR.": "Đầu ghi có thể liệt kê cả camera không có thật. Đánh dấu những camera cần gỡ khỏi VNVR.",
+  "A recorder keeps at least 2 cameras. To remove them all, remove the device.": "Đầu ghi giữ lại ít nhất 2 camera. Muốn gỡ hết thì hãy gỡ thiết bị.",
+  "Bring them back": "Khôi phục",
+  "Cameras of {name}": "Camera của {name}",
+  "Recordings already on this computer are not deleted, and nothing changes on the recorder. You can bring the cameras back later from this list.": "Bản ghi đã có trên máy này không bị xóa, và đầu ghi không bị thay đổi gì. Bạn có thể khôi phục camera sau từ chính danh sách này.",
+  "Remove {count, plural, one {# camera} other {# cameras}}": "Gỡ {count, plural, other {# camera}}",
+  "Remove {count, plural, one {# camera} other {# cameras}} from {name}?": "Gỡ {count, plural, other {# camera}} khỏi {name}?",
+  "Remove from the recorder list": "Gỡ khỏi danh sách đầu ghi",
+  "Removed cameras of {name} are back.": "Đã khôi phục các camera đã gỡ của {name}.",
+  "They leave the camera list and the live wall. VNVR stops recording them, watching them with AI and sending their alerts.": "Chúng sẽ rời khỏi danh sách camera và tường xem trực tiếp. VNVR ngừng ghi hình, ngừng phân tích AI và ngừng gửi cảnh báo cho chúng.",
+  "Tick cameras with no signal ({count})": "Đánh dấu camera mất tín hiệu ({count})",
+  "Tick all": "Đánh dấu tất cả",
+  "Untick all": "Bỏ đánh dấu tất cả"
 }
