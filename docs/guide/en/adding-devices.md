@@ -94,6 +94,18 @@ Good to know:
 
 To use a phone, see [Use a phone as a camera](phone-camera.md).
 
+## Remove cameras a recorder does not have
+
+Some recorders list cameras that are not there. To take them out of VNVR:
+
+1. In the device list, open the recorder's menu and choose **Choose cameras**.
+2. Tick the cameras to remove. **Tick cameras with no signal** picks the channels without a picture; look through them, as a real camera that has lost power is among them.
+3. Press **Remove**, read the warning and confirm.
+
+VNVR no longer shows, records or analyses the cameras you removed, and sends no alerts for them. Recordings already on this computer are kept, and nothing changes on the recorder. **Refresh** does not bring them back.
+
+To bring them back, open **Choose cameras** again and press **Bring them back**. This returns every camera removed from that recorder. A recorder keeps at least 2 cameras; to remove them all, remove the device.
+
 ## Where passwords are kept
 
 Whichever way you add a device, its password is encrypted by the VNVR service and kept **on this computer** (DPAPI on Windows, the Keychain on macOS). It is not sent to VNVR or anyone else, not even when you use the Hub or the vendor cloud.
