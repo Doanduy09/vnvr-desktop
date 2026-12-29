@@ -68,6 +68,12 @@ func (t *Track) Class() vision.Class {
 	return best
 }
 
+// Become turns the track into one of class c, when what was taken for one
+// thing turns out to be another (a person who is a motorbike's rider).
+func (t *Track) Become(c vision.Class) {
+	t.Group, t.classes = GroupOf(c), map[vision.Class]int{c: max(t.Hits, 1)}
+}
+
 // Group separates people from vehicles. Each custom class is a group of its
 // own, numbered like the class, so a helmet track never takes a person's
 // detection and appearances of different custom classes stay apart.

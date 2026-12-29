@@ -59,6 +59,9 @@ type Engine struct {
 	// track's plate (test tools only).
 	Plates     func() *plate.Collector
 	PlateDebug func(PlateDebug)
+	// NoAnchor turns off finding vehicles by their plates (anchor.go), for
+	// comparisons.
+	NoAnchor bool
 	// Faces, when set, recognises the enrolled people it is given (nil: the
 	// face models are missing).
 	Faces func([]proto.Person) *face.Collector
@@ -130,6 +133,13 @@ func (e *Engine) RunPeople(ctx context.Context, f *zone.Filter, specs []rules.Sp
 	}
 	newScore, high := zone.Thresholds(sens)
 	tr := track.New(track.Config{New: newScore, High: high, Near: e.Near})
+	var (
+		anch *anchor
+		prev []*track.Track
+	)
+	if !e.NoAnchor {
+		anch = newAnchor(pl, max(newScore, high))
+	}
 	agg := appear.New(e.Rules)
 	var lines []zone.Zone
 	if f != nil {
@@ -208,9 +218,12 @@ func (e *Engine) RunPeople(ctx context.Context, f *zone.Filter, specs []rules.Sp
 			rl.flush(e, last, emit)
 			return err
 		}
+		dets, marks := anch.applySeen(now, img, dets, prev, unseen)
 		detTotal += time.Since(t0)
 		nFrames++
 		alive, gone := tr.UpdatePart(now, dets, unseen)
+		anch.learn(now, marks, alive)
+		prev = alive
 		var scope Scope
 		if multi != nil {
 			scope = multi.Scope

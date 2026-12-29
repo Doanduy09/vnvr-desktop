@@ -56,7 +56,7 @@ func Fix(s string) string {
 			if d, ok := toDigit[b[i]]; ok {
 				b[i] = d
 			}
-		case i == 2:
+		case i == 2 && !(b[2] == 'R' && b[3] == 'M'): // trailers print RM
 			if l, ok := toLetter[b[i]]; ok {
 				b[i] = l
 			}

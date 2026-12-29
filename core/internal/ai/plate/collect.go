@@ -1,6 +1,7 @@
 package plate
 
 import (
+	"slices"
 	"sort"
 	"time"
 
@@ -49,6 +50,12 @@ type Finder interface {
 	// Find reads the best plate in vehicle, except at the skip boxes (of
 	// the frame), and returns nil when there is none.
 	Find(img *vision.RGB, vehicle vision.Box, skip []vision.Box) (*Plate, error)
+}
+
+// Locator is a Finder that can also say where every plate in a region is,
+// without reading them.
+type Locator interface {
+	Locate(img *vision.RGB, region vision.Box) ([]vision.Box, error)
 }
 
 // Collector reads the plates of a channel's vehicle tracks over the frames
@@ -132,6 +139,39 @@ func PlateClass(c vision.Class) bool {
 		return true
 	}
 	return false
+}
+
+// CanLocate reports whether the finder is a Locator.
+func (c *Collector) CanLocate() bool {
+	_, ok := c.f.(Locator)
+	return ok
+}
+
+// Locate returns the plates in region of img, printed texts left out.
+func (c *Collector) Locate(img *vision.RGB, region vision.Box) ([]vision.Box, error) {
+	l, ok := c.f.(Locator)
+	if !ok {
+		return nil, nil
+	}
+	boxes, err := l.Locate(img, region)
+	if err != nil {
+		return nil, err
+	}
+	skip := c.text.here(img)
+	return slices.DeleteFunc(boxes, func(b vision.Box) bool {
+		return slices.ContainsFunc(skip, func(s vision.Box) bool { return samePlace(b, s) })
+	}), nil
+}
+
+// Glance reads the plate in region once and returns its text when it has
+// the shape of a civil plate and the OCR is fairly sure of it.
+func (c *Collector) Glance(img *vision.RGB, region vision.Box) (string, bool) {
+	p, err := c.f.Find(img, region, c.text.here(img))
+	if err != nil || p == nil || meanProb(p.Read.Probs) < 0.6 {
+		return "", false
+	}
+	t := Fix(Normalize(p.Read.Text))
+	return t, Valid(t)
 }
 
 // Push looks for plates on this frame's vehicle tracks.
