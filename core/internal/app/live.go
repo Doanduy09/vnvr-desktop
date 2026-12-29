@@ -279,11 +279,25 @@ func (a *App) snapshotGet(ctx context.Context, _ *rpc.Session, raw json.RawMessa
 	if err := rpc.DecodeParams(raw, &p); err != nil {
 		return nil, err
 	}
-	d, drv, t, err := a.loadDevice(ctx, p.DeviceID)
+	img, err := a.cameraPicture(ctx, p.DeviceID, p.Channel)
 	if err != nil {
 		return nil, err
 	}
-	if _, err := findChannel(d, p.Channel); err != nil {
+	mime := http.DetectContentType(img)
+	if mime == "application/octet-stream" {
+		mime = "image/jpeg"
+	}
+	return rpc.SnapshotResult{Mime: mime, Data: img}, nil
+}
+
+// cameraPicture takes a picture of a channel now: from the device, or from
+// its video. Errors are RPC errors.
+func (a *App) cameraPicture(ctx context.Context, deviceID string, channel int) ([]byte, error) {
+	d, drv, t, err := a.loadDevice(ctx, deviceID)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := findChannel(d, channel); err != nil {
 		return nil, err
 	}
 	m, _ := a.snapMu.LoadOrStore(d.ID, &sync.Mutex{})
@@ -292,27 +306,23 @@ func (a *App) snapshotGet(ctx context.Context, _ *rpc.Session, raw json.RawMessa
 	defer mu.Unlock()
 	sctx, cancel := context.WithTimeout(ctx, a.d.ProbeTimeout)
 	defer cancel()
-	img, err := drv.Snapshot(sctx, t, p.Channel)
+	img, err := drv.Snapshot(sctx, t, channel)
 	if errors.Is(err, drivers.ErrUnreachable) && sctx.Err() == nil {
 		// A recorder busy with another client may drop the connection once.
-		img, err = drv.Snapshot(sctx, t, p.Channel)
+		img, err = drv.Snapshot(sctx, t, channel)
 	}
 	// A refused login is not tried again another way: the device may lock
 	// the account.
 	if err != nil && !errors.Is(err, drivers.ErrAuth) && !errors.Is(err, drivers.ErrLocked) {
-		frame, ferr := a.streamPicture(ctx, d.ID, p.Channel)
+		frame, ferr := a.streamPicture(ctx, d.ID, channel)
 		if ferr == nil {
 			img, err = frame, nil
 		} else {
-			a.log.Debug("snapshot: no picture from the video either", "device", d.ID, "channel", p.Channel, "err", ferr)
+			a.log.Debug("snapshot: no picture from the video either", "device", d.ID, "channel", channel, "err", ferr)
 		}
 	}
 	if err != nil {
 		return nil, mapErr(err)
 	}
-	mime := http.DetectContentType(img)
-	if mime == "application/octet-stream" {
-		mime = "image/jpeg"
-	}
-	return rpc.SnapshotResult{Mime: mime, Data: img}, nil
+	return img, nil
 }

@@ -379,6 +379,11 @@ export interface AISettings {
   download?: AIDownload;
   /** The channel's detection filter. */
   config: AIChannelConfig;
+  /** The detector in use and, for the built-in one, the model that runs now. */
+  detector?: AIDetector;
+  model?: string;
+  /** The detectors this camera uses. Older cores leave it out. */
+  detectors?: AIDetector[];
   /** Classes the active detector reports, for the kind choices. */
   classes: string[];
 }
@@ -418,6 +423,26 @@ export interface AIChannelConfig {
   plates?: boolean;
   /** Recognise enrolled people (main stream). */
   people?: boolean;
+  /** The camera's own models, run side by side; empty: the default one. */
+  models?: AIModelUse[];
+  /** Analyse the main stream, for small things. */
+  detail?: boolean;
+}
+/** A detector of a camera and the zones it works in (none: the whole picture). */
+export interface AIModelUse {
+  id: string;
+  zones: string[];
+}
+/** How one detector of a camera does. */
+export interface AIModelState {
+  id: string;
+  name: string;
+  provider?: string;
+  model?: string;
+  ms?: number;
+  loading?: boolean;
+  /** English. */
+  error?: string;
 }
 /** ai.settings.set: every field but the channel is optional; missing keeps the value. */
 export interface AISettingsPatch extends Partial<AIChannelConfig> {
@@ -474,10 +499,14 @@ export interface AIStatus {
   provider?: string;
   /** The detector in use. */
   detector: AIDetector;
+  /** The built-in model file that runs now, e.g. 'yolox_s_416'. */
+  model?: string;
   download?: AIDownload;
   channels: AIChannelState[];
   /** Channels this computer should handle at once (CPU 4, accelerators 8, http 16); more only warns. */
   recommendedMax: number;
+  /** What recommendedMax bounds: a camera with two models counts twice. */
+  load?: number;
   /** English. */
   error?: string;
   /** AI is paused on this computer (ai.pause): nothing runs, the settings stay. */
@@ -521,6 +550,8 @@ export interface AIChannelState {
   plates?: 'on' | 'unavailable';
   /** Time of one plate look (detector + OCR), ms. */
   plateMs?: number;
+  /** The models the camera uses. Older cores leave it out. */
+  models?: AIModelState[];
   /** RFC 3339: the last detection on this channel. */
   lastAt?: string;
   /** English. */
@@ -541,6 +572,104 @@ export interface AIDetector {
   bytes?: number;
   /** English: why it cannot be used now. */
   error?: string;
+  /** It came from the model market. */
+  market?: boolean;
+}
+/** ai.detectors.addPack: a folder or .zip on this computer (path), or the https address of a .zip (url). */
+export interface AIPackParams {
+  path?: string;
+  url?: string;
+  /** Takes the place of the pack with the same id. */
+  replace?: boolean;
+  accept: boolean;
+}
+/** How far the model being added is downloaded; total 0: not known. id: a model of the market. */
+export interface AIAddProgress {
+  id?: string;
+  done: number;
+  total: number;
+}
+/** A model of the market (github.com/vnvr-app/vnvr-market). */
+export interface AIMarketModel {
+  id: string;
+  name: string;
+  version: string;
+  license: string;
+  author: string;
+  homepage: string;
+  /** By language. */
+  description: Record<string, string>;
+  classes: string[];
+  bytes: number;
+  /** other: the user added a model with this id themselves. */
+  state?: 'installed' | 'update' | 'other';
+  installed?: string;
+  tooNew?: boolean;
+}
+export interface AIMarket {
+  models: AIMarketModel[];
+  /** RFC 3339: when the list was read. */
+  at: string;
+  offline?: boolean;
+}
+export type AICloudKind = 'claude' | 'openai' | 'gemini' | 'openrouter' | 'custom' | 'gvision';
+/** An account at a cloud AI. Its key never comes back from the core. */
+export interface AICloudService {
+  id: string;
+  kind: AICloudKind;
+  name: string;
+  /** custom only. */
+  url?: string;
+  model?: string;
+  dailyMax: number;
+  hasKey: boolean;
+  /** Pictures it got today. */
+  today: number;
+}
+export interface AICloudServiceParams {
+  id?: string;
+  kind: AICloudKind;
+  name: string;
+  url?: string;
+  model?: string;
+  dailyMax: number;
+  /** Empty keeps the one there is. */
+  key?: string;
+  accept: boolean;
+}
+/** A question a service is asked about a camera from time to time; yes makes an event called name. */
+export interface AICloudCheck {
+  id: string;
+  service: string;
+  name: string;
+  question: string;
+  /** Seconds between two pictures. */
+  every: number;
+  /** Only this area of the picture is sent. */
+  zone?: string;
+  schedule?: string;
+  enabled: boolean;
+}
+export type AICloudVerdict = 'yes' | 'no' | 'unsure';
+export interface AICloudCheckState extends AICloudCheck {
+  deviceId: string;
+  channel: number;
+  /** RFC 3339. */
+  lastAt?: string;
+  answer?: AICloudVerdict;
+  reason?: string;
+  /** English t() key, data for its placeholders. */
+  error?: string;
+  data?: Record<string, string>;
+}
+export interface AICloud {
+  services: AICloudService[];
+  checks: AICloudCheckState[];
+}
+export interface AICloudAnswer {
+  answer: AICloudVerdict;
+  reason: string;
+  ms: number;
 }
 /** ai.detectors.addHttp; classes maps the plugin's labels to VNVR classes. */
 export interface AIHttpParams {
@@ -549,6 +678,8 @@ export interface AIHttpParams {
   classes?: Record<string, string>;
   minConfidence?: number;
   timeoutMs?: number;
+  /** The user takes responsibility for the model; refused without it. */
+  accept: boolean;
 }
 export interface AITestResult {
   ok: boolean;
@@ -944,7 +1075,15 @@ export interface Methods {
   'ai.appearance.picture': [{ id: number }, Snapshot];
   'ai.settings.setMany': [{ items: AIChannelSwitch[] }, AIStatus];
   'ai.detectors.list': [Record<string, never>, { active: string; detectors: AIDetector[] }];
-  'ai.detectors.addPack': [{ path: string }, AIDetector];
+  'ai.detectors.addPack': [AIPackParams, AIDetector];
+  'ai.detectors.addCancel': [Record<string, never>, Record<string, never>];
+  'ai.market.list': [{ refresh?: boolean }, AIMarket];
+  'ai.market.install': [{ id: string; version: string; accept: boolean }, AIDetector];
+  'ai.cloud.list': [Record<string, never>, AICloud];
+  'ai.cloud.service.set': [AICloudServiceParams, AICloud];
+  'ai.cloud.service.remove': [{ id: string }, AICloud];
+  'ai.cloud.checks.set': [{ deviceId: string; channel: number; checks: AICloudCheck[]; accept: boolean }, AICloud];
+  'ai.cloud.checks.test': [{ deviceId: string; channel: number; check: AICloudCheck; accept: boolean }, AICloudAnswer];
   'ai.detectors.addHttp': [AIHttpParams, AIDetector];
   'ai.detectors.test': [{ id: string }, AITestResult];
   'ai.detectors.select': [{ id: string }, AIStatus];
@@ -1200,6 +1339,7 @@ export interface Notifications {
   'stream.state': StreamStateNotice;
   'events.new': EventNotice;
   'ai.download': AIDownload;
+  'ai.detectors.addProgress': AIAddProgress;
   'ai.status': AIStatus;
   'ai.tracks': AITracks;
   'ai.result': { jobId: string; appearance: Appearance };
@@ -1229,6 +1369,7 @@ export type Notification =
   | { method: 'stream.state'; params: StreamStateNotice }
   | { method: 'events.new'; params: EventNotice }
   | { method: 'ai.download'; params: AIDownload }
+  | { method: 'ai.detectors.addProgress'; params: AIAddProgress }
   | { method: 'ai.status'; params: AIStatus }
   | { method: 'ai.tracks'; params: AITracks }
   | { method: 'backup.status'; params: BackupInfo }

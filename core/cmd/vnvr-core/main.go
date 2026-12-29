@@ -365,7 +365,7 @@ func run(ctx context.Context, c config, log *slog.Logger) error {
 		// Model packs and HTTP plugins (docs/reference/ai-detectors.md); vnvr-ai
 		// checks each before it is added.
 		var runtimeArgs func() []string
-		reg := &registry.Registry{Dir: filepath.Join(c.DataDir, "ai"), Store: st}
+		reg := &registry.Registry{Dir: filepath.Join(c.DataDir, "ai"), Store: st, AppVersion: version}
 		if bin != "" {
 			reg.Check = sidecarChecker(bin, func() []string {
 				if runtimeArgs != nil {
@@ -374,7 +374,7 @@ func run(ctx context.Context, c config, log *slog.Logger) error {
 				return nil
 			})
 		}
-		opts.Detector = func() ([]string, bool) { return reg.Args(ctx) }
+		opts.Models = app.ResolveModels(reg)
 		a.SetAIRegistry(reg)
 		// Models and ONNX Runtime ship next to vnvr-ai in development and
 		// may in future installers; otherwise they are fetched into the data
@@ -403,6 +403,8 @@ func run(ctx context.Context, c config, log *slog.Logger) error {
 		}
 		defer m.Stop()
 		a.SetAI(m)
+		// Questions about a picture to cloud AI services the user added.
+		defer a.StartCloudAI(ctx, nil, 0)()
 		// Searching recordings.
 		if sq, ok := any(st).(interface{ DB() *sql.DB }); ok {
 			sc := scan.New(scan.Options{DB: sq.DB(), Footage: a.Footage(), Analyser: m, Plate: a.RecordScanPlate,

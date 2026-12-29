@@ -38,6 +38,13 @@ import {
   type AIDownload,
   type AIChannelSwitch,
   type AIDetector,
+  type AIAddProgress,
+  type AICloud,
+  type AICloudAnswer,
+  type AICloudCheck,
+  type AICloudServiceParams,
+  type AIMarket,
+  type AIPackParams,
   type AIHttpParams,
   type AITracks, type AIStatus,
   type AILiveStart,
@@ -649,9 +656,55 @@ export class CoreClient {
     return this.call('ai.detectors.list', {});
   }
 
-  /** Checks a model pack folder on this computer and copies it into VNVR. */
-  aiAddPack(path: string): Promise<AIDetector> {
-    return this.call('ai.detectors.addPack', { path });
+  /** Checks a model pack (folder, .zip or address) and copies it into VNVR. */
+  aiAddPack(p: AIPackParams): Promise<AIDetector> {
+    return this.call('ai.detectors.addPack', stripEmpty({ ...p }));
+  }
+
+  /** Stops the model being added; its own call then fails. */
+  async aiAddCancel(): Promise<void> {
+    await this.call('ai.detectors.addCancel', {});
+  }
+
+  /** Hears how far the model being added is downloaded. */
+  onAIAddProgress(fn: (p: AIAddProgress) => void): () => void {
+    return this.transport.subscribe((n) => {
+      if (n.method === 'ai.detectors.addProgress' && n.params) fn(n.params);
+    });
+  }
+
+  /** The models people share. */
+  aiMarket(refresh = false): Promise<AIMarket> {
+    return this.call('ai.market.list', refresh ? { refresh } : {});
+  }
+
+  /** Installs a model of the market, or its newer version. */
+  aiMarketInstall(m: { id: string; version: string }, accept: boolean): Promise<AIDetector> {
+    return this.call('ai.market.install', { id: m.id, version: m.version, accept });
+  }
+
+  /** The cloud AI services and what each camera asks them. */
+  aiCloud(): Promise<AICloud> {
+    return this.call('ai.cloud.list', {});
+  }
+
+  /** Adds or changes a service after it answered about a drawn test picture. */
+  aiCloudService(p: AICloudServiceParams): Promise<AICloud> {
+    return this.call('ai.cloud.service.set', stripEmpty({ ...p }));
+  }
+
+  aiCloudServiceRemove(id: string): Promise<AICloud> {
+    return this.call('ai.cloud.service.remove', { id });
+  }
+
+  /** Replaces a camera's questions. */
+  aiCloudChecks(deviceId: string, channel: number, checks: AICloudCheck[], accept: boolean): Promise<AICloud> {
+    return this.call('ai.cloud.checks.set', { deviceId, channel, checks, accept });
+  }
+
+  /** Sends one picture of the camera now. */
+  aiCloudTry(deviceId: string, channel: number, check: AICloudCheck, accept: boolean): Promise<AICloudAnswer> {
+    return this.call('ai.cloud.checks.test', { deviceId, channel, check, accept });
   }
 
   /** Checks an HTTP detection plugin (one test picture) and saves it. */

@@ -58,6 +58,29 @@ type AISettingsPatch struct {
 	Rules  *[]rules.Spec `json:"rules,omitempty"`
 	Plates *bool         `json:"plates,omitempty"`
 	People *bool         `json:"people,omitempty"`
+	// Models replace the channel's detectors ([]: the default one). When
+	// Zones change and Models are missing, zones that are gone are dropped,
+	// with the models that worked only there.
+	Models *[]AIModelUse `json:"models,omitempty"`
+	Detail *bool         `json:"detail,omitempty"`
+}
+
+// AIModelUse is a detector of a channel and the areas it works in (none: the
+// whole picture).
+type AIModelUse struct {
+	ID    string   `json:"id"`
+	Zones []string `json:"zones"`
+}
+
+// AIModelState is how one detector of a channel does.
+type AIModelState struct {
+	ID       string  `json:"id"`
+	Name     string  `json:"name"`
+	Provider string  `json:"provider,omitempty"`
+	Model    string  `json:"model,omitempty"`
+	Ms       float64 `json:"ms,omitempty"`
+	Loading  bool    `json:"loading,omitempty"`
+	Error    string  `json:"error,omitempty"`
 }
 
 // AIChannelConfig is a channel's detection filter.
@@ -71,6 +94,10 @@ type AIChannelConfig struct {
 	Plates bool `json:"plates"`
 	// People recognises enrolled people, also on the main stream.
 	People bool `json:"people"`
+	// Models are the channel's own detectors; empty: the default one.
+	Models []AIModelUse `json:"models"`
+	// Detail analyses the main stream, for small things.
+	Detail bool `json:"detail"`
 }
 
 // AISettingsResult is one channel's AI settings and the state of the
@@ -85,11 +112,17 @@ type AISettingsResult struct {
 	Running  bool   `json:"running"`
 	Provider string `json:"provider,omitempty"` // "coreml", "directml" or "cpu"
 	Error    string `json:"error,omitempty"`    // last detector failure, English
+	// Detector is the detector in use and Model the model file it runs now
+	// (built-in only, empty until it runs).
+	Detector AIDetector `json:"detector"`
+	Model    string     `json:"model,omitempty"`
 	// Download is set while the AI files are not on this machine yet.
 	Download *AIDownload     `json:"download,omitempty"`
 	Config   AIChannelConfig `json:"config"`
 	// Classes are what the active detector reports, for the kind choices.
 	Classes []string `json:"classes"`
+	// Detectors are the ones this channel uses, in its order.
+	Detectors []AIDetector `json:"detectors"`
 }
 
 // AI page and detectors (docs/reference/ai-detectors.md).
@@ -103,7 +136,23 @@ const (
 	MethodAIDetectorsTest    = "ai.detectors.test"
 	MethodAIDetectorsSelect  = "ai.detectors.select"
 	MethodAIDetectorsRemove  = "ai.detectors.remove"
-	MethodAIFilesRemove      = "ai.files.remove"
+
+	// Models from the market (vnvr-app/vnvr-market).
+	MethodAIMarketList    = "ai.market.list"
+	MethodAIMarketInstall = "ai.market.install"
+	// MethodAIAddCancel stops the model being added or installed.
+	MethodAIAddCancel = "ai.detectors.addCancel"
+	// NotifyAIAdd tells how much of a model is downloaded (AIAddProgress).
+	NotifyAIAdd = "ai.detectors.addProgress"
+
+	// Cloud AI services asked about a camera's picture. Pictures leave the
+	// computer: nothing is sent before a service and a check were added.
+	MethodAICloudList          = "ai.cloud.list"
+	MethodAICloudServiceSet    = "ai.cloud.service.set"
+	MethodAICloudServiceRemove = "ai.cloud.service.remove"
+	MethodAICloudChecksSet     = "ai.cloud.checks.set"
+	MethodAICloudChecksTest    = "ai.cloud.checks.test"
+	MethodAIFilesRemove        = "ai.files.remove"
 )
 
 // AIStatus is the state of VNVR's detection on this machine.
@@ -113,10 +162,14 @@ type AIStatus struct {
 	State          string           `json:"state"`
 	Provider       string           `json:"provider,omitempty"`
 	Detector       AIDetector       `json:"detector"`
+	Model          string           `json:"model,omitempty"` // as in AISettingsResult
 	Download       *AIDownload      `json:"download,omitempty"`
 	Channels       []AIChannelState `json:"channels"`
 	RecommendedMax int              `json:"recommendedMax"`
-	Error          string           `json:"error,omitempty"`
+	// Load counts what RecommendedMax bounds: a camera with two models
+	// counts twice.
+	Load  int    `json:"load"`
+	Error string `json:"error,omitempty"`
 	// Paused: AI is paused on this computer (ai.pause); State is "paused".
 	Paused bool `json:"paused,omitempty"`
 	// Idle counts cameras with AI on that are not analysed because nothing
@@ -187,6 +240,8 @@ type AIChannelState struct {
 	DetectMs    float64   `json:"detectMs,omitempty"`
 	LastAt      time.Time `json:"lastAt,omitzero"`
 	Error       string    `json:"error,omitempty"`
+	// Models are the detectors the channel uses, in its order.
+	Models []AIModelState `json:"models"`
 }
 
 // AIDetector is a detector VNVR can use.
@@ -201,6 +256,8 @@ type AIDetector struct {
 	Classes []string `json:"classes"`
 	Bytes   int64    `json:"bytes,omitempty"`
 	Error   string   `json:"error,omitempty"`
+	// Market: it came from the model market.
+	Market bool `json:"market,omitempty"`
 }
 
 type AISettingsSetManyParams struct {
@@ -217,7 +274,15 @@ type AIDetectorID struct {
 }
 
 type AIAddPackParams struct {
-	Path string `json:"path"`
+	// Path is a folder or a .zip on this computer; URL the https address of a
+	// .zip. One of the two.
+	Path string `json:"path,omitempty"`
+	URL  string `json:"url,omitempty"`
+	// Replace takes the place of the pack with the same id.
+	Replace bool `json:"replace,omitempty"`
+	// Accept: the user takes responsibility for the model, its licence and
+	// what it detects. Required.
+	Accept bool `json:"accept"`
 }
 
 type AIAddHTTPParams struct {
@@ -226,6 +291,7 @@ type AIAddHTTPParams struct {
 	Classes       map[string]string `json:"classes,omitempty"`
 	MinConfidence float64           `json:"minConfidence,omitempty"`
 	TimeoutMs     int               `json:"timeoutMs,omitempty"`
+	Accept        bool              `json:"accept"` // as in AIAddPackParams
 }
 
 // AITestResult is the outcome of loading a detector or sending it a test

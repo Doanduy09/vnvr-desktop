@@ -45,6 +45,9 @@
       case 'notify.link.start':
       case 'ai.gates.set':
       case 'ai.detectors.addHttp':
+      case 'ai.cloud.service.set':
+      case 'ai.cloud.checks.set':
+      case 'ai.cloud.checks.test':
         return t('Alerts and camera pictures will be sent to a new place.');
       case 'hub.config.set':
       case 'hub.clients.update':

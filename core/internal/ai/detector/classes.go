@@ -76,6 +76,10 @@ func truncate(s string) string {
 	return s
 }
 
+// lowShare of a pack's threshold is the lowest score kept: Calibrate maps it
+// to 0.1, the tracker's lowest.
+const lowShare = 0.2
+
 // Calibrate maps a score of an external detector onto the scale the tracker
 // and appearance rules were tuned on with YOLOX (a track starts at 0.6 and
 // an appearance needs scores of 0.5): the detector's own threshold becomes

@@ -2,7 +2,7 @@
 
 # AI detectors
 
-One detector is active per computer: `builtin` (YOLOX, `models/manifest.json`), a model `pack` or an `http` plugin. Code: `core/internal/ai/detector`.
+Each computer has a default detector and each camera can choose its own: `builtin` (YOLOX, `models/manifest.json`), a model `pack` or an `http` plugin. Code: `core/internal/ai/detector`.
 
 ## Classes
 
@@ -42,6 +42,8 @@ A folder with `vnvr-model.json` (≤ 1 MiB) and the ONNX file:
 | `classes` | no | see above |
 | `threshold` | no | 0.05–0.95, default 0.35 |
 
+Detections under `threshold` (down to a fifth of it) are still kept for the tracker: they never start a track, they carry one through a weak frame.
+
 ## HTTP plugin (DeepStack / CodeProject.AI compatible)
 
 ```json
@@ -59,11 +61,40 @@ Request per analysed frame: `POST <url>`, `multipart/form-data` with `image` (JP
 - The address must be loopback or private; redirects are not followed.
 - Frames are dropped, not queued, when the plugin is slow.
 
+## Several models on one camera
+
+`builtin` (YOLOX-s, or Nano on the CPU), `builtin-nano`, model packs and plugins can all be chosen per camera. `ai.settings.set` takes `models: [{id, zones}]` (at most 4; empty `zones` is the whole picture) and `detail` (analyse the main stream). Empty `models`: the default detector, in all of the camera's zones.
+
+- One sidecar runs them all. Each model is loaded once, shared by the cameras, and let go after 30 s without use. Changing models reconnects only that camera.
+- A model with zones gets only the part of the frame around them, and only objects whose foot point is inside count.
+- A model that reports neither people nor vehicles runs about every 300 ms. A slow plugin is not waited for: it gets the newest frame once it has answered.
+- What several models find is merged (IoU 0.45).
+- A model that fails is tried again after 30 s, then less often, up to 5 minutes. A channel fails only when none of its models works. `ai.status` has `models` per channel and `load` (models in all).
+- Recording scans use the default detector.
+- If one model crashes ONNX Runtime the whole sidecar goes down, and the core restarts it.
+
+## Model market
+
+The app reads `index.json` on the `index` branch of [vnvr-market](https://github.com/vnvr-app/vnvr-market), downloads files only from that repository's `models` release and compares their `sha256`. A model then goes through the same checks as any pack.
+
+## Online AI services
+
+Source: `core/internal/ai/ask`. From time to time the core sends one JPEG (the whole picture or one zone) with a question and gets `yes`, `no` or `unsure`. `yes` opens an `other` event named after the question; it ends when the answer is no longer `yes`.
+
+| Kind | API |
+|---|---|
+| `claude` | Anthropic's Messages API, JSON by schema, low `effort` |
+| `openai`, `gemini`, `openrouter`, `custom` | OpenAI-style chat completions; `custom` is a server of one's own, `http://` only on the LAN |
+| `gvision` | Google Cloud Vision, finds objects by name |
+
+Keys are kept in the core's vault and never appear in RPC answers, logs or error messages. Redirects are not followed. `dailyMax` limits a service's pictures a day and survives a restart.
+
 ## `vnvr-ai` flags
 
 | Flag | Meaning |
 |---|---|
 | `-detector <file.json>` | `{"type":"pack","dir":"…"}` or `{"type":"http", …}` |
+| `-no-models` | run without ONNX Runtime and the built-in models, when every channel only uses HTTP plugins |
 | `-check-pack <dir>`, `-check-http <file.json>` | test, print one JSON line `{"ok":…}`, exit 0 on success |
 
 ## GPU, and the CPU when it fails
@@ -81,7 +112,7 @@ Detection must not stop because of the GPU:
 | The driver takes the sidecar down | The core restarts it. After a crash in its first minute, two in 30 minutes, or when it cannot start, it adds `-accel=false` for 24 hours. The crash report is in the core's log (`vnvr-ai crashed`) |
 | Windows has no `dxcore.dll` (Windows 10 before 2004) | ONNX Runtime still starts; the GPU is tried as usual |
 
-`-model auto` is YOLOX Tiny on the GPU and Nano on the CPU, so falling back also changes the model. `stats` messages carry `provider` and `model`, so the status follows without reconnecting a channel.
+`-model auto` is YOLOX-s (416) on the GPU and YOLOX-Nano on the CPU, so falling back also changes the model. `stats` messages carry `provider` and `model`, so the status follows without reconnecting a channel.
 
 ## RPC (this computer only)
 
@@ -90,8 +121,14 @@ Detection must not stop because of the GPU:
 | `ai.status` | → `AIStatus` (also a notification) |
 | `ai.settings.setMany` | `{items: [{deviceId, channel, enabled}]}` (≤ 256) |
 | `ai.detectors.list` | → `{active, detectors}` |
-| `ai.detectors.addPack` | `{path}` → `AIDetector`; the folder is copied to `<dataDir>/ai/packs/<id>/` |
-| `ai.detectors.addHttp` | `{name, url, classes?, minConfidence?, timeoutMs?}` → `AIDetector` |
+| `ai.detectors.addPack` | `{path \| url, replace?, accept: true}` → `AIDetector`; `path` is a folder or `.zip`, `url` an `https://` address of a `.zip` (≤ 500 MB, no LAN address, on this computer only). Progress comes as `ai.detectors.addProgress` `{id?, done, total}` |
+| `ai.detectors.addCancel` | stops the download that is running |
+| `ai.market.list` | → the market's list (the last one when offline) |
+| `ai.market.install` | `{id, version, replace?, accept: true}` → `AIDetector` |
+| `ai.cloud.list` | → `{services, checks}`, never with a key |
+| `ai.cloud.service.set` / `remove` | add, change or remove a service. A drawn picture is sent first to try it |
+| `ai.cloud.checks.set` / `test` | the questions of a camera (≤ 4); send one picture to try |
+| `ai.detectors.addHttp` | `{name, url, classes?, minConfidence?, timeoutMs?, accept: true}` → `AIDetector` |
 | `ai.detectors.test` | `{id}` → `{ok, ms?, error?}` |
 | `ai.detectors.select` / `remove` | `{id}` |
 | `ai.files.remove` | delete downloaded AI files (all channels off) |

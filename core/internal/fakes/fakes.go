@@ -4,10 +4,13 @@
 package fakes
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"image"
+	"image/jpeg"
 	"io"
 	"sort"
 	"strings"
@@ -85,6 +88,8 @@ type Driver struct {
 	pwMu sync.Mutex
 	// NoSnapshot acts as a camera without still pictures (vendor P2P, RTSP).
 	NoSnapshot bool
+	// Picture, when set, is what Snapshot returns.
+	Picture []byte
 }
 
 func (d *Driver) Vendor() model.Vendor { return d.VendorName }
@@ -178,7 +183,7 @@ func (d *Driver) LiveSource(t drivers.Target, channel int, kind model.StreamKind
 	return fmt.Sprintf("rtsp://%s:%s@%s:554/Streaming/Channels/%d0%d", t.Creds.Username, t.Creds.Password, t.Host, channel, sub), nil
 }
 
-// Snapshot returns a tiny valid JPEG header.
+// Snapshot returns Picture, or a plain grey JPEG.
 func (d *Driver) Snapshot(ctx context.Context, t drivers.Target, channel int) ([]byte, error) {
 	if err := d.check(t); err != nil {
 		return nil, err
@@ -189,8 +194,24 @@ func (d *Driver) Snapshot(ctx context.Context, t drivers.Target, channel int) ([
 	if d.NoSnapshot {
 		return nil, drivers.ErrUnsupported
 	}
-	return []byte{0xFF, 0xD8, 0xFF, 0xE0, 0, 0x10, 'J', 'F', 'I', 'F', 0, 1, 0xFF, 0xD9}, nil
+	if d.Picture != nil {
+		return d.Picture, nil
+	}
+	return grey(), nil
 }
+
+// grey is a plain picture that decodes.
+var grey = sync.OnceValue(func() []byte {
+	img := image.NewGray(image.Rect(0, 0, 320, 180))
+	for i := range img.Pix {
+		img.Pix[i] = 128
+	}
+	var b bytes.Buffer
+	if err := jpeg.Encode(&b, img, nil); err != nil {
+		panic(err)
+	}
+	return b.Bytes()
+})
 
 // DefaultRegistry is what vnvr-core --fake uses: Hikvision, Dahua and ONVIF
 // fakes accepting admin/fake, and an RTSP fake.

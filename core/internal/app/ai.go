@@ -7,6 +7,7 @@ import (
 	"io"
 
 	"github.com/vnvr-app/vnvr-desktop/core/internal/ai"
+	"github.com/vnvr-app/vnvr-desktop/core/internal/ai/registry"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/ai/rules"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/ai/zone"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/drivers"
@@ -138,6 +139,14 @@ func (a *App) registerAI(s *rpc.Server) {
 	s.Handle(rpc.MethodAISettingsSetMany, a.aiSettingsSetMany)
 	s.Handle(rpc.MethodAIDetectorsList, a.aiDetectorsList)
 	s.Handle(rpc.MethodAIDetectorsAddPack, a.aiDetectorsAddPack)
+	s.Handle(rpc.MethodAIAddCancel, a.aiAddCancel)
+	s.Handle(rpc.MethodAIMarketList, a.aiMarketList)
+	s.Handle(rpc.MethodAIMarketInstall, a.aiMarketInstall)
+	s.Handle(rpc.MethodAICloudList, a.aiCloudList)
+	s.Handle(rpc.MethodAICloudServiceSet, a.aiCloudServiceSet)
+	s.Handle(rpc.MethodAICloudServiceRemove, a.aiCloudServiceRemove)
+	s.Handle(rpc.MethodAICloudChecksSet, a.aiCloudChecksSet)
+	s.Handle(rpc.MethodAICloudChecksTest, a.aiCloudChecksTest)
 	s.Handle(rpc.MethodAIDetectorsAddHTTP, a.aiDetectorsAddHTTP)
 	s.Handle(rpc.MethodAIDetectorsTest, a.aiDetectorsTest)
 	s.Handle(rpc.MethodAIDetectorsSelect, a.aiDetectorsSelect)
@@ -178,7 +187,8 @@ func (a *App) aiResult(ctx context.Context, deviceID string, channel int) (rpc.A
 		return rpc.AISettingsResult{}, err
 	}
 	res := rpc.AISettingsResult{Enabled: cs.Enabled, Config: rpc.AIChannelConfig{
-		Kinds: cs.Kinds, Sensitivity: cs.Sensitivity, Zones: cs.Zones, CooldownSec: cs.CooldownSec, Rules: cs.Rules, Plates: cs.Plates, People: cs.People}}
+		Kinds: cs.Kinds, Sensitivity: cs.Sensitivity, Zones: cs.Zones, CooldownSec: cs.CooldownSec, Rules: cs.Rules, Plates: cs.Plates, People: cs.People,
+		Models: modelUses(cs.Models), Detail: cs.Detail}}
 	if res.Config.Rules == nil {
 		res.Config.Rules = []rules.Spec{}
 	}
@@ -191,7 +201,9 @@ func (a *App) aiResult(ctx context.Context, deviceID string, channel int) (rpc.A
 	if res.Config.Sensitivity == "" {
 		res.Config.Sensitivity = zone.Medium
 	}
-	res.Classes = a.activeDetector(ctx).Classes
+	res.Detector = a.activeDetector(ctx)
+	res.Detectors = a.channelDetectors(ctx, cs)
+	res.Classes = a.channelClasses(ctx, cs)
 	if res.Classes == nil {
 		res.Classes = []string{}
 	}
@@ -199,6 +211,9 @@ func (a *App) aiResult(ctx context.Context, deviceID string, channel int) (rpc.A
 		st := a.ai.Status()
 		res.Available = st.Error == "" || st.Running
 		res.Running, res.Provider, res.Error = st.Running, st.Provider, st.Error
+		if res.Detector.Kind == registry.KindBuiltin {
+			res.Model = st.Model
+		}
 		if x := a.aiAssets; x != nil && !x.Ready() {
 			// Missing files are not an error: they are fetched on first use.
 			p := x.Progress()
@@ -251,6 +266,9 @@ func (a *App) aiSettingsSet(ctx context.Context, _ *rpc.Session, raw json.RawMes
 		if p.Rules == nil {
 			cs.Rules, _ = rules.Prune(cs.Rules, cs.Zones)
 		}
+		if p.Models == nil {
+			cs.Models = ai.PruneModels(cs.Models, cs.Zones)
+		}
 	}
 	if p.Rules != nil {
 		cs.Rules = *p.Rules
@@ -263,6 +281,18 @@ func (a *App) aiSettingsSet(ctx context.Context, _ *rpc.Session, raw json.RawMes
 	}
 	if p.People != nil {
 		cs.People = *p.People
+	}
+	if p.Detail != nil {
+		cs.Detail = *p.Detail
+	}
+	if p.Models != nil {
+		cs.Models = nil
+		for _, u := range *p.Models {
+			if err := a.knownModel(ctx, u.ID); err != nil {
+				return nil, err
+			}
+			cs.Models = append(cs.Models, ai.ModelUse(u))
+		}
 	}
 	if err := ai.PutSettings(ctx, a.d.Store, p.DeviceID, p.Channel, cs); err != nil {
 		if errors.Is(err, zone.ErrInvalid) {
@@ -279,9 +309,9 @@ func (a *App) aiSettingsSet(ctx context.Context, _ *rpc.Session, raw json.RawMes
 		a.ai.Changed()
 	}
 	a.NotifyAIStatus()
-	if cs.Enabled && a.aiAssets != nil && !a.aiAssets.Ready() && a.aiAssets.Supported() {
+	if cs.Enabled && a.needsRuntime(ctx, cs) && a.aiAssets != nil && !a.aiAssets.Ready() && a.aiAssets.Supported() {
 		a.aiAssets.Install()
 	}
-	a.log.Info("ai settings changed", "device", p.DeviceID, "channel", p.Channel, "enabled", cs.Enabled, "zones", len(cs.Zones), "rules", len(cs.Rules), "plates", cs.Plates, "people", cs.People)
+	a.log.Info("ai settings changed", "device", p.DeviceID, "channel", p.Channel, "enabled", cs.Enabled, "zones", len(cs.Zones), "rules", len(cs.Rules), "plates", cs.Plates, "people", cs.People, "models", len(cs.Models))
 	return a.aiResult(ctx, p.DeviceID, p.Channel)
 }

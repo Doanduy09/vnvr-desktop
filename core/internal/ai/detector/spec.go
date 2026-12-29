@@ -11,13 +11,16 @@ import (
 const (
 	TypePack = "pack"
 	TypeHTTP = "http"
+	// TypeBuiltin is a built-in model other than the default one.
+	TypeBuiltin = "builtin"
 )
 
 // Spec is the file vnvr-ai -detector reads:
 // {"type":"pack","dir":"..."} or {"type":"http", ...HTTPConfig}.
 type Spec struct {
-	Type string `json:"type"`
-	Dir  string `json:"dir,omitempty"` // pack
+	Type  string `json:"type"`
+	Dir   string `json:"dir,omitempty"`   // pack
+	Model string `json:"model,omitempty"` // builtin
 	HTTPConfig
 }
 
@@ -37,6 +40,11 @@ func ReadSpec(path string) (*Spec, error) {
 	if len(b) > maxManifestBytes {
 		return nil, fmt.Errorf("detector file is too large")
 	}
+	return ParseSpec(b)
+}
+
+// ParseSpec is ReadSpec for the file's contents.
+func ParseSpec(b []byte) (*Spec, error) {
 	var s Spec
 	if err := json.Unmarshal(b, &s); err != nil {
 		return nil, fmt.Errorf("detector file: invalid JSON")
@@ -46,7 +54,7 @@ func ReadSpec(path string) (*Spec, error) {
 		if s.Dir == "" {
 			return nil, fmt.Errorf("detector file: dir is required")
 		}
-	case TypeHTTP, "":
+	case TypeHTTP, TypeBuiltin, "":
 	default:
 		return nil, fmt.Errorf("detector file: type must be pack or http")
 	}

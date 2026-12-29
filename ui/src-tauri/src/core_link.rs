@@ -57,10 +57,15 @@ const DEVICE_METHODS: &[&str] = &[
 /// How long the shell waits for the core's answer to `method`.
 fn call_timeout(method: &str) -> Duration {
     // A backup is downloaded from the user's storage before this answers.
-    if method == "backup.fetch" {
+    // A model is downloaded, copied and tried before this answers.
+    if matches!(method, "backup.fetch" | "ai.detectors.addPack" | "ai.market.install") {
         return Duration::from_secs(3600);
     }
-    if method == "backup.connect" || method == "backup.remoteFiles" {
+    // Models are loaded and tried; cloud services answer in their own time.
+    if matches!(
+        method,
+        "backup.connect" | "backup.remoteFiles" | "ai.detectors.addHttp" | "ai.detectors.test" | "ai.market.list" | "ai.cloud.service.set" | "ai.cloud.checks.test"
+    ) {
         return DEVICE_CALL_TIMEOUT;
     }
     if DEVICE_METHODS.contains(&method) { DEVICE_CALL_TIMEOUT } else { CALL_TIMEOUT }
@@ -499,6 +504,8 @@ mod tests {
         assert_eq!(call_timeout("devices.add"), DEVICE_CALL_TIMEOUT);
         assert_eq!(call_timeout("live.open"), DEVICE_CALL_TIMEOUT);
         assert_eq!(call_timeout("devices.list"), CALL_TIMEOUT);
+        assert_eq!(call_timeout("ai.market.install"), Duration::from_secs(3600));
+        assert_eq!(call_timeout("ai.cloud.checks.test"), DEVICE_CALL_TIMEOUT);
     }
 
     #[test]

@@ -358,6 +358,9 @@ func (p *Pack) gridCells() int {
 func (p *Pack) decode(out []float32, g geom, w, h float32) ([]vision.Detection, error) {
 	C := len(p.m.Labels)
 	thr := float32(*p.m.Threshold)
+	// Scores under the pack's threshold are kept, as for the built-in model:
+	// they never start a track but carry one through a weak frame.
+	floor := thr * lowShare
 	var dets []vision.Detection
 	add := func(cx, cy, bw, bh float32, label int, score float32) {
 		b := g.box(cx, cy, bw, bh)
@@ -391,11 +394,11 @@ func (p *Pack) decode(out []float32, g geom, w, h float32) ([]vision.Detection, 
 				for gx := 0; gx < gw; gx++ {
 					row := out[i*stride : (i+1)*stride]
 					i++
-					if row[4] < thr {
+					if row[4] < floor {
 						continue
 					}
 					c, s := best(func(c int) float32 { return row[5+c] }, row[4])
-					if c < 0 || s < thr {
+					if c < 0 || s < floor {
 						continue
 					}
 					fs := float32(st)
@@ -411,11 +414,11 @@ func (p *Pack) decode(out []float32, g geom, w, h float32) ([]vision.Detection, 
 		}
 		for i := 0; i < len(out); i += stride {
 			row := out[i : i+stride]
-			if row[4] < thr {
+			if row[4] < floor {
 				continue
 			}
 			c, s := best(func(c int) float32 { return row[5+c] }, row[4])
-			if c < 0 || s < thr {
+			if c < 0 || s < floor {
 				continue
 			}
 			add(row[0], row[1], row[2], row[3], c, s)
@@ -428,7 +431,7 @@ func (p *Pack) decode(out []float32, g geom, w, h float32) ([]vision.Detection, 
 		n := len(out) / rows
 		for i := 0; i < n; i++ {
 			c, s := best(func(c int) float32 { return out[(4+c)*n+i] }, 1)
-			if c < 0 || s < thr {
+			if c < 0 || s < floor {
 				continue
 			}
 			add(out[i], out[n+i], out[2*n+i], out[3*n+i], c, s)

@@ -7,10 +7,11 @@
   import { app } from '../lib/app.svelte.ts';
   import { keyOf } from '../lib/wall.ts';
   import { loadThumb } from '../lib/thumbs.ts';
-  import { aiErrorText, aiStateLabel, aiStateTone, providerLabel } from '../lib/ai-text.ts';
+  import { aiErrorText, aiStateLabel, aiStateTone, cameraModels, providerLabel, modelName } from '../lib/ai-text.ts';
   import {
-    channelIndex, channelKey, deviceSwitches, enabledCount, formatBytes, overRecommended,
+    aiLoad, channelIndex, channelKey, deviceSwitches, enabledCount, formatBytes, overRecommended,
   } from '../lib/ai.ts';
+  import { camerasPerModel } from '../lib/ai-models.ts';
   import { RpcError, type AIFeature, type AIChannelState, type AIChannelSwitch, type AIStatus, type Channel, type Device } from '../core/index.ts';
   import Dialog from './Dialog.svelte';
   import AIDashboard from './AIDashboard.svelte';
@@ -370,10 +371,10 @@
             <dl class="app-ai-sum__facts">
               <div><dt>{t('Cameras with AI on')}</dt><dd><b class="app-ai-sum__num">{on}</b> / {total}</dd>
                 <dd class="app-ai-small">{t('This computer handles about {max} at once', { max: status.recommendedMax })}</dd></div>
-              <div><dt>{t('AI model')}</dt><dd>{status.detector.name}{status.detector.version ? ` ${status.detector.version}` : ''}</dd></div>
+              <div><dt>{t('AI model')}</dt><dd>{modelName(status.detector, status.model)}</dd></div>
               <div><dt>{t('Runs on')}</dt><dd>{status.detector.url ? hostOf(status.detector.url) : status.provider ? providerLabel(status.provider) : '—'}</dd></div>
             </dl>
-            <p class="app-ai-small app-ai-private"><ShieldCheck />{status.detector.kind === 'http' ? t('Frames go only to the plugin on your local network. Pictures stay on this computer.') : t('Video and pictures are processed on this computer and never sent elsewhere.')}</p>
+            <p class="app-ai-small app-ai-private"><ShieldCheck />{status.detector.kind === 'http' ? t('Frames go only to the plugin on your local network. Pictures stay on this computer.') : t('Video and pictures are processed on this computer. Only an online AI service you add yourself gets pictures, from the cameras you choose.')}</p>
             {#if status.download?.state === 'downloading'}
               {@const d = status.download}
               <div class="app-ai-dl" role="status">
@@ -384,12 +385,14 @@
                 <div class="app-ai-dl__bar"><div style:width={`${d.total ? Math.min(100, (d.received / d.total) * 100) : 4}%`}></div></div>
               </div>
             {:else if status.state === 'missing'}
-              <p class="app-ai-small">{t('The first time, about 60 MB of AI files are downloaded.')}</p>
+              <p class="app-ai-small">{t('The first time, about 75 MB of AI files are downloaded.')}</p>
             {/if}
 
             {#if over}
               <div class="vn-banner vn-banner--warn" role="status"><TriangleAlert />
-                <div>{t('{on} cameras are on; this computer is expected to handle about {max}. Detection may slow down or skip frames.', { on, max: status.recommendedMax })}</div></div>
+                <div>{aiLoad(status) > on
+                  ? t('The cameras that are on run {load} models in all; this computer is expected to handle about {max}. Detection may slow down or skip frames.', { load: aiLoad(status), max: status.recommendedMax })
+                  : t('{on} cameras are on; this computer is expected to handle about {max}. Detection may slow down or skip frames.', { on, max: status.recommendedMax })}</div></div>
             {/if}
 
             {#if status.state === 'failed'}
@@ -469,6 +472,17 @@
         {:else}
       <!-- Cameras -->
       <section class="vn-section">
+        {#if status}
+          <div class="vn-card app-ai-card">
+            <div class="app-inline">
+              <Cpu />
+              <span>{t('Default AI model')}: <b>{modelName(status.detector, status.model)}</b></span>
+              {#if status.provider}<span class="app-ai-muted">{providerLabel(status.provider)}</span>{/if}
+              <span class="app-spacer"></span>
+              <button class="vn-btn vn-btn--ghost" onclick={() => (app.aiTab = 'models')}>{t('Models & plugins')}</button>
+            </div>
+          </div>
+        {/if}
         {#if devices.length > 1}
         <div class="vn-section__head">
           <span class="app-spacer"></span>
@@ -507,6 +521,8 @@
                   <span class="app-ai-cam__name"><b title={c.name}>{c.name}</b><span class="vn-mono">CH{String(c.index).padStart(2, '0')}</span></span>
                   <span class="app-ai-cam__state app-ai-cam__state--{st.tone || 'none'}">
                     <span>{st.text}</span>
+                    {#if s?.enabled && s.models?.length}<span class="app-ai-muted">{cameraModels(s)}</span>{/if}
+                    {#each s?.enabled && !s.error ? (s.models ?? []).filter((m) => m.error) : [] as m (m.id)}<span class="app-ai-err">{m.name}: {t(m.error ?? '')}</span>{/each}
                     {#if s?.enabled && s.lastAt}<span class="app-ai-muted">{t('Last detection {time}', { time: when(s.lastAt) })}</span>{/if}
                   </span>
                   <span class="app-ai-cam__tools">
@@ -539,7 +555,7 @@
           <AIGates {status} onconfigure={(deviceId, channel) => (configuring = { deviceId, channel })} />
         {/if}
       {:else}
-        <AIDetectors active={status?.detector.id} onstatus={(s) => (status = s)} />
+        <AIDetectors active={status?.detector.id} model={status?.model} cameras={camerasPerModel(status?.channels ?? [])} onstatus={(s) => (status = s)} />
         {#if status && filesPresent && status.detector.kind === 'builtin'}
           <section class="vn-card app-ai-files">
             <div><b>{t('AI files on this computer')}</b>
@@ -556,10 +572,10 @@
 <Dialog open={!!confirm} size="sm" title={confirm?.on ? t('Turn on AI for {name}?', { name: confirm?.device.name ?? '' }) : t('Turn off AI for {name}?', { name: confirm?.device.name ?? '' })} onclose={() => (confirm = null)}>
   {#if confirm?.on}
     <p>{t('{count, plural, one {# more camera is} other {# more cameras are}} analysed on this computer.', { count: confirm.items.length })}</p>
-    {#if status && on + confirm.items.length > status.recommendedMax}
+    {#if status && aiLoad(status) + confirm.items.length > status.recommendedMax}
       <div class="vn-banner vn-banner--warn"><TriangleAlert /><div>{t('That makes {count} cameras; about {max} are recommended here. Detection may slow down or skip frames.', { count: on + confirm.items.length, max: status.recommendedMax })}</div></div>
     {/if}
-    {#if status?.state === 'missing'}<p>{t('The first time, about 60 MB of AI files are downloaded.')}</p>{/if}
+    {#if status?.state === 'missing'}<p>{t('The first time, about 75 MB of AI files are downloaded.')}</p>{/if}
   {:else if confirm}
     <p>{t('Detection stops on {count, plural, one {# camera} other {# cameras}}. Past detections and their pictures are kept.', { count: confirm.items.length })}</p>
   {/if}

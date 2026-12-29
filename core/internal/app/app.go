@@ -17,6 +17,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/vnvr-app/vnvr-desktop/core/internal/ai/ask"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/ai/gate"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/ai/plate"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/ai/registry"
@@ -160,6 +161,8 @@ type App struct {
 	talk            talks
 	aiAssets        AIAssets
 	aiReg           *registry.Registry
+	cloudAI         *ask.Runner
+	adds            addState
 	aiNotifyMu      sync.Mutex
 	aiNotifyPending bool
 	rec             Recorder                           // recording on this computer; nil when off
