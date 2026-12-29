@@ -57,9 +57,9 @@ export function shortcuts(t: Translate): ShortcutGroup[] {
     },
     {
       title: t('Zoom into the picture'),
-      note: t('With one camera alone, in playback and in event videos. In the grid, hold {key} as well. Zooming enlarges the picture on this computer; the camera does not move.', { key: zoomKey }),
+      note: t('Without {key}, the wheel scrolls the page. In the grid, hold {key} to drag as well. Zooming enlarges the picture on this computer; the camera does not move.', { key: zoomKey }),
       items: [
-        { keys: k([t('Scroll')]), label: t('Zoom in and out at the pointer') },
+        { keys: k([zoomKey, t('Scroll')]), label: t('Zoom in and out at the pointer') },
         { keys: k([t('Drag')]), label: t('Move the zoomed picture') },
       ],
     },

@@ -18,7 +18,7 @@ Nếu máy này cũng ghi hình (xem [Ghi hình](recording.md)), thanh công c�
 
 - Các đoạn màu là khoảng có bản ghi; đoạn ghi theo sự kiện và dấu sự kiện được tô khác.
 - **Bấm** vào thanh thời gian để phát từ thời điểm đó.
-- **Cuộn chuột** để phóng to/thu nhỏ, **kéo** để di chuyển khi đã phóng to; nút **Cả ngày** để xem lại cả 24 giờ.
+- **Giữ Ctrl (Mac: ⌘) và cuộn chuột** để phóng to/thu nhỏ, **kéo** để di chuyển khi đã phóng to; nút **Cả ngày** để xem lại cả 24 giờ.
 - Nút lùi / tới 30 giây, phát / tạm dừng.
 - **Tốc độ** 1×, 2×, 4×, 8×. Một số đầu ghi chưa phát nhanh được; khi đó các nút tốc độ bị tắt kèm lời giải thích.
 

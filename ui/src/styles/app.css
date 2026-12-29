@@ -1141,16 +1141,16 @@ html[data-chrome] .app-setup__inner { padding-top: 48px; }
 /* CPU and RAM at the foot of the rail. */
 .app-usage { flex-shrink: 0; margin-bottom: var(--space-1); }
 /* Three level meters, like a volume display; pressing them shows the numbers. */
-.app-usage__btn { font: inherit; box-sizing: border-box; width: 66px; padding: 7px 0; border: 0; border-radius: 12px; background: var(--well); box-shadow: var(--well-shadow); color: var(--ink-muted); cursor: pointer; display: flex; justify-content: center; transition: background .15s, color .15s; }
+.app-usage__btn { font: inherit; box-sizing: border-box; width: 60px; padding: 6px 0; border: 0; border-radius: 12px; background: var(--well); box-shadow: var(--well-shadow); color: var(--ink-muted); cursor: pointer; display: flex; justify-content: center; transition: background .15s, color .15s; }
 .app-usage__btn:hover, .app-usage__btn[aria-expanded="true"] { background: var(--well-hover); color: var(--ink); }
-.app-usage__stat { width: 21px; display: flex; flex-direction: column; align-items: center; gap: 4px; --level: var(--brand); }
+.app-usage__stat { width: 17px; display: flex; flex-direction: column; align-items: center; --level: var(--brand); }
 /* No graphics card to measure: two meters, a little further apart. */
 .app-usage__stat:nth-last-child(2):first-child { margin-right: 6px; }
 .app-usage__stat--warn { --level: var(--warn-dot); }
 .app-usage__stat--danger { --level: var(--danger); }
-.app-usage__stat b { font-size: 8px; line-height: 10px; font-weight: 600; letter-spacing: -.03em; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.app-usage__stat b small { margin-left: .5px; font-size: 6px; opacity: .8; }
-.app-usage__stat svg { width: 12px; height: 12px; }
+.app-usage__stat b { font-size: 10px; line-height: 11px; font-weight: 700; letter-spacing: -.04em; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ink); }
+.app-usage__stat small { font-size: 8px; line-height: 9px; font-weight: 600; margin-bottom: 3px; }
+.app-usage__stat svg { width: 12px; height: 12px; margin-top: 4px; }
 .app-usage__head { display: inline-flex; align-items: center; gap: 4px; }
 .app-usage__head svg { width: 14px; height: 14px; }
 .app-usage__meter { position: relative; width: 8px; height: 23px; border-radius: 1px; overflow: hidden; background: color-mix(in srgb, var(--ink-subtle) 30%, transparent); -webkit-mask: repeating-linear-gradient(to top, #000 0 2px, transparent 2px 3px); mask: repeating-linear-gradient(to top, #000 0 2px, transparent 2px 3px); }
@@ -1160,7 +1160,7 @@ html[data-chrome] .app-setup__inner { padding-top: 48px; }
 @media (max-height: 820px) {
   .app-rail { gap: 0; padding: var(--space-1) 0; }
   .app-rail__item { min-height: 44px; padding: 3px 2px; gap: 2px; }
-  .app-usage__btn { padding: 3px 0 2px; }
+  .app-usage__btn { padding: 4px 0; }
 }
 /* The smallest windows: every item stays in view. */
 @media (max-height: 680px) {

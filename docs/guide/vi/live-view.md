@@ -12,7 +12,7 @@ Trang **Trực tiếp** có danh sách thiết bị bên trái và màn hình gi
 - **Thông tin:** công tắc trên thanh công cụ hiện số thứ tự, tên, luồng, băng thông, LIVE và nhãn H264c, H265c trên mỗi hình. Mặc định tắt.
 - **Ghim lên đầu:** camera được ghim luôn đứng đầu và vẫn hiện khi cuộn; tối đa một hàng.
 - **Xem một camera:** bấm đúp vào ô hoặc nhấn Enter; bấm đúp lần nữa hoặc Esc để quay lại lưới. **Toàn màn hình:** phím F.
-- **Phóng to chi tiết (tới 10 lần):** khi xem một camera, cuộn chuột tại chỗ cần xem hoặc bấm nút kính lúp, rồi kéo để di chuyển hình. Ở lưới thì giữ thêm Ctrl (Mac: ⌘) khi cuộn và kéo. Bấm vào số lần phóng (ví dụ 2.0×) để về toàn hình. Xem lại và video sự kiện dùng y như vậy. Bật HD để thấy rõ hơn.
+- **Phóng to chi tiết (tới 10 lần):** giữ Ctrl (Mac: ⌘) và cuộn chuột tại chỗ cần xem, hoặc bấm nút kính lúp, rồi kéo để di chuyển hình. Ở lưới thì giữ phím đó cả khi kéo. Không giữ phím thì con lăn cuộn trang như bình thường. Bấm vào số lần phóng (ví dụ 2.0×) để về toàn hình. Xem lại và video sự kiện dùng y như vậy. Bật HD để thấy rõ hơn.
 - **Tỉ lệ gốc:** bấm chuột phải vào ô để chuyển giữa kéo giãn vừa ô và tỉ lệ gốc của camera.
 
 Kéo mép phải của danh sách thiết bị để mở rộng hoặc thu hẹp (bấm đúp vào mép để về mặc định); trang Xem lại dùng chung độ rộng này. Chỉ phần danh sách cuộn, ô tìm kiếm và các nút giữ nguyên.
@@ -65,7 +65,7 @@ Trạng thái ô: **Đang kết nối…**, **Đang kết nối lại…** (VNVR
 
 ## CPU, RAM và GPU đang dùng
 
-Cuối thanh bên trái có các vạch nhỏ như vạch âm lượng, cho biết VNVR đang dùng bao nhiêu **CPU**, **RAM** và **GPU** của máy. Vạch càng cao là dùng càng nhiều: màu vàng từ 70%, màu đỏ từ 90%. Số ở trên mỗi vạch là mức đang dùng (G là GB). Bấm vào để xem từng phần: **Cửa sổ ứng dụng**, **Dịch vụ VNVR**, **Xử lý video và AI** và **Tổng**. CPU tính theo phần trăm của cả máy; không tính các ứng dụng khác.
+Cuối thanh bên trái có các vạch nhỏ như vạch âm lượng, cho biết VNVR đang dùng bao nhiêu **CPU**, **RAM** và **GPU** của máy. Vạch càng cao là dùng càng nhiều: màu vàng từ 70%, màu đỏ từ 90%. Số ở trên mỗi vạch là mức đang dùng. Bấm vào để xem từng phần: **Cửa sổ ứng dụng**, **Dịch vụ VNVR**, **Xử lý video và AI** và **Tổng**. CPU tính theo phần trăm của cả máy; không tính các ứng dụng khác.
 
 Vạch **GPU** chỉ hiện khi máy có card hoặc chip đồ họa. Trên Windows, đây là phần trăm của bộ phận bận nhất trong card đồ họa, ví dụ 3D hoặc giải mã video. Trên máy Mac, đây là phần trăm của chip đồ họa, không gồm AI chạy trên Apple Neural Engine và phần giải mã video. Không thấy GPU nghĩa là máy không cho biết số này.
 

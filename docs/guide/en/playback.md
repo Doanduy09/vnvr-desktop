@@ -18,7 +18,7 @@ If this computer records too (see [Recording](recording.md)), the toolbar has a 
 
 - Coloured spans are the times with recordings; event recordings and event markers are shown differently.
 - **Click** the timeline to play from that moment.
-- **Scroll** to zoom, **drag** to move when zoomed in; **Whole day** shows all 24 hours again.
+- **Hold Ctrl (⌘ on a Mac) and scroll** to zoom, **drag** to move when zoomed in; **Whole day** shows all 24 hours again.
 - Back / forward 30 seconds, play / pause.
 - **Speed** 1×, 2×, 4×, 8×. Some recorders cannot play faster yet; then the speed buttons are off, with the reason.
 

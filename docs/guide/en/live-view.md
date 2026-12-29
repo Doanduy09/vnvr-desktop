@@ -12,7 +12,7 @@ The **Live** page has the device list on the left and the live wall beside it. W
 - **Info:** the switch in the toolbar shows the number, name, stream, bitrate, LIVE and the H264c and H265c labels over each picture. It is off by default.
 - **Pin to the top:** pinned cameras come first and stay on screen while scrolling; one row at most.
 - **Single view:** double-click a tile or press Enter; double-click again or press Esc to go back to the grid. **Full screen:** F.
-- **Zoom into detail (up to 10×):** in single view, scroll where you want to look or use the magnifier button, then drag to move the picture. In the grid, hold Ctrl (⌘ on a Mac) while you scroll and drag. Click the zoom value (such as 2.0×) for the whole picture. Playback and event videos work the same way. HD shows more detail.
+- **Zoom into detail (up to 10×):** hold Ctrl (⌘ on a Mac) and scroll where you want to look, or use the magnifier button, then drag to move the picture. In the grid, hold the key while you drag too. Without the key, the wheel scrolls the page as usual. Click the zoom value (such as 2.0×) for the whole picture. Playback and event videos work the same way. HD shows more detail.
 - **Original aspect ratio:** right-click a tile to switch between stretched to the tile and the camera's own aspect ratio.
 
 Drag the right edge of the device list to make it wider or narrower (double-click the edge for the usual width); Playback uses the same width. Only the list scrolls: the search box and buttons stay put.
@@ -65,7 +65,7 @@ To watch on a second display, press **Second screen** in the toolbar. VNVR opens
 
 ## CPU, RAM and GPU in use
 
-The foot of the left bar has small meters, like volume meters, for how much of the computer's **CPU**, **RAM** and **GPU** VNVR is using. The higher, the more: yellow from 70%, red from 90%. The number above each is what is in use (G is GB). Press them for the parts: **App window**, **VNVR service**, **Video and AI helpers** and **Total**. CPU is the share of the whole computer; other apps are not counted.
+The foot of the left bar has small meters, like volume meters, for how much of the computer's **CPU**, **RAM** and **GPU** VNVR is using. The higher, the more: yellow from 70%, red from 90%. The number above each is what is in use. Press them for the parts: **App window**, **VNVR service**, **Video and AI helpers** and **Total**. CPU is the share of the whole computer; other apps are not counted.
 
 The **GPU** meter is there only on a computer with a graphics card or chip. On Windows it is the share of the busiest part of the graphics card, such as 3D or video decoding. On a Mac it is the share of the graphics chip, without AI on the Apple Neural Engine and video decoding. If GPU is not there, the computer does not report it.
 
