@@ -6,7 +6,7 @@ An old phone can be a camera for the computer that runs VNVR (the Hub). It appea
 
 - A computer with its [Hub](hub.md) on, and the phone paired with it.
 - The phone has the **Owner** role and may see **all cameras** (change this in **Hub › Paired devices** on the computer).
-- A recent VNVR on both the computer and the phone.
+- VNVR 0.8.0 or later on the computer, and a phone app newer than 1.1.1. Version 1.1.1 does not have this yet.
 
 ## Turn on the camera
 

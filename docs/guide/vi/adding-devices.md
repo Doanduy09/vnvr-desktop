@@ -117,4 +117,4 @@ Muốn lấy lại: mở **Chọn camera** lần nữa và bấm **Khôi phục*
 - **Làm mới**: đọc lại danh sách kênh và thông tin thiết bị.
 - **Gỡ**: camera của thiết bị rời khỏi màn hình giám sát. Có thể thêm lại sau.
 
-Thiết bị của một Hub khác (khi máy này là máy khách) hiện với nhãn "Qua …" và không quản lý ở đây (xem [Hub](hub.md)).
+Thiết bị của một Hub khác (khi máy này là máy khách) hiện với nhãn "Qua …". Chủ sở hữu được xem tất cả camera có thể thêm, sửa, gỡ chúng trên Hub ngay từ máy này (xem [Hub](hub.md)).
