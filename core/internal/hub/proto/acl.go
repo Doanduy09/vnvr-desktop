@@ -33,13 +33,17 @@ const (
 	// PermSearch searches cameras with AI from afar (hub-remote-ai): live watches, recording scans and their pictures.
 	// Owner only for now; an operator gets it when the owner allows it (later).
 	PermSearch Perm = "search"
+	// PermDevices finds, adds, edits and removes the Hub's devices (owner
+	// only, and only with every channel): a login typed afar is used and
+	// stored by the Hub, never by the client.
+	PermDevices Perm = "devices"
 )
 
 // Perms lists what a role grants.
 func (r Role) Perms() []Perm {
 	switch r {
 	case RoleOwner:
-		return []Perm{PermView, PermPlayback, PermPTZ, PermTalk, PermAdmin, PermSearch}
+		return []Perm{PermView, PermPlayback, PermPTZ, PermTalk, PermAdmin, PermSearch, PermDevices}
 	case RoleOperator:
 		return []Perm{PermView, PermPlayback, PermPTZ, PermTalk}
 	case RoleViewer:
@@ -66,8 +70,9 @@ type Chan struct {
 
 // RemoteMethods is the whole remote API: the method and the permission it
 // needs. Anything else is refused with CodeForbidden before any handler runs,
-// so no remote call can reach settings, the vault, device management,
-// recording or AI configuration. Methods marked channel-scoped also have
+// so no remote call can reach settings, the vault, recording or AI
+// configuration; of device management only scanning, adding, editing and
+// removing are remote. Methods marked channel-scoped also have
 // their deviceId/channel checked against the client's channel list; a
 // "channels" list (AI search) is checked the same way, every item.
 //
@@ -94,6 +99,10 @@ var RemoteMethods = map[string]Perm{
 	"talk.close":         PermTalk,
 	MethodAccessList:     PermAdmin,
 	MethodAccessRevoke:   PermAdmin,
+	"discovery.scan":     PermDevices, // the Hub's own networks
+	"devices.add":        PermDevices, // answers without address or serial
+	"devices.update":     PermDevices, // likewise; a new address needs the password
+	"devices.remove":     PermDevices,
 
 	"ai.status":             PermSearch, // {state} only
 	"ai.live.start":         PermSearch, // ends with the session

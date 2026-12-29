@@ -364,7 +364,7 @@ func (m *Manager) UpdateClient(c store.HubClient) {
 			continue
 		}
 		// The client lists its cameras again and shows what it may do now.
-		_ = rs.Notify(rpc.NotifyDevicesChanged, proto.AccessNow{Role: g.Role, Perms: g.Role.Perms()})
+		_ = rs.Notify(rpc.NotifyDevicesChanged, proto.AccessNow{Role: g.Role, Perms: g.Perms()})
 		if m.o.Tracks == nil {
 			continue
 		}

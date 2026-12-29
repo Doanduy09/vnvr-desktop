@@ -5,6 +5,7 @@ package acl
 import (
 	"encoding/json"
 	"errors"
+	"slices"
 	"strconv"
 
 	"github.com/vnvr-app/vnvr-desktop/core/internal/hub/proto"
@@ -27,6 +28,16 @@ type Grant struct {
 
 // All reports whether the grant covers every channel.
 func (g Grant) All() bool { return len(g.Channels) == 0 }
+
+// Perms lists what the grant allows: a role's permissions, but adding devices
+// only with every channel (a new device would be outside a channel list).
+func (g Grant) Perms() []proto.Perm {
+	p := g.Role.Perms()
+	if g.All() {
+		return p
+	}
+	return slices.DeleteFunc(p, func(x proto.Perm) bool { return x == proto.PermDevices })
+}
 
 // Channel reports whether channel ch of device dev is in the grant.
 func (g Grant) Channel(dev string, ch int) bool {
@@ -79,7 +90,7 @@ func (g Grant) Check(method string, params json.RawMessage) error {
 	if !ok {
 		return ErrForbidden
 	}
-	if perm != "" && !g.Role.Has(perm) {
+	if perm != "" && !slices.Contains(g.Perms(), perm) {
 		return ErrForbidden
 	}
 	if len(params) == 0 || params[0] != '{' {

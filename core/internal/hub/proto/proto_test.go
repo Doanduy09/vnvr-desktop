@@ -248,14 +248,19 @@ func TestTimeAndReplay(t *testing.T) {
 }
 
 func TestRoles(t *testing.T) {
-	if RoleViewer.Has(PermPlayback) || !RoleOperator.Has(PermPTZ) || Role("admin").Valid() {
+	if RoleViewer.Has(PermPlayback) || !RoleOperator.Has(PermPTZ) || RoleOperator.Has(PermDevices) || !RoleOwner.Has(PermDevices) || Role("admin").Valid() {
 		t.Fatal("role table")
 	}
 	for m, p := range RemoteMethods {
-		if strings.HasPrefix(m, "settings") || strings.HasPrefix(m, "hub.") || strings.HasPrefix(m, "devices.add") {
+		if strings.HasPrefix(m, "settings") || strings.HasPrefix(m, "hub.") {
 			t.Fatalf("%s must not be remote", m)
 		}
-		_ = p
+		// Of device management only these are remote, and only for the owner.
+		if (strings.HasPrefix(m, "devices.") && m != "devices.list") || strings.HasPrefix(m, "discovery.") {
+			if (m != "devices.add" && m != "devices.update" && m != "devices.remove" && m != "discovery.scan") || p != PermDevices {
+				t.Fatalf("%s must not be remote", m)
+			}
+		}
 	}
 	if id, ok := MediaTrack(MediaLabel("t1")); !ok || id != "t1" {
 		t.Fatal("media label")

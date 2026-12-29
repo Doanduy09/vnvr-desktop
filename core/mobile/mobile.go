@@ -22,6 +22,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/vnvr-app/vnvr-desktop/core/internal/discovery"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/hub/pairclient"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/hub/proto"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/hub/rtc"
@@ -239,6 +240,10 @@ func (c *Client) state(st, detail string) {
 	}
 }
 
+// findHub looks for a Hub on the phone's Wi-Fi: pairings made before the Hub
+// told its addresses have none, and addresses change (tests replace it).
+var findHub = discovery.SweepHub
+
 // Connect opens the session to the Hub of grantJSON (from Pair), straight
 // on the local network when the grant's "direct" addresses answer, else
 // through its relay, and blocks until it is up (30 s at most). Those
@@ -264,7 +269,8 @@ func (c *Client) Connect(grantJSON string) error {
 	c.mu.Unlock()
 	c.state("connecting", "")
 	s, err := session.Dial(ctx, session.Options{Key: c.key, HubPub: hubPub, Relay: g.Relay, Direct: g.Direct, Client: c.version,
-		API: rtc.NewAPIWith(mobileRTC())})
+		Find: func(ctx context.Context) <-chan string { return findHub(ctx, g.HubID) },
+		API:  rtc.NewAPIWith(mobileRTC())})
 	c.mu.Lock()
 	stale := c.gen != gen
 	if err == nil && !stale {
@@ -385,13 +391,22 @@ func (c *Client) Call(method, paramsJSON string) (string, error) {
 	if paramsJSON != "" {
 		params = json.RawMessage(paramsJSON)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), callTimeout(method))
 	defer cancel()
 	var res json.RawMessage
 	if err := s.RPC.Call(ctx, method, params, &res); err != nil {
 		return "", err
 	}
 	return string(res), nil
+}
+
+// callTimeout: adding or changing a device logs in to it, over P2P at times, which takes
+// far longer than other calls.
+func callTimeout(method string) time.Duration {
+	if method == "devices.add" || method == "devices.update" {
+		return 90 * time.Second
+	}
+	return 20 * time.Second
 }
 
 // DevicesList is the Hub's devices.list result as JSON.
