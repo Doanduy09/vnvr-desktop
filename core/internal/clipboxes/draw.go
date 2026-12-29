@@ -141,7 +141,7 @@ func newPainter(w, h int, l Look) *painter {
 	if l.Plates {
 		p.float = p.newFloats()
 	}
-	p.badge, p.brand = p.sprite(l.Badge, max(24, short/14)), p.sprite(l.Brand, max(24, short/14))
+	p.badge, p.brand = p.sprite(l.Badge, max(24, short/14)), p.sprite(l.Brand, max(20, short/19))
 	return p
 }
 

@@ -120,9 +120,9 @@ async function brand(c: HTMLCanvasElement, family: string): Promise<string> {
     g.fill();
     if (withLogo) g.drawImage(logo, 16, 26, 68, 68);
     g.font = font;
-    g.textBaseline = 'middle';
     g.fillStyle = '#fff';
-    g.fillText('vnvr.app', at, 62);
+    // The small letters level with the middle of the logo, not the whole line with its tails.
+    g.fillText('vnvr.app', at, 60 + g.measureText('v').actualBoundingBoxAscent / 2);
     return c.toDataURL('image/png').split(',')[1] ?? '';
   };
   // A picture the page may not read back leaves the address alone.
