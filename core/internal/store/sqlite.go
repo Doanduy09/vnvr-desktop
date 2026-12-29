@@ -416,6 +416,11 @@ var migrations = []string{
 		n_out     INTEGER NOT NULL
 	);
 	CREATE INDEX ai_count_adjust_time ON ai_count_adjust (device_id, channel, at);`,
+	// 24: the detections column looks up plates and violations by object, up
+	// to twice a second (OfObjects in ai/plate and ai/violations). Without
+	// these each lookup read the whole table.
+	`CREATE INDEX ai_plates_object ON ai_plates (object_id);
+	CREATE INDEX ai_violations_object ON ai_violations (object_id);`,
 }
 
 // SQLite is a Store backed by a SQLite file.
