@@ -4,6 +4,7 @@
   // plays the recording. Leaving the tab returns the tile to live.
   import { t } from '../lib/i18n.svelte.ts';
   import { app } from '../lib/app.svelte.ts';
+  import { held, zoomKey } from '../lib/zoom.svelte.ts';
   import { inlinePlayback as pb, SPEEDS } from '../lib/inline-playback.svelte.ts';
   import { addDays, clampView, clock, dateOf, DAY_MS, hhmm, spans, ticks, zoomView } from '../lib/timeline.ts';
   import { kindLabel } from '../lib/event-labels.ts';
@@ -71,9 +72,11 @@
     pb.play(hit ? hit.at - 3000 : view.start + f * view.len);
   }
   function onWheel(e: WheelEvent) {
+    const sideways = !held(e) && Math.abs(e.deltaX) > Math.abs(e.deltaY);
+    if (!held(e) && !(sideways && zoomed)) return; // the page scrolls
     e.preventDefault();
     const el = e.currentTarget as HTMLElement;
-    if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+    if (sideways) {
       pb.view = clampView({ start: view.start + (e.deltaX / el.getBoundingClientRect().width) * view.len, len: view.len }, start);
       return;
     }
@@ -127,7 +130,7 @@
       <div class="app-pb__controls-side app-pb__controls-side--end">
         <div class="vn-seg app-pb__tools" role="group" aria-label={t('Zoom')}>
           <button onclick={() => zoomBy(2)} disabled={!zoomed} title={t('Zoom out')} aria-label={t('Zoom out')}><ZoomOut /></button>
-          <button onclick={() => zoomBy(0.5)} disabled={view.len <= 5 * 60e3} title={t('Zoom in')} aria-label={t('Zoom in')}><ZoomIn /></button>
+          <button onclick={() => zoomBy(0.5)} disabled={view.len <= 5 * 60e3} title={`${t('Zoom in')}. ${t('Hold {key} and scroll on the timeline to zoom', { key: zoomKey })}`} aria-label={t('Zoom in')}><ZoomIn /></button>
           <button onclick={() => (pb.view = { start, len: DAY_MS })} disabled={!zoomed} title={t('Whole day')} aria-label={t('Whole day')}><Maximize /></button>
         </div>
         <button class="vn-btn vn-btn--sm" onclick={() => app.openPlayback(channelKey, position ?? undefined)} title={t('Open the Playback page to watch several cameras')}><ExternalLink />{t('Playback page')}</button>

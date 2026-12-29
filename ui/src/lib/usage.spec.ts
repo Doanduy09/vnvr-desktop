@@ -17,9 +17,9 @@ describe('usage', () => {
     const none = { cpu: 0, memory: 0 };
     const u = { app: { cpu: 72, memory: 2 * 1024 ** 3, gpu: 95 }, service: none, helpers: none, memoryTotal: 8 * 1024 ** 3 };
     expect(meters(u)).toEqual([
-      { name: 'CPU', level: 72, text: '72%', short: '72%', tone: 'warn' },
-      { name: 'RAM', level: 25, text: '2.0 GB', short: '2.0G', tone: '' },
-      { name: 'GPU', level: 95, text: '95%', short: '95%', tone: 'danger' },
+      { name: 'CPU', level: 72, text: '72%', short: '72', unit: '%', tone: 'warn' },
+      { name: 'RAM', level: 25, text: '2.0 GB', short: '2.0', unit: 'GB', tone: '' },
+      { name: 'GPU', level: 95, text: '95%', short: '95', unit: '%', tone: 'danger' },
     ]);
     expect(meters({ app: { cpu: 130, memory: 5 }, service: none, helpers: none }).map((m) => [m.name, m.level])).toEqual([['CPU', 100], ['RAM', 0]]);
   });
@@ -31,7 +31,7 @@ describe('usage', () => {
   it('writes short numbers', () => {
     expect(formatMemory(850 * 1024 * 1024)).toBe('850 MB');
     expect(formatMemory(1536 * 1024 * 1024)).toBe('1.5 GB');
-    expect([0.3, 9.96, 12.4].map((gb) => shortMemory(gb * 1024 ** 3))).toEqual(['0.3G', '10G', '12G']);
+    expect([0.3, 9.96, 12.4].map((gb) => shortMemory(gb * 1024 ** 3))).toEqual(['0.3', '10', '12']);
     expect(formatPercent(3.25)).toBe('3.3%');
     expect(formatPercent(42.6)).toBe('43%');
   });

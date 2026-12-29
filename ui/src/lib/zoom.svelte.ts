@@ -2,10 +2,11 @@
 // when it is painted (paintVideo.ts), so detail comes from the full frame and
 // not from the tile's already scaled bitmap. A still <img> uses `css`.
 //
-// Gestures (use:zoomable on the tile): the wheel zooms at the pointer and
-// dragging moves the picture where they mean nothing else (`free`: one camera
-// alone, playback). On the wall, where the wheel scrolls and dragging moves
-// tiles, both need Ctrl/Cmd. A trackpad pinch always zooms.
+// Gestures (use:zoomable on the tile): the wheel zooms at the pointer only with
+// Ctrl/Cmd held, so scrolling a page past a picture never zooms it. Dragging
+// moves the picture where it means nothing else (`free`: one camera alone,
+// playback); on the wall, where it moves tiles, it needs the key too. A
+// trackpad pinch always zooms.
 
 export const MAX_ZOOM = 10;
 const STEP = 1.5;
@@ -51,8 +52,12 @@ export class PictureZoom {
 export const isMac = typeof navigator !== 'undefined' && /mac/i.test(navigator.platform);
 export const zoomKey = isMac ? '⌘' : 'Ctrl';
 
+/** Ctrl or Cmd: with it the wheel zooms, without it the page scrolls. */
+export const held = (e: MouseEvent) => e.ctrlKey || e.metaKey;
+
 interface Options {
   zoom: PictureZoom;
+  /** Dragging moves the picture without the key. */
   free?: boolean;
 }
 
@@ -66,7 +71,6 @@ export function zoomable(node: HTMLElement, initial: Options) {
   let swallow = false;
   let pinch = 1;
 
-  const held = (e: MouseEvent) => e.ctrlKey || e.metaKey;
   const at = (e: MouseEvent): [number, number] => {
     const r = node.getBoundingClientRect();
     return [clamp((e.clientX - r.left) / r.width, 0, 1), clamp((e.clientY - r.top) / r.height, 0, 1)];
@@ -78,9 +82,7 @@ export function zoomable(node: HTMLElement, initial: Options) {
 
   function onWheel(e: WheelEvent) {
     const z = opts.zoom;
-    if (!held(e) && (!opts.free || !e.deltaY || (!z.on && e.deltaY > 0))) return;
-    // The stage is scrolled down to the camera's panel: up is back to the picture.
-    if (!held(e) && !z.on && (node.closest('.app-stage')?.scrollTop ?? 0) > 0) return;
+    if (!held(e)) return;
     take(e);
     const px = e.deltaY * (e.deltaMode === 1 ? 16 : 1);
     z.view = zoomAt(z.view, z.view.s * Math.exp(-clamp(px, -100, 100) / 250), ...at(e));

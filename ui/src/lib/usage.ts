@@ -38,8 +38,9 @@ export interface Meter {
   /** 0 to 100: how full the meter is. */
   level: number;
   text: string;
-  /** The same in at most four characters, for above the meter. */
+  /** The same for above the meter: at most three characters, and the unit on its own line. */
   short: string;
+  unit: string;
   /** Worth a look: little is left for anything else. */
   tone: '' | 'warn' | 'danger';
 }
@@ -53,13 +54,13 @@ export const steps = (level: number): number => Math.max(1, Math.round((level / 
 /** The small meters of the rail, each against the whole computer. */
 export function meters(u: Usage): Meter[] {
   const total = usageTotal(u);
-  const meter = (name: Meter['name'], percent: number, text: string, short = `${Math.round(percent)}%`): Meter => {
+  const meter = (name: Meter['name'], percent: number, text: string, short = `${Math.round(percent)}`, unit = '%'): Meter => {
     const level = Math.min(100, Math.max(0, percent));
-    return { name, level, text, short, tone: level >= 90 ? 'danger' : level >= 70 ? 'warn' : '' };
+    return { name, level, text, short, unit, tone: level >= 90 ? 'danger' : level >= 70 ? 'warn' : '' };
   };
   return [
     meter('CPU', total.cpu, formatPercent(total.cpu)),
-    meter('RAM', u.memoryTotal ? (total.memory / u.memoryTotal) * 100 : 0, formatMemory(total.memory), shortMemory(total.memory)),
+    meter('RAM', u.memoryTotal ? (total.memory / u.memoryTotal) * 100 : 0, formatMemory(total.memory), shortMemory(total.memory), 'GB'),
     ...(total.gpu == null ? [] : [meter('GPU', total.gpu, formatPercent(total.gpu))]),
   ];
 }
@@ -69,10 +70,10 @@ export function formatMemory(bytes: number): string {
   return mb < 1000 ? `${Math.round(mb)} MB` : `${(mb / 1024).toFixed(1)} GB`;
 }
 
-/** 0.8G, 12G. */
+/** In GB: 0.8, 12. */
 export function shortMemory(bytes: number): string {
   const gb = bytes / 1024 ** 3;
-  return `${gb < 9.95 ? gb.toFixed(1) : Math.round(gb)}G`;
+  return `${gb < 9.95 ? gb.toFixed(1) : Math.round(gb)}`;
 }
 
 export const formatPercent = (percent: number): string => `${percent < 10 ? percent.toFixed(1) : Math.round(percent)}%`;

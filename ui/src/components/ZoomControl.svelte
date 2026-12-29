@@ -5,13 +5,13 @@
   import { t } from '../lib/i18n.svelte.ts';
   import { MAX_ZOOM, zoomKey, type PictureZoom } from '../lib/zoom.svelte.ts';
 
-  /** free: the wheel and dragging work without the key here. */
+  /** free: dragging works without the key here. */
   let { zoom, free = true }: { zoom: PictureZoom; free?: boolean } = $props();
   const run = (fn: () => void) => (e: MouseEvent) => {
     e.stopPropagation();
     fn();
   };
-  const hint = $derived(free ? t('Scroll to zoom, drag to move the picture') : t('Hold {key} and scroll to zoom, hold {key} and drag to move the picture', { key: zoomKey }));
+  const hint = $derived(free ? t('Hold {key} and scroll to zoom, drag to move the picture', { key: zoomKey }) : t('Hold {key} and scroll to zoom, hold {key} and drag to move the picture', { key: zoomKey }));
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->

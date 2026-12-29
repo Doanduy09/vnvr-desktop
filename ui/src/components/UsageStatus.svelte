@@ -68,7 +68,7 @@
     <button class="app-usage__btn" aria-expanded={open} aria-label="{title}: {numbers}" title={numbers} onclick={() => (open = !open)}>
       {#each bars as m (m.name)}
         {@const Icon = ICON[m.name]}
-        <span class="app-usage__stat app-usage__stat--{m.tone || 'ok'}"><b>{m.short.slice(0, -1)}<small>{m.short.slice(-1)}</small></b><span class="app-usage__meter"><i style:height="{steps(m.level) * 3}px"></i></span><Icon /></span>
+        <span class="app-usage__stat app-usage__stat--{m.tone || 'ok'}"><b>{m.short}</b><small>{m.unit}</small><span class="app-usage__meter"><i style:height="{steps(m.level) * 3}px"></i></span><Icon /></span>
       {/each}
     </button>
     {#if open}
