@@ -44,6 +44,9 @@ type DeviceInfo struct {
 	Serial       string `json:"serial,omitempty"`
 	Firmware     string `json:"firmware,omitempty"`
 	ChannelCount int    `json:"channelCount"`
+	// Removed are the channels the user took out of the device: its channel
+	// list leaves them out, also after it is read again.
+	Removed []int `json:"removed,omitempty"`
 }
 
 // StreamInfo describes one stream of a channel, when the device reports it.

@@ -498,6 +498,19 @@ export class MockCore implements Transport {
         return { ...this.debugMode };
       },
       'devices.exportQr': (p: { deviceId: string }) => ({ qr: 'M0 0h7v7h-7zM14 0h7v7h-7zM0 14h7v7h-7z', qrSize: 21, serial: '8K00000PAJC0000', name: this.devices.find((d) => d.id === p.deviceId)?.name ?? '' }),
+      'devices.channels.set': (p: { deviceId: string; remove?: number[]; restore?: boolean }) => {
+        const d = this.device(p.deviceId);
+        const gone = d.info.removed ?? [];
+        if (p.restore) {
+          const back = gone.map((index) => ({ ...d.channels[0], index, name: `Channel ${index}` }));
+          d.channels = [...d.channels, ...back].sort((a, b) => a.index - b.index);
+          d.info = { ...d.info, removed: undefined };
+        } else {
+          d.channels = d.channels.filter((c) => !p.remove!.includes(c.index));
+          d.info = { ...d.info, removed: [...gone, ...p.remove!] };
+        }
+        return { device: d };
+      },
       'devices.remove': (p: { deviceId: string }) => {
         const gone = this.device(p?.deviceId);
         this.devices = this.devices.filter((d) => d.id !== p.deviceId);

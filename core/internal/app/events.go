@@ -184,6 +184,11 @@ func (a *App) onEvent(deviceID string, e model.Event) {
 	e.DeviceID = deviceID
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
+	// The recorder still reports cameras the user removed from it: those are
+	// neither kept nor announced.
+	if d, err := a.d.Store.GetDevice(ctx, deviceID); err == nil && slices.Contains(d.Info.Removed, e.Channel) {
+		return
+	}
 	stored, err := a.d.Store.PutEvent(ctx, e)
 	if err != nil {
 		a.log.Warn("events: store failed", "device", deviceID, "err", rpc.Redact(err.Error()))

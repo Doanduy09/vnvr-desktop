@@ -31,6 +31,8 @@ export interface DeviceInfo {
   serial?: string;
   firmware?: string;
   channelCount: number;
+  /** Channels the user removed; the channel list leaves them out. */
+  removed?: number[];
 }
 
 export interface Device {
@@ -982,6 +984,7 @@ export interface Methods {
   'handover.receive.apply': [{ importId: string; plan: string; include?: string[] }, HandoverResult];
   'handover.receive.discard': [Record<string, never>, Record<string, never>];
   'devices.remove': [{ deviceId: string }, Record<string, never>];
+  'devices.channels.set': [{ deviceId: string; remove?: number[]; restore?: boolean }, { device: Device }];
   'devices.refresh': [{ deviceId: string }, { device: Device }];
   'discovery.scan': [{ timeoutMs?: number }, { found: Found[] }];
   'tools.scan': [{ timeoutMs?: number }, { hosts: NetHost[] }];
