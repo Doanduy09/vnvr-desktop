@@ -100,6 +100,8 @@ type Cfg struct {
 	Cams []Cam  `json:"cams,omitempty"`
 	Rest int    `json:"rest,omitempty"` // seconds between two runs on one camera
 	Busy string `json:"busy,omitempty"`
+	// Alarm also tells every linked chat of Tele or Zalo when a block fails.
+	Alarm string `json:"alarm,omitempty"`
 	// Start (both empty: all day) and Hours: "HH:MM", local time.
 	From string `json:"from,omitempty"`
 	To   string `json:"to,omitempty"`
@@ -419,7 +421,7 @@ func (c *Cfg) check(typ string) error {
 		if c.Busy == "" {
 			c.Busy = BusySkip
 		}
-		if !oneOf(c.Busy, BusySkip, BusyQueue, BusyBoth) || c.Rest < 0 || c.Rest > maxSecs {
+		if !oneOf(c.Busy, BusySkip, BusyQueue, BusyBoth) || c.Rest < 0 || c.Rest > maxSecs || !oneOf(c.Alarm, "", Tele, Zalo) {
 			return bad("start")
 		}
 		for i, x := range c.Cams {

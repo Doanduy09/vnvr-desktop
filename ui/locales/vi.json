@@ -4804,5 +4804,16 @@
   "Remove this block": "Xoá khối này",
   "Wire": "Đường nối",
   "Width of the details": "Độ rộng khung chi tiết",
-  "Width of the block list": "Độ rộng danh sách khối"
+  "Width of the block list": "Độ rộng danh sách khối",
+  "When a step fails": "Khi một bước bị lỗi",
+  "Tell me in VNVR": "Báo trong VNVR",
+  "In VNVR and Telegram": "Báo trong VNVR và Telegram",
+  "In VNVR and Zalo": "Báo trong VNVR và Zalo",
+  "Told at once, then at most once an hour while it goes on failing, and again when it works.": "Báo ngay lần đầu, sau đó tối đa mỗi giờ một lần nếu vẫn còn lỗi, và báo lại khi đã hoạt động bình thường.",
+  "No chat is linked to {name} yet. Link one in Settings, Notifications.": "Chưa liên kết cuộc trò chuyện {name} nào. Hãy liên kết trong Cài đặt, mục Thông báo.",
+  "When a step fails, a message to every chat linked to {name}": "Tin nhắn báo lỗi đến mọi cuộc trò chuyện đã liên kết với {name} khi một bước bị lỗi",
+  "Failed at “{block}”: {reason}": "Lỗi ở bước “{block}”: {reason}",
+  "Scenario “{name}” failed at: {block}": "Kịch bản “{name}” bị lỗi ở bước: {block}",
+  "{count} more since the last notice": "thêm {count} lần lỗi từ thông báo trước",
+  "Scenario “{name}” works again: {block}": "Kịch bản “{name}” đã hoạt động lại: {block}"
 }

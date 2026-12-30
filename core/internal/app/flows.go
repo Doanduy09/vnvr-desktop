@@ -54,6 +54,8 @@ type flowHost struct {
 
 	evMu   sync.Mutex
 	events map[int64]time.Time // device events already told
+
+	fails flowFails
 }
 
 // StartFlows loads the scenarios and runs them until stop is called.
@@ -498,10 +500,12 @@ func (h *flowHost) ran(r flows.Run) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	h.mu.Lock()
-	if !slices.ContainsFunc(h.list, func(f flows.Flow) bool { return f.ID == r.Flow }) {
+	i := slices.IndexFunc(h.list, func(f flows.Flow) bool { return f.ID == r.Flow })
+	if i < 0 {
 		h.mu.Unlock()
 		return // removed meanwhile
 	}
+	f := h.list[i]
 	l := append([]flows.Run{r}, h.runsOf(ctx, r.Flow)...)
 	h.runs[r.Flow] = l[:min(len(l), flows.KeepRuns)]
 	b, _ := json.Marshal(h.runs[r.Flow])
@@ -511,6 +515,7 @@ func (h *flowHost) ran(r flows.Run) {
 		h.a.log.Warn("flows: run not stored", "err", err)
 	}
 	h.a.notify(rpc.NotifyFlows, rpc.FlowsChanged{ID: r.Flow})
+	h.watch(f, r)
 }
 
 // ---- RPC ----
@@ -539,6 +544,9 @@ func (a *App) flowSends(ctx context.Context, f flows.Flow) []string {
 		}
 		if (t == flows.Ask || t == flows.Zalo || t == flows.Tele || t == flows.Hook || t == flows.API || t == flows.Call || t == flows.Speak && aloud(n.Cfg)) && !slices.Contains(out, t) {
 			out = append(out, t)
+		}
+		if by := n.Cfg.Alarm; t == flows.Start && by != "" && !slices.Contains(out, by) {
+			out = append(out, by)
 		}
 	}
 	return out
@@ -694,7 +702,13 @@ func (a *App) allowFlow(ctx context.Context, x *rpc.Session, method string, f fl
 	}
 	sends := a.flowSends(ctx, f)
 	if method == rpc.MethodFlowsRun { // by hand: no port is opened for it
-		sends = slices.DeleteFunc(sends, func(s string) bool { return s == flows.Call })
+		for i := range f.Nodes { // and whoever runs it sees what fails
+			if f.Nodes[i].Type == flows.Start {
+				f.Nodes = slices.Clone(f.Nodes)
+				f.Nodes[i].Cfg.Alarm = ""
+			}
+		}
+		sends = slices.DeleteFunc(a.flowSends(ctx, f), func(s string) bool { return s == flows.Call })
 	}
 	if len(sends) == 0 {
 		return nil

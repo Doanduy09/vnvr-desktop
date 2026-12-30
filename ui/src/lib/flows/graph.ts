@@ -432,6 +432,9 @@ export const calls = (n: Pick<FlowNode, 'type' | 'cfg'>) => ['ask', 'snap', 'zal
 export const callsIn = (g: Graph) => g.nodes.filter((n) => !n.off && n.type === 'call');
 export const sendsOf = (g: Graph, voice = 'computer') => g.nodes.filter((n) => !n.off && (n.type === 'ask' || n.type === 'zalo' || n.type === 'tele' || n.type === 'hook' || n.type === 'http' || (n.type === 'speak' && (n.cfg.where === 'remote' || (n.cfg.voice || voice) !== 'computer'))));
 
+/** Where a failure is also told, besides the bell. */
+export const alarmOf = (g: Graph) => startOf(g).cfg.alarm;
+
 /** A scenario written as a tree: [type, cfg, what follows]. */
 export type Tree = [FlowNodeType, FlowCfg?, (Tree | Tree[] | Record<string, Tree | Tree[]>)?];
 export function build(name: string, icon: string, start: FlowCfg, tree: Tree, defaults: (t: FlowNodeType) => FlowCfg): Flow {

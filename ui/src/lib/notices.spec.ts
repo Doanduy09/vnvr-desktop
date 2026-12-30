@@ -25,6 +25,7 @@ describe('noticeText', () => {
     expect(noticeText({ kind: 'relay.disconnected', params: {} }).body).toBeUndefined();
     expect(noticeText({ kind: 'hub.pairRequest', params: { name: 'Phone' } }).title).toBe('Phone asks to connect to this Hub');
     expect(noticeText({ kind: 'hub.pairRequest', params: {} }).title).toBe('A device asks to connect to this Hub');
+    expect(noticeText({ kind: 'scenario.failed', params: { scenario: 'Gate', block: 'http', camera: 'Yard', error: 'The other system could not be reached.', more: '3' } })).toEqual({ title: 'Scenario “Gate” failed at: Call an API', body: 'The other system could not be reached. · Yard · 3 more since the last notice' });
     expect(noticeText({ kind: 'something.new', params: {} }).title).toBe('Notification');
   });
 });

@@ -94,6 +94,11 @@
       error = aiErrorText(e);
     }
   }
+  /** The step the last run failed at, and why. */
+  function failed(f: FlowState): string {
+    const s = f.lastRun?.steps.find((x) => x.error), n = s && nodeOf(f, s.node);
+    return n ? t('Failed at “{block}”: {reason}', { block: phrase(n, d), reason: t(s.error!) }) : '';
+  }
   function last(f: FlowState): string {
     const r = f.lastRun;
     if (!r) return t('Has not run yet');
@@ -136,6 +141,7 @@
                 {#if bad}<p class="warn">{t('{count, plural, one {# thing to fix} other {# things to fix}}', { count: bad })}</p>
                 {:else if f.on && f.needs.length}<button class="vn-btn vn-btn--soft fix" onclick={() => (go = { flow: f, mode: 'fix' })}><TriangleAlert />{t('A camera is not set up for it')}</button>
                 {:else if f.on && outsideHours(startOf(f).cfg, clock)}<p class="muted">{t('Outside its hours now. Runs from {from} to {to}', { from: startOf(f).cfg.from!, to: startOf(f).cfg.to! })}</p>
+                {:else if failed(f)}<p class="warn">{failed(f)}</p>
                 {:else}<p class="muted">{last(f)}</p>{/if}
                 <div class="card__foot">
                   <button class="vn-btn vn-btn--soft" onclick={() => flows.open(f)}><Pencil />{t('Open')}</button>

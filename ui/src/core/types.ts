@@ -2896,6 +2896,8 @@ export interface FlowCfg {
   /** Seconds between two runs on one camera. */
   rest?: number;
   busy?: 'skip' | 'queue' | 'both';
+  /** Also tells every linked chat there when a block fails. */
+  alarm?: 'tele' | 'zalo';
   /** "HH:MM"; both empty: all day. */
   from?: string;
   to?: string;

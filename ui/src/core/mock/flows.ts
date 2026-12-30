@@ -1,7 +1,7 @@
 // Scenarios of the mock core (docs/reference/scenarios.md): kept in memory,
 // with the checks and answers of the core.
 
-import { build, callsIn, isFirst, mainPort, nodeOf, portsOf, problems, sendsOf, startOf, tidy, usesPlate } from '../../lib/flows/graph.ts';
+import { alarmOf, build, callsIn, isFirst, mainPort, nodeOf, portsOf, problems, sendsOf, startOf, tidy, usesPlate } from '../../lib/flows/graph.ts';
 import { defaultsOf } from '../../lib/flows/blocks.ts';
 import { templates } from '../../lib/flows/templates.ts';
 import { t } from '../../lib/i18n.svelte.ts';
@@ -181,10 +181,10 @@ export class MockFlows {
   private allow(f: Flow, accept?: boolean): void {
     if (!f.on) return;
     if (problems(f).some((p) => !p.warning)) throw bad('Finish the scenario before turning it on.');
-    if ((sendsOf(f, this.speech().used).length || callsIn(f).length) && !accept) throw bad('Confirm what this scenario sends out of this computer.');
+    if ((sendsOf(f, this.speech().used).length || callsIn(f).length || alarmOf(f)) && !accept) throw bad('Confirm what this scenario sends out of this computer.');
   }
   private state(f: Flow): FlowState {
-    return structuredClone({ ...f, problems: problems(f), needs: this.needs(f), sends: [...new Set([...sendsOf(f, this.speech().used), ...callsIn(f)].map((n) => n.type))] as FlowState['sends'], lastRun: this.runs.get(f.id)?.[0] });
+    return structuredClone({ ...f, problems: problems(f), needs: this.needs(f), sends: [...new Set([...sendsOf(f, this.speech().used), ...callsIn(f)].map((n) => n.type).concat(alarmOf(f) ?? []))] as FlowState['sends'], lastRun: this.runs.get(f.id)?.[0] });
   }
   private needs(f: Flow): FlowNeed[] {
     const res: FlowNeed[] = [];
@@ -229,6 +229,10 @@ export class MockFlows {
       tidy(f, (n) => ({ end: 44, ask: 102, plate: 64, list: 64, face: 64, notice: 64 } as Record<string, number>)[n.type] ?? 84);
     }
     car!.on = true;
+    // The last run of the one that is off could not send its message.
+    const way = walk(stranger!, '', {}), send = way.findIndex((x) => nodeOf(stranger!, x.node)?.type === 'zalo');
+    if (send >= 0) way[send] = { ...way[send]!, error: 'The other system could not be reached.' };
+    this.runs.set(stranger!.id, [{ id: 20, flow: stranger!.id, at: new Date(Date.now() - 95 * 60_000).toISOString(), cam: { device: 'dip01', channel: 1 }, steps: way, done: true }]);
     const list = car!.nodes.find((n) => n.type === 'list')!;
     const plates = ['51F-123.45', '30A-678.90', '51F-123.45'];
     this.runs.set(car!.id, plates.map((plate, i) => {

@@ -9,7 +9,7 @@
   import { toast } from '../../lib/toast.svelte.ts';
   import { flows, didActions } from '../../lib/flows/flows.svelte.ts';
   import { newKey } from '../../lib/flows/call.ts';
-  import { callsIn, isFirst, nextSpot, nodeOf, portsOf, problems, sendsOf, startOf, usesPlate, type Spot } from '../../lib/flows/graph.ts';
+  import { alarmOf, callsIn, isFirst, nextSpot, nodeOf, portsOf, problems, sendsOf, startOf, usesPlate, type Spot } from '../../lib/flows/graph.ts';
   import { answered, camKey, camName, iconOf, phrase, portText, problemText, story, titleOf, toneOf, usedVoice, type Line } from '../../lib/flows/blocks.ts';
   import { INSP, PAL, panes, paneWidth, roomFor, setPane } from '../../lib/flows/panes.svelte.ts';
   import Dialog from '../Dialog.svelte';
@@ -102,7 +102,7 @@
   }
   async function save() {
     if (f.on && errors.length) return void (stopping = true);
-    if (f.on && (sendsOf(f, usedVoice(flows.data)).length || callsIn(f).length)) return void (go = { flow: { ...copy(true), problems: [], needs: [], sends: [] }, mode: 'save' });
+    if (f.on && (sendsOf(f, usedVoice(flows.data)).length || callsIn(f).length || alarmOf(f))) return void (go = { flow: { ...copy(true), problems: [], needs: [], sends: [] }, mode: 'save' });
     const s = await store(f.on);
     if (!s) return;
     toast(t('Saved.'));

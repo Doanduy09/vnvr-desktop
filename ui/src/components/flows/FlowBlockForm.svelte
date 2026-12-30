@@ -8,7 +8,7 @@
   import { ruleTypeHint } from '../../lib/ai-rules.ts';
   import { flows } from '../../lib/flows/flows.svelte.ts';
   import { calls, startOf } from '../../lib/flows/graph.ts';
-  import { WEEK, camKey, chatName, dayName, deviceKindLabel, opLabel, tokenLabel, fieldLabel, portLabel, shown, spanText, stored, thingLabel, thingsOf, tokens, zoneName } from '../../lib/flows/blocks.ts';
+  import { WEEK, camKey, chatName, dayName, deviceKindLabel, noChat, opLabel, tokenLabel, fieldLabel, portLabel, shown, spanText, stored, thingLabel, thingsOf, tokens, zoneName } from '../../lib/flows/blocks.ts';
   import { insteadText } from '../../lib/flows/voice.ts';
   import FlowNumber from './FlowNumber.svelte';
   import FlowCallForm from './FlowCallForm.svelte';
@@ -175,6 +175,8 @@
     {#if c.from}{@render hours()}{/if}
     {@render span('rest', t('Rest between two runs'), c.rest ?? 0, 0, spans([0, 60, 300, 1800], t('No rest')), (rest) => set({ rest }), t('On each camera. Keeps somebody who stands there for long from sending message after message.'))}
     {@render select('busy', t('Something new while it runs'), c.busy ?? 'skip', [['skip', t('Ignore it')], ['queue', t('Wait, then run')], ['both', t('Run side by side')]], (v) => set({ busy: v as 'skip' }))}
+    {@render select('alarm', t('When a step fails'), c.alarm ?? '', [['', t('Tell me in VNVR')], ['tele', t('In VNVR and Telegram')], ['zalo', t('In VNVR and Zalo')]], (v) => set({ alarm: (v || undefined) as 'tele' | undefined }), t('Told at once, then at most once an hour while it goes on failing, and again when it works.'))}
+    {#if c.alarm && noChat({ type: c.alarm, cfg: {} } as FlowNode, flows.data)}<p class="ff-note ff-warn">{t('No chat is linked to {name} yet. Link one in Settings, Notifications.', { name: c.alarm === 'zalo' ? 'Zalo' : 'Telegram' })}</p>{/if}
   {:else if node.type === 'see'}
     {@render select('class', t('What to detect', { context: 'scenario' }), c.class ?? '', [...(things.some((x) => x.cls === c.class) || !c.class ? [] : [[c.class, thingLabel(c.class)] as [string, string]]), ...things.map((x): [string, string] => [x.cls, `${thingLabel(x.cls)} (${x.model.name})`])], (v) => set({ class: v }), t('This list grows when you add a model on the AI page.'))}
     {@render zone()}

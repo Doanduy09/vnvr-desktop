@@ -35,8 +35,12 @@ const (
 	KindPersonSeen = "person.seen"
 	// KindVehiclePass: a vehicle went in or out, or stays too long (params
 	// event, plate, gate, vehicle, unknown, at).
-	KindVehiclePass      = "vehicle.pass"
-	KindScenario         = "scenario" // what a scenario of the user's says
+	KindVehiclePass = "vehicle.pass"
+	KindScenario    = "scenario" // what a scenario of the user's says
+	// KindScenarioFailed: a block of a scenario failed (params scenario, flow,
+	// block, camera, error, at, more). KindScenarioWell: it works again.
+	KindScenarioFailed   = "scenario.failed"
+	KindScenarioWell     = "scenario.well"
 	KindUpdateAvailable  = "update.available"
 	KindUpdateInstalled  = "update.installed"
 	KindUpdateFailed     = "update.failed"

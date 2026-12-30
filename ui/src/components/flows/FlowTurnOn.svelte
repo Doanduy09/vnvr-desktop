@@ -8,7 +8,7 @@
   import { toast } from '../../lib/toast.svelte.ts';
   import { flows } from '../../lib/flows/flows.svelte.ts';
   import { applyNeeds, fixable } from '../../lib/flows/needs.ts';
-  import { SHAPES, asksByClock, callsIn, sendsOf, startOf } from '../../lib/flows/graph.ts';
+  import { SHAPES, alarmOf, asksByClock, callsIn, sendsOf, startOf } from '../../lib/flows/graph.ts';
   import { camKey, camName, chatName, host, needText, noChat, phrase, serviceName, typeLabel, usedVoice } from '../../lib/flows/blocks.ts';
   import Dialog from '../Dialog.svelte';
   import CloudUpload from '@lucide/svelte/icons/cloud-upload';
@@ -58,6 +58,8 @@
           return c.picture ? t('The words and the picture to {host}', { host: host(c.url) }) : t('The words to {host}', { host: host(c.url) });
       }
     });
+    const by = go?.mode === 'run' ? undefined : alarmOf(f);
+    if (by) l.push(t('When a step fails, a message to every chat linked to {name}', { name: by === 'zalo' ? 'Zalo' : 'Telegram' }));
     return [...new Set(l)];
   });
   const open = $derived(!!f && go?.mode !== 'run' && callsIn(f).length > 0);

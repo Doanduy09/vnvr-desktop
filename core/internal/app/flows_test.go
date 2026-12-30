@@ -267,3 +267,49 @@ func TestFlowEvents(t *testing.T) {
 		t.Error("ran while paused")
 	}
 }
+
+// A block that fails is told in the app and to the chats chosen, once.
+func TestFlowFailureTold(t *testing.T) {
+	const token = "123456:abcdefghijklmnopqrstuvwxyz"
+	tg := fakes.NewTelegramAPI(token, "42")
+	defer tg.Close()
+	e := newEnv(t, func(d *app.Deps) { d.TelegramAPI = tg.URL() })
+	c := e.connect()
+	d := e.addHik(c)
+	defer e.app.StartFlows(context.Background(), &speech.Speaker{OS: "none"})()
+	var mu sync.Mutex
+	var told []store.Notice
+	e.app.SetNotices(func(n store.Notice) { mu.Lock(); defer mu.Unlock(); told = append(told, n) })
+	if err := call(c, rpc.MethodNotifyConfigSet, map[string]any{"telegram": map[string]any{"enabled": false, "chatIds": []string{"42"}, "token": token}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	f := flows.Flow{Name: "Gate", On: true, Nodes: []flows.Node{
+		{ID: "s", Type: flows.Start, Cfg: flows.Cfg{Cams: []flows.Cam{{Device: d.ID, Channel: 1}}, Alarm: flows.Tele}},
+		{ID: "e", Type: flows.Device, Cfg: flows.Cfg{Kind: flows.DeviceLoss}},
+		{ID: "a", Type: flows.API, Cfg: flows.Cfg{Method: "GET", URL: "http://127.0.0.1:1/"}},
+	}, Edges: []flows.Edge{{ID: "1", From: "s", Port: "out", To: "e"}, {ID: "2", From: "e", Port: "yes", To: "a"}}}
+	var st rpc.FlowState
+	if err := call(c, rpc.MethodFlowsSave, rpc.FlowsSaveParams{Flow: f, Accept: true}, &st); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(st.Sends, flows.Tele) {
+		t.Errorf("sends %v", st.Sends)
+	}
+	for i := range 2 {
+		e.app.NotifyEvent(model.Event{ID: int64(900 + i), DeviceID: d.ID, Kind: model.EventVideoLoss, Start: time.Now()})
+		var r rpc.FlowsRunsResult
+		eventually(t, "a run", func() bool {
+			return call(c, rpc.MethodFlowsRuns, rpc.FlowID{ID: st.ID}, &r) == nil && len(r.Runs) == i+1
+		})
+	}
+	eventually(t, "a message", func() bool { return len(tg.Messages()) == 1 })
+	time.Sleep(50 * time.Millisecond)
+	if m := tg.Messages(); len(m) != 1 || !strings.Contains(m[0].Text, "“Gate” failed at: Call an API") || strings.Contains(m[0].Text, "127.0.0.1") {
+		t.Errorf("%+v", m)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(told) != 1 || told[0].Kind != "scenario.failed" || told[0].Params["block"] != flows.API || told[0].Params["error"] == "" {
+		t.Errorf("%+v", told)
+	}
+}

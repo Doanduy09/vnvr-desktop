@@ -1,7 +1,8 @@
 // Text and links for the notification center. The core stores a kind and its
 // parameters; the words are written here so they follow the language.
 
-import type { NoticeItem } from '../core/types.ts';
+import type { FlowNodeType, NoticeItem } from '../core/types.ts';
+import { typeLabel } from './flows/blocks.ts';
 import { PAGES, type Page } from './layout.ts';
 import { t } from './i18n.svelte.ts';
 
@@ -63,6 +64,13 @@ export function noticeText(n: Pick<NoticeItem, 'kind' | 'params'>): NoticeText {
       return { title: t('Remote access is disconnected'), body: detail(p.error) };
     case 'scenario':
       return { title: p.text || p.scenario || t('Scenario'), body: [p.scenario, p.camera].filter(Boolean).join(' · ') };
+    case 'scenario.failed':
+      return {
+        title: t('Scenario “{name}” failed at: {block}', { name: p.scenario ?? '', block: typeLabel(p.block as FlowNodeType) }),
+        body: [detail(p.error), p.camera, p.more ? t('{count} more since the last notice', { count: p.more }) : ''].filter(Boolean).join(' · '),
+      };
+    case 'scenario.well':
+      return { title: t('Scenario “{name}” works again: {block}', { name: p.scenario ?? '', block: typeLabel(p.block as FlowNodeType) }), body: p.camera };
     case 'person.seen':
       return { title: t('{name} was seen', { name: p.name ?? '' }), body: p.camera };
     case 'vehicle.pass': {
