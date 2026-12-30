@@ -30,6 +30,7 @@ export const SHAPES: Record<FlowNodeType, Shape> = {
   snap: { ports: out },
   zalo: { ports: out, action: true },
   tele: { ports: out, action: true },
+  zchat: { ports: out, action: true },
   notice: { ports: out, action: true },
   hook: { ports: out, action: true },
   mark: { ports: out, action: true },
@@ -318,7 +319,8 @@ export function missingField(n: FlowNode): string {
   if (t === 'ask' && blank(c.service)) return 'service';
   if (t === 'ask' && blank(c.question)) return 'question';
   if (t === 'hours' && (!c.from || !c.to)) return 'from';
-  if ((t === 'zalo' || t === 'tele' || t === 'notice' || t === 'speak') && blank(c.text)) return 'text';
+  if (t === 'zchat' && blank(c.identity)) return 'identity';
+  if ((t === 'zalo' || t === 'tele' || t === 'zchat' || t === 'notice' || t === 'speak') && blank(c.text)) return 'text';
   if ((t === 'hook' || t === 'http' || (t === 'speak' && c.where === 'remote')) && blank(c.url)) return 'url';
   if (t === 'python' && blank(c.code)) return 'code';
   if (t === 'python' && c.internet && !c.hosts?.length) return 'hosts';
@@ -429,12 +431,12 @@ export function asksByClock(f: Flow): number {
 export const usesPlate = (n: FlowNode) => !n.off && (n.type === 'plate' || n.type === 'list' || texts(n).includes('{plate}'));
 
 /** The block asks something outside VNVR, which may be slow or fail. */
-export const calls = (n: Pick<FlowNode, 'type' | 'cfg'>) => ['ask', 'snap', 'zalo', 'tele', 'hook', 'http', 'python'].includes(n.type) || (n.type === 'speak' && n.cfg.where === 'remote');
+export const calls = (n: Pick<FlowNode, 'type' | 'cfg'>) => ['ask', 'snap', 'zalo', 'tele', 'zchat', 'hook', 'http', 'python'].includes(n.type) || (n.type === 'speak' && n.cfg.where === 'remote');
 
 /** Blocks that send things outside this computer; voice is the one that reads where a block names none. */
 /** Blocks others may start the scenario with, from outside. */
 export const callsIn = (g: Graph) => g.nodes.filter((n) => !n.off && n.type === 'call');
-export const sendsOf = (g: Graph, voice = 'computer') => g.nodes.filter((n) => !n.off && (n.type === 'ask' || n.type === 'zalo' || n.type === 'tele' || n.type === 'hook' || n.type === 'http' || n.type === 'python' || (n.type === 'speak' && (n.cfg.where === 'remote' || (n.cfg.voice || voice) !== 'computer'))));
+export const sendsOf = (g: Graph, voice = 'computer') => g.nodes.filter((n) => !n.off && (n.type === 'ask' || n.type === 'zalo' || n.type === 'tele' || n.type === 'zchat' || n.type === 'hook' || n.type === 'http' || n.type === 'python' || (n.type === 'speak' && (n.cfg.where === 'remote' || (n.cfg.voice || voice) !== 'computer'))));
 
 /** Where a failure is also told, besides the bell. */
 export const alarmOf = (g: Graph) => startOf(g).cfg.alarm;

@@ -4,12 +4,13 @@
   import type { FlowState } from '../../core/index.ts';
   import { t, currentLanguage } from '../../lib/i18n.svelte.ts';
   import { app } from '../../lib/app.svelte.ts';
+  import { providerName } from '../../lib/alert-text.ts';
   import { aiErrorText } from '../../lib/ai-text.ts';
   import { toast } from '../../lib/toast.svelte.ts';
   import { flows } from '../../lib/flows/flows.svelte.ts';
   import { applyNeeds, fixable } from '../../lib/flows/needs.ts';
   import { SHAPES, alarmOf, asksByClock, callsIn, sendsOf, startOf } from '../../lib/flows/graph.ts';
-  import { camKey, camName, chatName, host, needText, noChat, phrase, serviceName, typeLabel, usedVoice } from '../../lib/flows/blocks.ts';
+  import { SENDERS, accountOf, camKey, camName, chatsText, host, isSender, needText, noChat, phrase, serviceName, typeLabel, usedVoice } from '../../lib/flows/blocks.ts';
   import Dialog from '../Dialog.svelte';
   import CodeXml from '@lucide/svelte/icons/code-xml';
   import CloudUpload from '@lucide/svelte/icons/cloud-upload';
@@ -42,14 +43,13 @@
     if (!f) return [];
     const l = sendsOf(f, usedVoice(flows.data)).filter((n) => !noChat(n, d)).map((n) => {
       const c = n.cfg;
-      const to = c.chats?.length ? c.chats.map((x) => chatName(d, x)).join(', ') : t('Every linked chat');
+      if (isSender(n.type)) {
+        const name = accountOf(n.type, c.identity, d)?.name ?? '', provider = providerName(SENDERS[n.type]), to = chatsText(n, d);
+        return c.picture ? t('A message with the picture through {name} ({provider}): {to}', { name, provider, to }) : t('A message through {name} ({provider}): {to}', { name, provider, to });
+      }
       switch (n.type) {
         case 'ask':
           return t('Pictures and the question to {name}', { name: serviceName(d, c.service) });
-        case 'zalo':
-          return c.picture ? t('A message with the picture to Zalo: {to}', { to }) : t('A message to Zalo: {to}', { to });
-        case 'tele':
-          return c.picture ? t('A message with the picture to Telegram: {to}', { to }) : t('A message to Telegram: {to}', { to });
         case 'http':
           return t('What the request holds, to {host}', { host: host(c.url) });
         case 'python':
@@ -62,7 +62,7 @@
       }
     });
     const by = go?.mode === 'run' ? undefined : alarmOf(f);
-    if (by) l.push(t('When a step fails, a message to every chat linked to {name}', { name: by === 'zalo' ? 'Zalo' : 'Telegram' }));
+    if (by) l.push(t('When a step fails, a message to every chat linked to {name}', { name: accountOf(by, startOf(f).cfg.identity, d)?.name ?? providerName(SENDERS[by]) }));
     return [...new Set(l.filter(Boolean))];
   });
   const open = $derived(!!f && go?.mode !== 'run' && callsIn(f).length > 0);
@@ -154,7 +154,7 @@
           <h4><TriangleAlert />{t('You still have to do this')}</h4>
           <ul>
             {#each lines(byHand) as l (l.who)}<li><b>{l.who}</b>: {l.what.join('; ')}</li>{/each}
-            {#each alone as a (a)}<li>{a} {t('Link one in Settings, Notifications.')}</li>{/each}
+            {#each alone as a (a)}<li>{a} {t('Open its block, or Settings, Notifications.')}</li>{/each}
           </ul>
           <p>{t('Until then these blocks do nothing.')}</p>
         </section>

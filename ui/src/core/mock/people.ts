@@ -23,8 +23,8 @@ export function drawFace(seed: number, hair: string): string {
 
 interface Deps {
   emit: (n: { method: 'ai.people.changed'; params: Record<string, never> }) => void;
-  /** Providers that can send. */
-  ready?: () => ('telegram' | 'zalo' | 'webhook')[];
+  /** Names of the accounts that can send. */
+  ready?: () => string[];
 }
 
 const bad = (m: string) => new RpcError(ErrorCode.Invalid, m);

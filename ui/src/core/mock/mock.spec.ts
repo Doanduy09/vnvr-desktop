@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CoreClient, RpcError } from '../client.ts';
 import { ErrorCode, PROTOCOL_VERSION, type StreamStateNotice } from '../types.ts';
 import { MockCore } from './index.ts';
-import { LINK_DEMO_MS } from './notify.ts';
+import { LINK_DEMO_MS, SCAN_DEMO_MS } from './notify.ts';
 import { SCAN_TICK_MS } from './scan.ts';
 
 let mock: MockCore;
@@ -303,71 +303,94 @@ describe('MockCore', () => {
     }
   });
 
-  it('checks a bot token and links a chat with a code (notify.verify, notify.link.*)', async () => {
+  it('keeps several accounts of one provider apart (notify.identity.*, notify.link.*)', async () => {
     const c = setup();
     let now = 1_000_000;
     mock.notify.now = () => now;
-    await expect(c.verifyBot('zalo')).rejects.toMatchObject({ code: ErrorCode.Invalid });
-    const token = '987654321:ZaloFakeTokenForTests';
-    expect((await c.verifyBot('zalo', token)).botName).toBe('Bot Camera Nhà');
-    await expect(c.verifyBot('zalo', '1:x')).rejects.toMatchObject({ code: ErrorCode.Invalid });
-    await expect(c.verifyBot('telegram', '123456789:badTokenForTestsabcdefghij')).rejects.toMatchObject({ code: ErrorCode.DeviceAuth });
-    expect((await c.getNotifyConfig()).zalo.hasToken).toBe(false); // verify saves nothing
+    const bot = (token: string, name = '') => c.setIdentity({ provider: 'zalo', name, enabled: true, token, chats: [] });
+    await expect(bot('1:x')).rejects.toMatchObject({ code: ErrorCode.Invalid });
+    await expect(bot('987654321:badTokenForTests')).rejects.toMatchObject({ code: ErrorCode.DeviceAuth });
+    expect((await c.getNotifyConfig()).identities).toEqual([]);
 
-    const hook = '987654321:hookTokenForTests';
-    await expect(c.startLink('zalo', hook)).rejects.toMatchObject({ code: ErrorCode.Unsupported });
-    expect((await c.startLink('zalo', hook, true)).state).toBe('waiting');
-    await c.cancelLink('zalo');
-    expect((await c.linkStatus('zalo')).state).toBe('stopped');
+    const first = await bot('987654321:ZaloFakeTokenForTests');
+    expect(first).toMatchObject({ provider: 'zalo', name: 'Bot Camera Nhà', state: 'chats', tokenMasked: '987654321:••••ests', usedBy: [] });
+    const shop = await bot('987654321:hookTokenForTests', 'Shop');
+    expect(shop.id).not.toBe(first.id);
+    await expect(c.startLink(shop.id)).rejects.toMatchObject({ code: ErrorCode.Unsupported });
+    expect((await c.startLink(shop.id, true)).state).toBe('waiting');
+    await c.cancelLink(shop.id);
+    expect((await c.linkStatus(shop.id)).state).toBe('stopped');
 
-    const st = await c.startLink('zalo', token);
-    expect(st).toMatchObject({ state: 'waiting', botName: 'Bot Camera Nhà' });
+    const st = await c.startLink(first.id);
+    expect(st).toMatchObject({ id: first.id, state: 'waiting', botName: 'Bot Camera Nhà' });
     expect(st.code).toMatch(/^[0-9]{6}$/);
-    expect(JSON.stringify(st)).not.toContain('ZaloFake');
-    expect((await c.linkStatus('zalo')).state).toBe('waiting');
     now += LINK_DEMO_MS;
-    const done = await c.linkStatus('zalo');
+    const done = await c.linkStatus(first.id);
     expect(done).toMatchObject({ state: 'linked', chatName: 'Nhóm bảo vệ' });
     expect(done.code).toBeUndefined();
     const cfg = await c.getNotifyConfig();
-    expect(cfg.zalo).toMatchObject({ enabled: true, hasToken: true, chatIds: [done.chatId] });
-    expect(cfg.ready).toEqual(['zalo']);
+    expect(cfg.identities.map((x) => [x.name, x.chats.length])).toEqual([['Bot Camera Nhà', 1], ['Shop', 0]]);
+    expect(cfg.ready).toEqual([first.id]);
+    expect(JSON.stringify([cfg, st, shop])).not.toMatch(/ZaloFake|hookToken/);
   });
 
-  it('keeps provider secrets to itself and answers notify.test like the core', async () => {
+  it('signs in to Zalo Chat, says when it ended, and asks before removing one in use', async () => {
+    const c = setup();
+    let now = 1_000_000;
+    mock.notify.now = () => now;
+    await expect(c.call('notify.signin.start', { enabled: false, accept: false })).rejects.toMatchObject({ code: ErrorCode.Invalid });
+    await c.startSignIn(false);
+    expect((await c.signInStatus()).qr).toBeTruthy();
+    now += SCAN_DEMO_MS;
+    expect((await c.signInStatus()).state).toBe('scanned');
+    now += SCAN_DEMO_MS;
+    const { state, id } = await c.signInStatus();
+    expect(state).toBe('done');
+    const chats = (await c.notifyThreads(id!)).slice(0, 2);
+    const me = await c.setIdentity({ id, name: 'Shop', enabled: false, chats });
+    expect(me).toMatchObject({ provider: 'zalochat', state: 'ok', enabled: false });
+    expect(me).not.toHaveProperty('tokenMasked');
+    expect(await c.testNotify(id!)).toBe(2);
+
+    mock.notify.lose(id!);
+    expect((await c.getNotifyConfig()).identities[0]!.state).toBe('lost');
+    await expect(c.notifyThreads(id!)).rejects.toMatchObject({ code: ErrorCode.DeviceAuth });
+    await c.startSignIn(false, id);
+    now += 2 * SCAN_DEMO_MS;
+    expect((await c.signInStatus()).id).toBe(id);
+    expect((await c.getNotifyConfig()).identities).toMatchObject([{ id, state: 'ok', chats }]);
+
+    mock.notify.usedBy = () => ['Gate'];
+    await expect(c.removeIdentity(id!)).rejects.toMatchObject({ code: ErrorCode.Invalid });
+    await c.removeIdentity(id!, true);
+    expect((await c.getNotifyConfig()).identities).toEqual([]);
+  });
+
+  it('answers notify.test like the core and keeps the webhook to itself', async () => {
     const c = setup();
     const first = await c.getNotifyConfig();
-    expect(first.telegram).toEqual({ enabled: false, hasToken: false, chatIds: [] });
-    expect(first.webhook).toEqual({ enabled: false, hasUrl: false, hasSecret: false });
-    expect(first.ready).toEqual([]);
-    await expect(c.testNotify('telegram')).rejects.toMatchObject({ code: ErrorCode.Invalid });
-    const base = { enabled: true, chatIds: ['1001', '-100200'] };
-    const token = '123456789:AAFakeTokenForTests_abcdefghijk';
-    const saved = await c.setNotifyConfig({ telegram: { ...base, token } });
-    expect(saved.telegram.hasToken).toBe(true);
-    expect(saved.telegram.tokenMasked).toBe('123456789:••••hijk');
-    expect(saved.ready).toEqual(['telegram']);
-    expect(JSON.stringify(saved)).not.toContain('AAFake');
-    expect(await c.testNotify('telegram')).toBe(2);
-    // Omitted token keeps it; bad values are refused; other providers are untouched.
-    expect((await c.setNotifyConfig({ telegram: { ...base, quietStart: '22:00', quietEnd: '06:00' } })).telegram.hasToken).toBe(true);
-    await expect(c.setNotifyConfig({ telegram: { ...base, chatIds: ['nope'] } })).rejects.toMatchObject({ code: ErrorCode.Invalid });
-    await expect(c.setNotifyConfig({ telegram: { ...base, token: 'short' } })).rejects.toMatchObject({ code: ErrorCode.Invalid });
-    await c.setNotifyConfig({ telegram: { ...base, chatIds: ['404'] } });
+    expect(first).toEqual({ identities: [], webhook: { enabled: false, hasUrl: false, hasSecret: false }, ready: [] });
     await expect(c.testNotify('telegram')).rejects.toMatchObject({ code: ErrorCode.NotFound });
-    await c.setNotifyConfig({ telegram: { ...base, chatIds: ['@offline'] } });
-    await expect(c.testNotify('telegram')).rejects.toMatchObject({ code: ErrorCode.Unreachable });
-    await c.setNotifyConfig({ telegram: { ...base, token: '123456789:badTokenForTests_abcdefghijk' } });
-    await expect(c.testNotify('telegram')).rejects.toMatchObject({ code: ErrorCode.DeviceAuth });
-    expect((await c.setNotifyConfig({ telegram: { ...base, token: '' } })).telegram.hasToken).toBe(false);
+    const base = { name: 'Home', enabled: true, chats: [{ id: '1001' }, { id: '-100200', name: 'Family' }] };
+    const { id } = await c.setIdentity({ ...base, provider: 'telegram', token: '123456789:AAFakeTokenForTests_abcdefghijk' });
+    expect(await c.testNotify(id)).toBe(2);
+    // Omitted token keeps it; bad values are refused.
+    expect((await c.setIdentity({ ...base, id, quietStart: '22:00', quietEnd: '06:00' })).tokenMasked).toBe('123456789:••••hijk');
+    await expect(c.setIdentity({ ...base, id, chats: [{ id: 'nope' }] })).rejects.toMatchObject({ code: ErrorCode.Invalid });
+    await expect(c.setIdentity({ ...base, id, token: 'short' })).rejects.toMatchObject({ code: ErrorCode.Invalid });
+    await c.setIdentity({ ...base, id, chats: [{ id: '404' }] });
+    await expect(c.testNotify(id)).rejects.toMatchObject({ code: ErrorCode.NotFound });
+    await c.setIdentity({ ...base, id, chats: [{ id: '@offline' }] });
+    await expect(c.testNotify(id)).rejects.toMatchObject({ code: ErrorCode.Unreachable });
+    await c.removeIdentity(id);
 
     // A webhook: the address comes back as its origin only.
-    const hook = await c.setNotifyConfig({ webhook: { enabled: true, url: 'https://hooks.example.test/abc/SECRET', secret: 'longenough' } });
+    const hook = await c.setWebhook({ enabled: true, url: 'https://hooks.example.test/abc/SECRET', secret: 'longenough' });
     expect(hook.webhook).toMatchObject({ enabled: true, hasUrl: true, hasSecret: true, urlMasked: 'https://hooks.example.test/…' });
     expect(JSON.stringify(hook)).not.toContain('SECRET');
     expect(hook.ready).toEqual(['webhook']);
     expect(await c.testNotify('webhook')).toBe(1);
-    await expect(c.setNotifyConfig({ webhook: { enabled: true, url: 'ftp://x' } })).rejects.toMatchObject({ code: ErrorCode.Invalid });
-    await expect(c.setNotifyConfig({ webhook: { enabled: true, secret: 'short' } })).rejects.toMatchObject({ code: ErrorCode.Invalid });
+    await expect(c.setWebhook({ enabled: true, url: 'ftp://x' })).rejects.toMatchObject({ code: ErrorCode.Invalid });
+    await expect(c.setWebhook({ enabled: true, secret: 'short' })).rejects.toMatchObject({ code: ErrorCode.Invalid });
   });
 });

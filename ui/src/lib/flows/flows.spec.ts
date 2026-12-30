@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { AIChannelConfig, Flow, FlowNeed } from '../../core/types.ts';
-import { defaultsOf, noData, shown, stored, story, thingsOf, type FlowData } from './blocks.ts';
+import type { AIChannelConfig, Flow, FlowNeed, NotifyIdentity } from '../../core/types.ts';
+import { accountOf, defaultsOf, detailOf, noChat, noData, shown, stored, story, thingsOf, type FlowData } from './blocks.ts';
 import { callUrl } from './call.ts';
 import { flows } from './flows.svelte.ts';
 import { asksByClock, build, badJson, usesPlate, closeBranches, connect, insertInto, isFirst, newId, nodeOf, portsOf, problems, ranEdges, removeNode, sendsOf, spread, startOf, tidy, widthOf } from './graph.ts';
@@ -166,6 +166,38 @@ describe('setting up a camera', () => {
   it('gives up when the camera is full', () => {
     const models = ['m1', 'm2', 'm3', 'm4'].map((id) => ({ id, zones: [] }));
     expect(patchFor(cfg({ models }), [need('model', 'dog')], data())).toBeNull();
+  });
+});
+
+const account = (id: string, provider: NotifyIdentity['provider'], name: string, more: Partial<NotifyIdentity> = {}): NotifyIdentity => ({ id, provider, name, enabled: false, chats: [{ id: '1', name: 'Family' }, { id: '2' }], state: 'ok', usedBy: [], ...more });
+describe('accounts to send from', () => {
+  const block = (cfg = {}) => ({ type: 'tele' as const, cfg });
+  it('a block without one means the bot of before, never another', () => {
+    const d = { ...noData(), identities: [account('i1', 'telegram', 'Shop'), account('telegram', 'telegram', 'Home'), account('zalo', 'zalo', 'Zalo')] };
+    expect(accountOf('tele', undefined, d)?.name).toBe('Home');
+    expect(accountOf('tele', 'i1', d)?.name).toBe('Shop');
+    expect(accountOf('tele', 'zalo', d)).toBeUndefined();
+    expect(accountOf('tele', undefined, { ...d, identities: d.identities.slice(0, 1) })).toBeUndefined();
+    expect(detailOf(block({ identity: 'i1', chats: ['1'] }), d)).toBe('Shop · Family');
+  });
+  it('says why nothing can be sent', () => {
+    const d = (x: Partial<NotifyIdentity>) => ({ ...noData(), identities: [account('i1', 'telegram', 'Shop', x)] });
+    expect(noChat(block(), noData())).toContain('no Telegram account yet');
+    expect(noChat(block({ identity: 'gone' }), d({}))).toContain('is chosen');
+    expect(noChat(block({ identity: 'i1' }), d({ state: 'lost' }))).toContain('no longer accepted');
+    expect(noChat(block({ identity: 'i1' }), d({ state: 'chats', chats: [] }))).toContain('No chat');
+    expect(noChat(block({ identity: 'i1' }), d({}))).toBe('');
+  });
+  it('fills in the only account, and leaves the choice when there are more', () => {
+    const f = () => ({ ...templates().find((x) => x.make().nodes.some((n) => n.type === 'zalo'))!.make() });
+    flows.data = { ...noData(), identities: [account('z1', 'zalo', 'A')] };
+    expect(byType(flows.fill(f()), 'zalo').cfg.identity).toBe('z1');
+    flows.open(blankFlow());
+    flows.add('zalo', {}, { from: startOf(flows.flow!).id, port: 'out' });
+    expect(byType(flows.flow!, 'zalo').cfg.identity).toBe('z1');
+    flows.data = { ...noData(), identities: [account('z1', 'zalo', 'A'), account('z2', 'zalo', 'B')] };
+    expect(byType(flows.fill(f()), 'zalo').cfg).not.toHaveProperty('identity');
+    flows.data = noData();
   });
 });
 

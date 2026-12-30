@@ -21,13 +21,14 @@ describe('sharing', () => {
     expect(JSON.parse(shareText(back)).nodes.map((n: any) => n.cfg)).toEqual(JSON.parse(shareText(f)).nodes.map((n: any) => n.cfg));
   });
   it('neither writes nor reads what belongs to a computer', () => {
-    const mine = { cams: [{ device: 'secret', channel: 1 }], zone: 'secret', people: ['secret'], group: 'secret', service: 'secret', chats: ['secret'], url: 'https://secret.example', cam: { device: 'secret', channel: 1 } };
+    const mine = { cams: [{ device: 'secret', channel: 1 }], zone: 'secret', people: ['secret'], group: 'secret', service: 'secret', identity: 'secret', chats: ['secret'], alarm: 'zchat' as const, url: 'https://secret.example', cam: { device: 'secret', channel: 1 } };
     const f = templates()[0]!.make();
     f.id = 'secret';
     for (const n of f.nodes) Object.assign(n.cfg, mine);
     expect(shareText(f)).not.toContain('secret');
     const back = readShared(file((x) => x.nodes.forEach((n: any) => Object.assign(n.cfg, mine)))) as Flow;
     expect(JSON.stringify(back)).not.toContain('secret');
+    expect(startOf(back).cfg.alarm).toBeUndefined();
     expect(problems(back).map((p) => p.code)).toContain('no_camera');
   });
   it('keeps blocks that are off', () => {

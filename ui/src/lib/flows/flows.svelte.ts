@@ -5,10 +5,8 @@ import { app } from '../app.svelte.ts';
 import { errorText } from '../errors.ts';
 import { aiErrorText } from '../ai-text.ts';
 import { classesOf } from '../ai-models.ts';
-import { camKey, defaultsOf, noData, type FlowData } from './blocks.ts';
+import { camKey, defaultsOf, noData, onlyAccount, type FlowData } from './blocks.ts';
 import { MAX_NODES, SHAPES, insertInto, newId, nodeOf, prune, sourceOf, startOf, type Spot } from './graph.ts';
-
-export const CHAT_NAMES = 'ui.chatNames';
 
 /** A run started from the editor, as it goes. */
 export interface Live {
@@ -98,15 +96,9 @@ class Flows {
     const core = app.core;
     if (!core) return;
     const no = () => null;
-    const [det, cloud, people, fleet, notify, names, speech] = await Promise.all([
-      core.aiDetectors().catch(no), core.aiCloud().catch(no), core.people().catch(no), core.fleet().catch(no), core.getNotifyConfig().catch(no), core.getSetting(CHAT_NAMES).catch(no), core.speech().catch(no),
+    const [det, cloud, people, fleet, notify, speech] = await Promise.all([
+      core.aiDetectors().catch(no), core.aiCloud().catch(no), core.people().catch(no), core.fleet().catch(no), core.getNotifyConfig().catch(no), core.speech().catch(no),
     ]);
-    let chatNames: Record<string, string> = {};
-    try {
-      chatNames = JSON.parse(names || '{}');
-    } catch {
-      // Names are only a help.
-    }
     this.data = {
       ...this.data,
       devices: app.devices.filter((d) => !d.remote),
@@ -115,9 +107,7 @@ class Flows {
       services: cloud?.services ?? [],
       people: (people?.people ?? []).map((p) => ({ id: p.id, name: p.name })),
       groups: [...new Set((fleet?.vehicles ?? []).map((v) => v.group ?? '').filter(Boolean))].sort(),
-      zalo: notify?.zalo.hasToken ? notify.zalo.chatIds : [],
-      tele: notify?.telegram.hasToken ? notify.telegram.chatIds : [],
-      chatNames,
+      identities: notify?.identities ?? [],
       speech,
     };
     void this.loadVoices();
@@ -210,14 +200,6 @@ class Flows {
     this.live = { ...l, now: [], state: 'stopped' };
   }
 
-  async nameChat(id: string, name: string): Promise<void> {
-    const chatNames = { ...this.data.chatNames };
-    if (name.trim()) chatNames[id] = name.trim().slice(0, 40);
-    else delete chatNames[id];
-    this.data = { ...this.data, chatNames };
-    await app.core?.setSetting(CHAT_NAMES, JSON.stringify(chatNames));
-  }
-
   // ---- the editor ----
 
   open(f: Flow, tidyFirst = false): void {
@@ -302,6 +284,8 @@ class Flows {
     const full = { ...defaultsOf(type), ...cfg };
     const d = this.data;
     if (type === 'ask' && !full.service) full.service = (d.services.find((s) => s.kind !== 'gvision') ?? d.services[0])?.id ?? '';
+    full.identity ??= onlyAccount(type, d);
+    if (!full.identity) delete full.identity;
     const n: FlowNode = { id: newId(), type, x: 0, y: 0, cfg: full, ...('at' in where ? where.at : {}) };
     f.nodes.push(n);
     if ('edge' in where) insertInto(f, where.edge, n);
@@ -335,10 +319,11 @@ class Flows {
     this.typing = '';
   }
 
-  /** Templates leave the AI provider open: the first one that answers questions is filled in. */
+  /** Templates and files leave the AI provider and the account open: the first one that answers questions, and the only account, are filled in. */
   fill(f: Flow): Flow {
     const s = (this.data.services.find((x) => x.kind !== 'gvision') ?? this.data.services[0])?.id ?? '';
     for (const n of f.nodes) if (n.type === 'ask' && !n.cfg.service) n.cfg.service = s;
+    for (const n of f.nodes) if (!n.cfg.identity && onlyAccount(n.type, this.data)) n.cfg.identity = onlyAccount(n.type, this.data);
     const cams = this.data.devices.flatMap((d) => d.channels.map((c) => ({ device: d.id, channel: c.index })));
     if (cams.length === 1) startOf(f).cfg.cams = cams;
     return f;

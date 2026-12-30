@@ -55,7 +55,7 @@ Engine.Tick ──────────────────────�
 
 | `type` | `cfg` | Outputs | What it does |
 |---|---|---|---|
-| `start` | `cams` (≤ 64), `rest` s, `busy: skip\|queue\|both`, `from`, `to`, `alarm: tele\|zalo` | out | The one beginning. `rest` counts per camera; no hours is all day. `alarm`: see Running |
+| `start` | `cams` (≤ 64), `rest` s, `busy: skip\|queue\|both`, `from`, `to`, `alarm: tele\|zalo\|zchat`, `identity?` | out | The one beginning. `rest` counts per camera; no hours is all day. `alarm`: see Running |
 | `see` | `class`, `zone?`, `hold` s | yes, no | Right after Start: the event (only `yes`). Further on: is it in view now? |
 | `behave` | `rule`, `zone?` | yes | Event: an AI rule of the camera: `loiter`, `line_cross`, `crowd`, `parked`, `left_zone`, `near_vehicle`, `lying`. `zone` is the area or line of the rule |
 | `plate` |  | yes | Event: a plate was read |
@@ -67,7 +67,7 @@ Engine.Tick ──────────────────────�
 | `list` | `group?` | yes, no | Is the plate in the vehicle list? |
 | `hours` | `from`, `to` | yes, no | Local time, may pass midnight |
 | `snap` | `cam?`, `object` | out | Takes the picture later blocks use |
-| `zalo`, `tele` | `chats?` (none: every linked chat), `text`, `picture` | out | Message |
+| `zalo`, `tele`, `zchat` | `identity` (the account that sends), `chats?` (none: every chat of that account), `text`, `picture` | out | Message. See Accounts |
 | `notice` | `text`, `loud` | out | In the app |
 | `hook` | `url`, `text?`, `picture` | out | `vnvr.scenario` webhook |
 | `http` | `method`, `url`, `query?`, `headers?`, `auth?: bearer\|basic` with `user`, `secret`, `body?: json\|text` (`raw`) or `form\|multi` (`fields`), `picture?`, `pick?`, `selfSigned?` | yes, no | A request of the user's own making; see Calling an API |
@@ -79,7 +79,7 @@ Engine.Tick ──────────────────────�
 | `wait` | `secs` | out | The run stands still, then goes on |
 | `end` |  |  | Ends the branch; optional |
 
-Blocks that call something outside (`ask`, `snap`, `zalo`, `tele`, `hook`, `http`, `python`, `speak` with `remote`) also take `limit`, the seconds one try may last (0: as long as the service allows), and `retry`, further tries after a failure (3 s apart).
+Blocks that call something outside (`ask`, `snap`, `zalo`, `tele`, `zchat`, `hook`, `http`, `python`, `speak` with `remote`) also take `limit`, the seconds one try may last (0: as long as the service allows), and `retry`, further tries after a failure (3 s apart).
 
 Numbers are the user's choice: the core refuses only what is not a sensible number (below 0, a time of 0 where there must be one, over 366 days or 1000 tries), volume above 100 % and speed outside 50–200 %. A message whose answer came too late may be sent twice.
 
@@ -133,7 +133,7 @@ The code defines `run(data)`. `data` holds the `fields` (a value that is one tok
 
 - 80 runs at once; more events are dropped. Of all their blocks 16 work at the same time, `wait` not counted. A run lasts at most 15 minutes plus what its blocks are set to take (`wait`, `limit`, `retry`).
 - Turning a scenario off or removing it stops its runs under way, except those started by hand.
-- A block that fails is told under the bell with a sound (`flowfails.go`): at once, then at most once an hour with the number of failures between, and once when it works again. `alarm` also tells every linked chat there, unless that service is what failed; the message names scenario, block and camera, not the reason. Runs by hand are not told.
+- A block that fails is told under the bell with a sound (`flowfails.go`): at once, then at most once an hour with the number of failures between, and once when it works again. `alarm` also tells every chat of the account `identity`, unless that service is what failed; the message names scenario, block and camera, not the reason. Runs by hand are not told.
 - `busy` says what a new event on the same camera does during a run: skip, wait, or run too.
 - Nothing starts while AI is paused, except `flows.run`.
 - Detections come from the camera's own AI settings: a scenario adds no detector. The camera's alerts and the scenario both act on the same detection.
@@ -167,11 +167,18 @@ The code defines `run(data)`. `data` holds the `fields` (a value that is one tok
 | `speech.key.set` | `{service: azure\|google, key, region?, accept}`: tried, then kept in the vault; an empty key removes it |
 | `speech.voices` | `{service}`: its voices for the app's language |
 
-`accept: true` is required when a scenario that is on sends something out (`sends`: `ask`, `zalo`, `tele`, `hook`, `http`, `python`, `speak` with `remote` or an online voice), else `1200`. An AI provider a scenario asks cannot be removed. Notifications: `flows.changed {id}`, and `flows.progress {run, flow, cam, test?, node?, step?, end?, done?}` when a block begins (`node`), ends (`node`, `step`) and when the run is over (`end`).
+`accept: true` is required when a scenario that is on sends something out (`sends`: `ask`, `zalo`, `tele`, `zchat`, `hook`, `http`, `python`, `speak` with `remote` or an online voice), else `1200`. An AI provider a scenario asks cannot be removed. Notifications: `flows.changed {id}`, and `flows.progress {run, flow, cam, test?, node?, step?, end?, done?}` when a block begins (`node`), ends (`node`, `step`) and when the run is over (`end`).
+
+## Accounts
+
+- `zalo`, `tele` and `zchat` send from an account of Settings, Notifications (`notify.identity.*`, see `local-rpc.md`). `zchat` is Zalo Chat: a personal Zalo account, through the unofficial library zca-js.
+- No `identity` (scenarios of older versions) means the single bot of that version, id `telegram` or `zalo`, and never another account. `zchat` needs one.
+- A scenario can send even when the account's alerts are off. Removing an account in use needs `accept: true`; those blocks fail until another account is chosen.
+- The UI chooses the account itself when there is exactly one of that provider.
 
 ## Sharing
 
-A scenario is passed on as JSON: `{vnvr: "scenario", version: 1, name, icon, nodes, edges}`. Written and read by `ui/src/lib/flows/share.ts`, which knows for each block what a file may hold. Cameras, areas, people, vehicle groups, AI providers, chats, addresses and the rest of an API request (which may hold keys) belong to one computer: they are neither written nor read, so a file from a stranger cannot make a scenario send anything to an address of theirs, except through Python code that somebody here has read and agreed to. An imported scenario is off and not saved. The code of a `python` block goes along word for word, with its packages and sites, but typed values are left out and it gets a new `key`; it runs only after somebody here has agreed to it. A block of a newer VNVR is refused with that reason.
+A scenario is passed on as JSON: `{vnvr: "scenario", version: 1, name, icon, nodes, edges}`. Written and read by `ui/src/lib/flows/share.ts`, which knows for each block what a file may hold. Cameras, areas, people, vehicle groups, AI providers, accounts, chats, addresses and the rest of an API request (which may hold keys) belong to one computer: they are neither written nor read, so a file from a stranger cannot make a scenario send anything to an address of theirs, except through Python code that somebody here has read and agreed to. An imported scenario is off and not saved. The code of a `python` block goes along word for word, with its packages and sites, but typed values are left out and it gets a new `key`; it runs only after somebody here has agreed to it. A block of a newer VNVR is refused with that reason.
 
 ## Encryption
 
@@ -198,5 +205,6 @@ The voices Microsoft Edge reads pages with are the same ones, but that service i
 - `left_zone` cannot tell the owner from a thief: only the `face` block can, when the face is clear. Vehicles parked close together may be mixed up. A vehicle that vanishes with nobody seen near it is not reported.
 - The speakers of cameras, sirens and lights, counting and saving a clip are not blocks yet. A webhook can do them through another system.
 - `python` runs on macOS only; on Windows and Linux there is no sandbox yet, so nothing runs. It speaks HTTP and HTTPS only, cannot start other programs (`ffmpeg`, browsers), and takes no package without a ready-made wheel.
+- Zalo Chat has not been tried with a real account: signing in, sending, and how long a sign-in lasts.
 - Whether a Zalo group can be linked depends on what Zalo allows its bots; it has not been tried with a real group.
 - Speech on Windows and Linux is covered by unit tests only.

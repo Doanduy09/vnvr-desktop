@@ -9,7 +9,10 @@ require (
 	github.com/Microsoft/go-winio v0.6.4
 	github.com/blackjid/dahua-p2p v0.3.0
 	github.com/coder/websocket v1.8.16
+	github.com/dop251/goja v0.0.0-20261229123615-bc4beeab621b
+	github.com/dop251/goja_nodejs v0.0.0-20261204204235-85041cb04762
 	github.com/ebitengine/purego v0.11.3
+	github.com/google/uuid v1.6.0
 	github.com/pion/datachannel v1.6.4
 	github.com/pion/ice/v4 v4.4.10
 	github.com/pion/rtp v1.10.6
@@ -27,8 +30,10 @@ require (
 
 require (
 	filippo.io/hpke v0.4.0 // indirect
+	github.com/dlclark/regexp2/v2 v2.19.0 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
-	github.com/google/uuid v1.6.0 // indirect
+	github.com/go-sourcemap/sourcemap v2.1.4+incompatible // indirect
+	github.com/google/pprof v0.0.0-20261016150608-1facf8f91b50 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
 	github.com/ncruces/go-strftime v1.1.0 // indirect
 	github.com/pion/dtls/v3 v3.1.16 // indirect
@@ -46,6 +51,7 @@ require (
 	github.com/sigurn/crc8 v0.0.0-20220107193325-2243fe600f9f // indirect
 	golang.org/x/mod v0.44.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
+	golang.org/x/text v0.45.0 // indirect
 	golang.org/x/time v0.16.0 // indirect
 	golang.org/x/tools v0.54.0 // indirect
 	modernc.org/libc v1.80.1 // indirect

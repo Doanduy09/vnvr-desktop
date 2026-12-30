@@ -901,27 +901,50 @@ export interface AIDownload {
 }
 
 /** Where alerts can be sent (Settings → Notifications). */
-export type NotifyProviderId = 'telegram' | 'zalo' | 'webhook';
-/** A bot provider (Telegram, Zalo Bot) as the core returns it; the token never comes back in full. */
-export interface BotProviderConfig {
+export type NotifyProviderId = IdentityProvider | 'webhook';
+/** What messages are sent as: a Telegram bot, a Zalo bot or a personal Zalo account. */
+export type IdentityProvider = 'telegram' | 'zalo' | 'zalochat';
+/** A chat an identity may send to: Telegram numeric ids or "@channelname", Zalo Chat "user:<id>" or "group:<id>". */
+export interface NotifyChat {
+  id: string;
+  name?: string;
+}
+/** An account messages are sent from. There may be any number per provider; its token or sign-in never comes back. */
+export interface NotifyIdentity {
+  id: string;
+  provider: IdentityProvider;
+  name: string;
+  /** Alerts go to its chats. Scenarios may use it either way. */
   enabled: boolean;
-  hasToken: boolean;
-  /** Bot id and the last characters only, e.g. "123456:••••abcd". */
-  tokenMasked?: string;
-  /** Chats the bot posts to. Telegram: numeric ids ("-1001234567890") or "@channelname". */
-  chatIds: string[];
+  chats: NotifyChat[];
   /** "HH:MM" local time; both empty means no quiet hours. */
   quietStart?: string;
   quietEnd?: string;
+  /** The bot's or the Zalo account's own name. */
+  account?: string;
+  /** Bot id and the last characters only, e.g. "123456:••••abcd". */
+  tokenMasked?: string;
+  /** 'chats': no chat yet; 'token': none saved; 'lost': the provider no longer takes the token or the sign-in. */
+  state: 'ok' | 'chats' | 'token' | 'lost';
+  /** Names of the scenarios that send through it. */
+  usedBy: string[];
 }
-export type TelegramConfig = BotProviderConfig;
-export type ZaloConfig = BotProviderConfig;
-/** notify.config.set for a bot provider: token omitted keeps the saved one, "" deletes it. */
-export interface BotProviderConfigSet extends Omit<BotProviderConfig, 'hasToken' | 'tokenMasked'> {
+/** notify.identity.set: without id a new bot (provider and token needed); token omitted keeps the saved one. */
+export interface NotifyIdentitySet extends Pick<NotifyIdentity, 'name' | 'enabled' | 'chats' | 'quietStart' | 'quietEnd'> {
+  id?: string;
+  provider?: IdentityProvider;
   token?: string;
 }
-export type TelegramConfigSet = BotProviderConfigSet;
-export type ZaloConfigSet = BotProviderConfigSet;
+/** Signing in to Zalo Chat with a QR code. 'other': another account than the identity's. */
+export interface NotifySignIn {
+  state: '' | 'starting' | 'qr' | 'scanned' | 'done' | 'expired' | 'declined' | 'other' | 'failed' | 'stopped';
+  /** PNG in base64. */
+  qr?: string;
+  name?: string;
+  /** The identity, when done. */
+  id?: string;
+  error?: { code: number; message: string };
+}
 /** A webhook: VNVR POSTs each alert as JSON to the address. */
 export interface WebhookConfig {
   enabled: boolean;
@@ -949,7 +972,8 @@ export interface BotInfo {
 /** Linking a chat with a 6-digit code (notify.link.*). '' = never started. */
 export type LinkStateName = '' | 'waiting' | 'linked' | 'failed' | 'expired' | 'stopped';
 export interface NotifyLinkState {
-  provider: 'telegram' | 'zalo';
+  /** The identity. */
+  id: string;
   state: LinkStateName;
   code?: string;
   expiresAt?: string;
@@ -960,18 +984,12 @@ export interface NotifyLinkState {
   error?: { code: number; message: string };
 }
 
-/** notify.config.get: every provider, and which are on and fully set up. */
+/** notify.config.get: every identity and the webhook. */
 export interface NotifyConfig {
-  telegram: TelegramConfig;
-  zalo: ZaloConfig;
+  identities: NotifyIdentity[];
   webhook: WebhookConfig;
-  ready: NotifyProviderId[];
-}
-/** notify.config.set: a provider left out is unchanged. */
-export interface NotifyConfigSet {
-  telegram?: TelegramConfigSet;
-  zalo?: ZaloConfigSet;
-  webhook?: WebhookConfigSet;
+  /** Ids of the identities, and 'webhook', that are on and fully set up. */
+  ready: string[];
 }
 
 export interface EventsListParams {
@@ -1126,7 +1144,7 @@ export interface Methods {
   'ai.people.list': [Record<string, never>, PeopleList];
   'ai.people.add': [{ name: string; agreed: boolean }, KnownPerson];
   'ai.people.actions.set': [{ id: string; actions: PersonActions }, Record<string, never>];
-  'ai.people.actions.test': [{ id: string; actions: PersonActions }, { sent: ('telegram' | 'zalo' | 'webhook')[] }];
+  'ai.people.actions.test': [{ id: string; actions: PersonActions }, { sent: string[] }];
   'ai.people.recent': [Record<string, never>, { recent: Passer[]; minutes: number }];
   'ai.people.learn': [{ id: number; personId: string }, FaceAddResult];
   'ai.people.rename': [{ id: string; name: string }, Record<string, never>];
@@ -1232,12 +1250,18 @@ export interface Methods {
   'recording.list': [{ deviceId: string; channel: number; from: string; to: string }, { files: LocalRecording[] }];
   'recording.open': [{ id: number }, { url: string; mime: string }];
   'notify.config.get': [Record<string, never>, NotifyConfig];
-  'notify.config.set': [NotifyConfigSet, NotifyConfig];
-  'notify.test': [{ provider?: NotifyProviderId }, { sent: number }];
-  'notify.verify': [{ provider: 'telegram' | 'zalo'; token?: string }, BotInfo];
-  'notify.link.start': [{ provider: 'telegram' | 'zalo'; token?: string; removeWebhook?: boolean }, NotifyLinkState];
-  'notify.link.status': [{ provider: 'telegram' | 'zalo' }, NotifyLinkState];
-  'notify.link.cancel': [{ provider: 'telegram' | 'zalo' }, Record<string, never>];
+  'notify.config.set': [{ webhook?: WebhookConfigSet }, NotifyConfig];
+  'notify.identity.set': [NotifyIdentitySet, NotifyIdentity];
+  'notify.identity.remove': [{ id: string; accept?: boolean }, Record<string, never>];
+  'notify.test': [{ id: string }, { sent: number }];
+  'notify.verify': [{ provider: IdentityProvider; token: string }, BotInfo];
+  'notify.link.start': [{ id: string; removeWebhook?: boolean }, NotifyLinkState];
+  'notify.link.status': [{ id: string }, NotifyLinkState];
+  'notify.link.cancel': [{ id: string }, Record<string, never>];
+  'notify.signin.start': [{ id?: string; enabled: boolean; accept: boolean }, NotifySignIn];
+  'notify.signin.status': [Record<string, never>, NotifySignIn];
+  'notify.signin.cancel': [Record<string, never>, Record<string, never>];
+  'notify.threads': [{ id: string }, { items: NotifyChat[] }];
   'alerts.rules.list': [Record<string, never>, { rules: StoredAlertRule[] }];
   'alerts.rules.set': [{ deviceId: string; channel: number; scope: AlertScope; part: AlertPart | null }, { rules: StoredAlertRule[] }];
   'alerts.recent': [{ limit?: number }, { items: AlertCheck[] }];
@@ -2891,7 +2915,8 @@ export type FlowNodeType =
   | 'http'
   | 'python'
   | 'cond'
-  | 'call';
+  | 'call'
+  | 'zchat';
 /** A parameter, a header or a form field. */
 export interface FlowPair {
   name: string;
@@ -2901,6 +2926,8 @@ export interface FlowCam {
   device: string;
   channel: number;
 }
+/** Blocks that send through an identity of Settings, Notifications. */
+export type FlowSender = 'tele' | 'zalo' | 'zchat';
 /** Settings of a block; each type uses its own fields. */
 export interface FlowCfg {
   cams?: FlowCam[];
@@ -2908,7 +2935,7 @@ export interface FlowCfg {
   rest?: number;
   busy?: 'skip' | 'queue' | 'both';
   /** Also tells every linked chat there when a block fails. */
-  alarm?: 'tele' | 'zalo';
+  alarm?: FlowSender;
   /** "HH:MM"; both empty: all day. */
   from?: string;
   to?: string;
@@ -2931,6 +2958,8 @@ export interface FlowCfg {
   group?: string;
   cam?: FlowCam;
   object?: boolean;
+  /** Senders, and alarm of Start: the identity. Empty: the bot an older version had. */
+  identity?: string;
   /** Empty: every linked chat. */
   chats?: string[];
   /** May hold {camera} {time} {person} {plate} {answer} {reply} {status} {data}. */
@@ -3104,7 +3133,7 @@ export interface FlowProgress {
 export interface FlowState extends Flow {
   problems: FlowProblem[];
   needs: FlowNeed[];
-  sends: ('ask' | 'zalo' | 'tele' | 'hook' | 'http' | 'speak' | 'call' | 'python')[];
+  sends: ('ask' | FlowSender | 'hook' | 'http' | 'speak' | 'call' | 'python')[];
   lastRun?: FlowRun;
 }
 /** Where other systems call this computer to start a scenario. */

@@ -41,6 +41,8 @@ const (
 	// block, camera, error, at, more). KindScenarioWell: it works again.
 	KindScenarioFailed = "scenario.failed"
 	KindScenarioWell   = "scenario.well"
+	// KindIdentityLost: Telegram or Zalo no longer takes an account (params name, provider).
+	KindIdentityLost = "identity.lost"
 	// KindAgent: a program with a key says something (params text, name, at).
 	KindAgent            = "agent"
 	KindUpdateAvailable  = "update.available"

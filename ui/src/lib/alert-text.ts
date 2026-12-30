@@ -10,13 +10,15 @@ export function scopeLabel(s: AlertScope): string {
   return s === 'ai' ? t('AI alerts') : t('Camera alerts');
 }
 
-/** A provider's name, as on its card. */
+/** A provider's name, as in the settings. */
 export function providerName(p: NotifyProviderId): string {
   switch (p) {
     case 'telegram':
       return 'Telegram';
     case 'zalo':
-      return 'Zalo';
+      return 'Zalo Bot';
+    case 'zalochat':
+      return 'Zalo Chat';
     default:
       return t('Webhook');
   }

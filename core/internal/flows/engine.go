@@ -102,7 +102,7 @@ type Deps interface {
 	// Word stands in a text for a value nobody knows: Plate or Face.
 	Word(ctx context.Context, what string) string
 	Listed(ctx context.Context, plate, group string) (bool, error)
-	Chat(ctx context.Context, provider string, chats []string, m Message) error
+	Chat(ctx context.Context, provider, identity string, chats []string, m Message) error
 	Notice(ctx context.Context, m Message, loud bool) error
 	Hook(ctx context.Context, url string, m Message) error
 	Mark(ctx context.Context, label string, m Message) error
@@ -1000,7 +1000,7 @@ func (r *runner) block(ctx context.Context, n *Node, st *state) (port, note stri
 			st.picture = b
 		}
 		return Out, "", err
-	case Zalo, Tele, Notice, Hook, Mark, Speak:
+	case Zalo, Tele, ZaloChat, Notice, Hook, Mark, Speak:
 		note := ""
 		if n.UsesPlate() {
 			note = r.plate(ctx)
@@ -1044,7 +1044,7 @@ func (r *runner) act(ctx context.Context, n *Node, st *state, plate string) erro
 	case Mark:
 		return d.Mark(ctx, c.Label, m)
 	}
-	return d.Chat(ctx, n.Type, c.Chats, m)
+	return d.Chat(ctx, n.Type, c.Identity, c.Chats, m)
 }
 
 // picture is the last one taken, else the event's, else one taken now.

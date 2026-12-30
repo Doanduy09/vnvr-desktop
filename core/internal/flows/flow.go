@@ -59,6 +59,9 @@ const (
 	Python = "python"
 	Cond   = "cond"
 	End    = "end"
+
+	// ZaloChat sends as a personal Zalo account; Zalo is a bot.
+	ZaloChat = "zchat"
 )
 
 // Outputs of a block. Out is the only one of a block that does not branch.
@@ -103,7 +106,8 @@ type Cfg struct {
 	Cams []Cam  `json:"cams,omitempty"`
 	Rest int    `json:"rest,omitempty"` // seconds between two runs on one camera
 	Busy string `json:"busy,omitempty"`
-	// Alarm also tells every linked chat of Tele or Zalo when a block fails.
+	// Alarm also tells every linked chat of Identity, an account of Tele, Zalo or
+	// ZaloChat, when a block fails.
 	Alarm string `json:"alarm,omitempty"`
 	// Start (both empty: all day) and Hours: "HH:MM", local time.
 	From string `json:"from,omitempty"`
@@ -133,7 +137,10 @@ type Cfg struct {
 	// Snap: nil is the camera of the event. Object cuts to what was seen.
 	Cam    *Cam `json:"cam,omitempty"`
 	Object bool `json:"object,omitempty"`
-	// Zalo and Tele: chat ids (empty: every linked chat).
+	// Zalo, Tele and ZaloChat: the account to send from (Settings,
+	// Notifications). Empty: the only bot versions before had, if still there.
+	Identity string `json:"identity,omitempty"`
+	// Its chat ids (empty: every linked chat).
 	Chats   []string `json:"chats,omitempty"`
 	Text    string   `json:"text,omitempty"`
 	Picture bool     `json:"picture,omitempty"`
@@ -207,7 +214,7 @@ func (n *Node) UsesPlate() bool {
 // Calls reports whether the block asks something outside VNVR, which may be
 // slow or fail.
 func (n *Node) Calls() bool {
-	return oneOf(n.Type, Ask, Snap, Zalo, Tele, Hook, API, Python) || n.Type == Speak && n.Cfg.Where == OnRemote
+	return oneOf(n.Type, Ask, Snap, Zalo, Tele, ZaloChat, Hook, API, Python) || n.Type == Speak && n.Cfg.Where == OnRemote
 }
 
 // Edge joins an output of a block to another block.
@@ -260,6 +267,8 @@ var blocks = map[string]block{
 	Python: {check: true, action: true, ports: []string{Yes, No}},
 	Cond:   {check: true, ports: []string{Yes, No}},
 	End:    {},
+
+	ZaloChat: {action: true, ports: []string{Out}},
 }
 
 var idRE = regexp.MustCompile(`^[A-Za-z0-9_-]{1,40}$`)
@@ -410,7 +419,7 @@ func (c *Cfg) check(typ string) error {
 			return bad("text too long")
 		}
 	}
-	if len(c.URL) > 2048 || len(c.People) > 500 || len(c.Chats) > 50 || len(c.Cams) > MaxCams {
+	if len(c.URL) > 2048 || len(c.People) > 500 || len(c.Chats) > 50 || len(c.Identity) > 64 || len(c.Cams) > MaxCams {
 		return bad("too much in one block")
 	}
 	for _, s := range []string{c.From, c.To} {
@@ -434,7 +443,7 @@ func (c *Cfg) check(typ string) error {
 		if c.Busy == "" {
 			c.Busy = BusySkip
 		}
-		if !oneOf(c.Busy, BusySkip, BusyQueue, BusyBoth) || c.Rest < 0 || c.Rest > maxSecs || !oneOf(c.Alarm, "", Tele, Zalo) {
+		if !oneOf(c.Busy, BusySkip, BusyQueue, BusyBoth) || c.Rest < 0 || c.Rest > maxSecs || !oneOf(c.Alarm, "", Tele, Zalo, ZaloChat) {
 			return bad("start")
 		}
 		for i, x := range c.Cams {
@@ -547,7 +556,9 @@ func (c Cfg) missing(typ string) string {
 		return "question"
 	case typ == Hours && (c.From == "" || c.To == ""):
 		return "from"
-	case oneOf(typ, Zalo, Tele, Notice, Speak) && blank(c.Text):
+	case typ == ZaloChat && blank(c.Identity):
+		return "identity"
+	case oneOf(typ, Zalo, Tele, ZaloChat, Notice, Speak) && blank(c.Text):
 		return "text"
 	case oneOf(typ, Hook, API) && blank(c.URL), typ == Speak && c.Where == OnRemote && blank(c.URL):
 		return "url"

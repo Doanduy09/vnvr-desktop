@@ -41,7 +41,7 @@ func (f *fake) Word(_ context.Context, w string) string { return "no " + w }
 func (f *fake) Listed(_ context.Context, plate, _ string) (bool, error) {
 	return plate == "51A12345", nil
 }
-func (f *fake) Chat(_ context.Context, p string, _ []string, m Message) error {
+func (f *fake) Chat(_ context.Context, p, _ string, _ []string, m Message) error {
 	time.Sleep(f.hold)
 	f.log(p + ":" + m.Text + ":" + string(m.Picture))
 	return errors.New("offline")

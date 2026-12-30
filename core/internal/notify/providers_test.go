@@ -100,7 +100,7 @@ func TestWebhookConfigAndTest(t *testing.T) {
 	h := newHook(t)
 	e := newEnv(t, nil)
 	ctx := context.Background()
-	if _, err := e.n.TestProvider(ctx, notify.WebhookID); !errors.Is(err, notify.ErrNoURL) {
+	if _, err := e.n.Test(ctx, notify.WebhookID); !errors.Is(err, notify.ErrNoURL) {
 		t.Fatalf("no url: %v", err)
 	}
 	bad, short := "ftp://x", "short"
@@ -122,7 +122,7 @@ func TestWebhookConfigAndTest(t *testing.T) {
 	if s := e.settings.m[notify.WebhookSettingKey]; strings.Contains(s, "secret") || strings.Contains(s, "hook") {
 		t.Fatalf("settings hold %q", s)
 	}
-	if n, err := e.n.TestProvider(ctx, notify.WebhookID); err != nil || n != 1 {
+	if n, err := e.n.Test(ctx, notify.WebhookID); err != nil || n != 1 {
 		t.Fatalf("test: %d %v", n, err)
 	}
 	if calls := h.list(); len(calls) != 1 || calls[0].body.Type != "vnvr.test" || !strings.HasPrefix(calls[0].sig, "sha256=") {
@@ -130,7 +130,7 @@ func TestWebhookConfigAndTest(t *testing.T) {
 	}
 	h.status = []int{404}
 	var ae *notify.APIError
-	if _, err := e.n.TestProvider(ctx, notify.WebhookID); !errors.As(err, &ae) || ae.Status != 404 {
+	if _, err := e.n.Test(ctx, notify.WebhookID); !errors.As(err, &ae) || ae.Status != 404 {
 		t.Fatalf("404: %v", err)
 	}
 	if !slices.Equal(e.n.Ready(ctx), []string{notify.WebhookID}) {
@@ -173,7 +173,7 @@ func TestZaloConfigAndTest(t *testing.T) {
 	if _, m := e.n.ZaloConfig(ctx); m != notify.Mask(zaloToken) {
 		t.Fatalf("masked %q", m)
 	}
-	if n, err := e.n.TestProvider(ctx, notify.Zalo); err != nil || n != 1 {
+	if n, err := e.n.Test(ctx, notify.Zalo); err != nil || n != 1 {
 		t.Fatalf("test %d %v", n, err)
 	}
 	if m := zapi.Messages(); len(m) != 1 || m[0].ChatID != "abc123" || m[0].Method != "sendMessage" {
@@ -184,7 +184,7 @@ func TestZaloConfigAndTest(t *testing.T) {
 	if err := b.SendMessage(ctx, token, "abc123", "hi"); !errors.Is(err, notify.ErrBadToken) {
 		t.Fatalf("wrong token: %v", err)
 	}
-	if _, err := e.n.TestProvider(ctx, "pager"); !errors.Is(err, notify.ErrUnknownProvider) {
+	if _, err := e.n.Test(ctx, "pager"); !errors.Is(err, notify.ErrNoIdentity) {
 		t.Fatalf("unknown: %v", err)
 	}
 }

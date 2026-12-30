@@ -124,13 +124,15 @@ import {
   type AILabSettings,
   type AILabStatus,
   type Appearance,
-  type BotInfo,
   type ScanProgress,
   type PersonActions,
   type NotifyConfig,
   type NotifyLinkState,
-  type NotifyConfigSet,
-  type NotifyProviderId,
+  type NotifyChat,
+  type NotifyIdentity,
+  type NotifyIdentitySet,
+  type NotifySignIn,
+  type WebhookConfigSet,
   type Device,
   type DeviceEvent,
   type EventsListParams,
@@ -1147,37 +1149,59 @@ export class CoreClient {
     return this.call('recording.open', { id });
   }
 
-  /** Every notification provider (secrets come back masked) and which are ready. */
+  /** Every account messages are sent from, the webhook (secrets come back masked), and which are ready. */
   getNotifyConfig(): Promise<NotifyConfig> {
     return this.call('notify.config.get', {});
   }
 
-  /** Saves the providers given; the others are unchanged. */
-  setNotifyConfig(c: NotifyConfigSet): Promise<NotifyConfig> {
-    return this.call('notify.config.set', c);
+  setWebhook(webhook: WebhookConfigSet): Promise<NotifyConfig> {
+    return this.call('notify.config.set', { webhook });
   }
 
-  /** Sends a test message through one provider; resolves with how many chats (or 1 webhook) got it. */
-  async testNotify(provider: NotifyProviderId): Promise<number> {
-    return (await this.call('notify.test', { provider })).sent;
+  /** Adds a bot (its token is checked first) or changes an account. */
+  setIdentity(i: NotifyIdentitySet): Promise<NotifyIdentity> {
+    return this.call('notify.identity.set', i);
   }
 
-  /** Checks a bot token (the typed one, or the saved one when empty) and names its bot. Saves nothing. */
-  verifyBot(provider: 'telegram' | 'zalo', token?: string): Promise<BotInfo> {
-    return this.call('notify.verify', token ? { provider, token } : { provider });
+  /** accept: also when scenarios use it. */
+  async removeIdentity(id: string, accept = false): Promise<void> {
+    await this.call('notify.identity.remove', { id, ...(accept ? { accept } : {}) });
   }
 
-  /** Shows a 6-digit code and waits for it in the bot's chats; on success the core saves the token and the chat. */
-  startLink(provider: 'telegram' | 'zalo', token?: string, removeWebhook = false): Promise<NotifyLinkState> {
-    return this.call('notify.link.start', { provider, ...(token ? { token } : {}), ...(removeWebhook ? { removeWebhook } : {}) });
+  /** Sends a test message through one account, or 'webhook'; resolves with how many chats got it. */
+  async testNotify(id: string): Promise<number> {
+    return (await this.call('notify.test', { id })).sent;
   }
 
-  linkStatus(provider: 'telegram' | 'zalo'): Promise<NotifyLinkState> {
-    return this.call('notify.link.status', { provider });
+  /** Shows a 6-digit code and waits for it in the bot's chats; on success the core saves the chat. */
+  startLink(id: string, removeWebhook = false): Promise<NotifyLinkState> {
+    return this.call('notify.link.start', { id, ...(removeWebhook ? { removeWebhook } : {}) });
   }
 
-  async cancelLink(provider: 'telegram' | 'zalo'): Promise<void> {
-    await this.call('notify.link.cancel', { provider });
+  linkStatus(id: string): Promise<NotifyLinkState> {
+    return this.call('notify.link.status', { id });
+  }
+
+  async cancelLink(id: string): Promise<void> {
+    await this.call('notify.link.cancel', { id });
+  }
+
+  /** Signs in to Zalo Chat, after the user agreed to the risk: a new account, or the one of id again. */
+  startSignIn(enabled: boolean, id?: string): Promise<NotifySignIn> {
+    return this.call('notify.signin.start', { ...(id ? { id } : {}), enabled, accept: true });
+  }
+
+  signInStatus(): Promise<NotifySignIn> {
+    return this.call('notify.signin.status', {});
+  }
+
+  async cancelSignIn(): Promise<void> {
+    await this.call('notify.signin.cancel', {});
+  }
+
+  /** The friends and groups of a Zalo Chat account. */
+  async notifyThreads(id: string): Promise<NotifyChat[]> {
+    return (await this.call('notify.threads', { id })).items;
   }
 
   /** The last security check of one or every device (does not run it). */

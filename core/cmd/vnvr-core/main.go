@@ -574,9 +574,8 @@ func machineName() string {
 }
 
 // backupSecrets returns the vault entries a restored database needs: the
-// device logins, the notification tokens and the key of the installer's site
-// book. The Hub identity stays with
-// the computer, and the audit anchor follows the restored log.
+// device logins, the tokens and sign-ins messages are sent with, and the key
+// of the installer's site book. The Hub identity stays with the computer, and the audit anchor follows the restored log.
 func backupSecrets(st *store.SQLite, v vault.Vault) func(context.Context) (map[string][]byte, error) {
 	return func(ctx context.Context) (map[string][]byte, error) {
 		out := map[string][]byte{}
@@ -584,7 +583,7 @@ func backupSecrets(st *store.SQLite, v vault.Vault) func(context.Context) (map[s
 		if err != nil {
 			return nil, err
 		}
-		keys := []string{notify.VaultKey, notify.ZaloVaultKey, notify.WebhookURLKey, notify.WebhookSecretKey, people.VaultKey, store.SealKey, backup.SiteVaultKey}
+		keys := append(notify.SecretKeys(ctx, st), notify.WebhookURLKey, notify.WebhookSecretKey, people.VaultKey, store.SealKey, backup.SiteVaultKey)
 		for _, d := range ds {
 			keys = append(keys, "device/"+d.ID)
 		}

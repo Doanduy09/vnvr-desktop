@@ -64,10 +64,7 @@ func TestScanFinishedMessage(t *testing.T) {
 	}
 	wantCode(t, call(c, rpc.MethodAIScanNotify, rpc.AIScanNotifyParams{JobID: "nope", Notify: true}, nil), rpc.CodeNotFound)
 
-	tok := botToken
-	if err := call(c, rpc.MethodNotifyConfigSet, rpc.NotifyConfigSetParams{Telegram: &rpc.TelegramConfigSet{Enabled: true, Token: &tok, ChatIDs: []string{"1001"}}}, nil); err != nil {
-		t.Fatal(err)
-	}
+	addBot(t, c, "telegram", botToken, true, "1001")
 	var res rpc.AIScanNotifyResult
 	for _, id := range []string{"a", "b", "c"} {
 		if err := call(c, rpc.MethodAIScanNotify, rpc.AIScanNotifyParams{JobID: id, Notify: true}, &res); err != nil || res.Sent {

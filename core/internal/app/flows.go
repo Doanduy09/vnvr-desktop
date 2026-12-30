@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/tls"
 	"encoding/base64"
@@ -357,12 +358,41 @@ func (d flowDeps) Listed(ctx context.Context, plate, group string) (bool, error)
 	return gs.Listed(ctx, plate, group)
 }
 
-func (d flowDeps) Chat(ctx context.Context, provider string, chats []string, m flows.Message) error {
-	id := notify.Zalo
-	if provider == flows.Tele {
-		id = notify.Telegram
+func (d flowDeps) Chat(ctx context.Context, provider, identity string, chats []string, m flows.Message) error {
+	to, id := sender(provider, identity)
+	return d.h.a.alerts.Direct(ctx, to, id, chats, m.Text, m.Picture)
+}
+
+// sender gives the provider and the identity a block sends from. A block saved
+// before there were identities means the only bot of then, whose id is the
+// provider's: never another one, which has other chats.
+func sender(block, identity string) (string, string) {
+	to := map[string]string{flows.Tele: notify.Telegram, flows.Zalo: notify.Zalo, flows.ZaloChat: notify.ZaloChat}[block]
+	return to, cmp.Or(identity, to)
+}
+
+// flowsSendingAs names the scenarios that send as identity id.
+func (a *App) flowsSendingAs(id string) []string {
+	out := []string{}
+	h := a.flows.Load()
+	if h == nil {
+		return out
 	}
-	return d.h.a.alerts.Direct(ctx, id, chats, m.Text, m.Picture)
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, f := range h.list {
+		if slices.ContainsFunc(f.Nodes, func(n flows.Node) bool {
+			block := n.Type
+			if n.Type == flows.Start {
+				block = n.Cfg.Alarm
+			}
+			to, by := sender(block, n.Cfg.Identity)
+			return to != "" && by == id
+		}) {
+			out = append(out, f.Name)
+		}
+	}
+	return out
 }
 
 func (d flowDeps) Notice(_ context.Context, m flows.Message, loud bool) error {
@@ -572,7 +602,7 @@ func (a *App) flowSends(ctx context.Context, f flows.Flow) []string {
 		if n.Off {
 			continue
 		}
-		if (t == flows.Ask || t == flows.Zalo || t == flows.Tele || t == flows.Hook || t == flows.API || t == flows.Python || t == flows.Call || t == flows.Speak && aloud(n.Cfg)) && !slices.Contains(out, t) {
+		if (t == flows.Ask || t == flows.Zalo || t == flows.Tele || t == flows.ZaloChat || t == flows.Hook || t == flows.API || t == flows.Python || t == flows.Call || t == flows.Speak && aloud(n.Cfg)) && !slices.Contains(out, t) {
 			out = append(out, t)
 		}
 		if by := n.Cfg.Alarm; t == flows.Start && by != "" && !slices.Contains(out, by) {

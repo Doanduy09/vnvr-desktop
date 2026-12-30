@@ -1,21 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { RpcError } from '../core/client.ts';
-import { ErrorCode, type TelegramConfig, type WebhookConfig } from '../core/types.ts';
+import { ErrorCode, type NotifyIdentity, type WebhookConfig } from '../core/types.ts';
 import {
-  anyProviderReady, badChatIds, botFormFrom, botFormProblems, parseChatIds, readyProviders, testErrorText, toBotSet, toWebhookSet,
+  addChats, anyProviderReady, badChatIds, identityFormFrom, parseChatIds, readyProviders, testErrorText, toIdentitySet, tokenProblem, toWebhookSet,
   turnOnAtSetup, validToken, validUrl, webhookFormFrom, webhookFormProblems,
 } from './notify.ts';
 
-const cfg: TelegramConfig = {
-  enabled: true,
-  hasToken: true,
+const bot: NotifyIdentity = {
+  id: 'i1', provider: 'telegram', name: 'Home', enabled: true, account: 'Bot', state: 'ok', usedBy: [],
   tokenMasked: '123456789:••••abcd',
-  chatIds: ['1001', '@my_channel'],
+  chats: [{ id: '1001', name: 'Me' }, { id: '@my_channel' }],
   quietStart: '22:00',
   quietEnd: '06:00',
 };
 
-describe('bot provider form', () => {
+describe('account form', () => {
   it('splits and checks chat ids per provider', () => {
     expect(parseChatIds(' 1001, -1002003004005\n@my_channel 1001 ')).toEqual(['1001', '-1002003004005', '@my_channel']);
     expect(badChatIds(['1001', 'abc', '@ab', '@good_name'])).toEqual(['abc', '@ab']);
@@ -30,36 +29,32 @@ describe('bot provider form', () => {
     expect(validToken('123456:abcdefghij', 'zalo')).toBe(true);
   });
 
-  it('round-trips a config and sends the token only when a new one is typed', () => {
-    const f = botFormFrom(cfg);
+  it('round-trips an account and sends the token only when a new one is typed', () => {
+    const f = identityFormFrom(bot);
     expect(f.token).toBe('');
     expect(f.quiet).toBe(true);
-    const set = toBotSet(f);
-    expect(set).not.toHaveProperty('token');
-    expect(set).toEqual({ enabled: true, chatIds: ['1001', '@my_channel'], quietStart: '22:00', quietEnd: '06:00' });
+    expect(toIdentitySet('i1', f)).toEqual({ id: 'i1', name: 'Home', enabled: true, chats: bot.chats, quietStart: '22:00', quietEnd: '06:00' });
     f.token = ' 123456789:AAFakeTokenForTests_abcdefghijk ';
     f.quiet = false;
-    const set2 = toBotSet(f);
-    expect(set2.token).toBe('123456789:AAFakeTokenForTests_abcdefghijk');
-    expect(set2).not.toHaveProperty('quietStart');
+    f.chats[0]!.name = ' ';
+    expect(toIdentitySet('i1', f)).toEqual({ id: 'i1', name: 'Home', enabled: true, chats: [{ id: '1001' }, { id: '@my_channel' }], token: '123456789:AAFakeTokenForTests_abcdefghijk' });
   });
 
-  it('lists what stops saving', () => {
-    const f = botFormFrom(cfg);
-    expect(botFormProblems('telegram', f, true)).toEqual([]);
-    f.chats = '';
-    expect(botFormProblems('telegram', f, false)).toHaveLength(2);
-    f.enabled = false;
-    expect(botFormProblems('telegram', f, false)).toEqual([]);
-    f.token = 'nope';
-    f.chats = 'x';
-    expect(botFormProblems('telegram', f, false)).toHaveLength(2);
-    expect(botFormProblems('zalo', f, false)).toHaveLength(1);
+  it('says what is wrong with a token or a typed chat', () => {
+    expect(tokenProblem('telegram', ' ')).toBe('Enter the bot token.');
+    expect(tokenProblem('telegram', 'nope')).toContain('BotFather');
+    expect(tokenProblem('zalo', '123456:abcdefghij')).toBe('');
+    const l = [{ id: '1001' }];
+    expect(addChats('telegram', l, 'x')).not.toBe('');
+    expect(addChats('telegram', l, Array.from({ length: 10 }, (_, i) => i + 1).join(' '))).not.toBe('');
+    expect(addChats('telegram', l, '1001, -2002')).toBe('');
+    expect(l).toEqual([{ id: '1001' }, { id: '-2002' }]);
   });
 
   it('explains test failures by code, with the provider name', () => {
     expect(testErrorText('telegram', new RpcError(ErrorCode.DeviceAuth, 'x'))).toContain('bot token');
     expect(testErrorText('zalo', new RpcError(ErrorCode.NotFound, 'x'))).toContain('Zalo');
+    expect(testErrorText('zalochat', new RpcError(ErrorCode.DeviceAuth, 'x'))).toContain('Sign in again');
     expect(testErrorText('telegram', new RpcError(ErrorCode.Unreachable, 'x'))).toContain('Telegram');
     expect(testErrorText('telegram', new RpcError(ErrorCode.Invalid, 'No chat id saved'))).toBe('Enter at least one chat id.');
     expect(testErrorText('webhook', new RpcError(ErrorCode.Invalid, 'No webhook address saved'))).toBe('Enter the webhook address.');

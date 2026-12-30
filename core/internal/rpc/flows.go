@@ -60,7 +60,7 @@ type FlowState struct {
 	Problems []flows.Problem `json:"problems"`
 	Needs    []FlowNeed      `json:"needs"`
 	// Sends lists where pictures or messages leave this computer to:
-	// "ask", "zalo", "tele", "hook", "http", "speak"; "python" when code of the user runs; "call" where others may start it from outside.
+	// "ask", "zalo", "tele", "zchat", "hook", "http", "speak"; "python" when code of the user runs; "call" where others may start it from outside.
 	Sends   []string   `json:"sends"`
 	LastRun *flows.Run `json:"lastRun,omitempty"`
 }

@@ -55,7 +55,7 @@ Engine.Tick ──────────────────────�
 
 | `type` | `cfg` | Đầu ra | Tác dụng |
 |---|---|---|---|
-| `start` | `cams` (≤ 64), `rest` s, `busy: skip\|queue\|both`, `from`, `to`, `alarm: tele\|zalo` | out | Điểm bắt đầu duy nhất. `rest` tính riêng từng camera; không có giờ là cả ngày. `alarm`: xem phần Khi chạy |
+| `start` | `cams` (≤ 64), `rest` s, `busy: skip\|queue\|both`, `from`, `to`, `alarm: tele\|zalo\|zchat`, `identity?` | out | Điểm bắt đầu duy nhất. `rest` tính riêng từng camera; không có giờ là cả ngày. `alarm`: xem phần Khi chạy |
 | `see` | `class`, `zone?`, `hold` s | yes, no | Ngay sau Bắt đầu: là sự kiện (chỉ `yes`). Ở phía sau: lúc này có thấy không? |
 | `behave` | `rule`, `zone?` | yes | Sự kiện: một quy tắc AI của camera: `loiter`, `line_cross`, `crowd`, `parked`, `left_zone`, `near_vehicle`, `lying`. `zone` là vùng hoặc vạch của quy tắc |
 | `plate` |  | yes | Sự kiện: đọc được biển số |
@@ -67,7 +67,7 @@ Engine.Tick ──────────────────────�
 | `list` | `group?` | yes, no | Biển số có trong danh sách xe không? |
 | `hours` | `from`, `to` | yes, no | Giờ địa phương, có thể qua nửa đêm |
 | `snap` | `cam?`, `object` | out | Chụp ảnh cho các khối sau dùng |
-| `zalo`, `tele` | `chats?` (none: every linked chat), `text`, `picture` | out | Gửi tin nhắn |
+| `zalo`, `tele`, `zchat` | `identity` (tài khoản gửi), `chats?` (không có: mọi cuộc trò chuyện của tài khoản đó), `text`, `picture` | out | Gửi tin nhắn. Xem Tài khoản gửi tin |
 | `notice` | `text`, `loud` | out | Báo trong app |
 | `hook` | `url`, `text?`, `picture` | out | Webhook `vnvr.scenario` |
 | `http` | `method`, `url`, `query?`, `headers?`, `auth?: bearer\|basic` với `user`, `secret`, `body?: json\|text` (`raw`) hoặc `form\|multi` (`fields`), `picture?`, `pick?`, `selfSigned?` | yes, no | Yêu cầu do người dùng tự đặt; xem mục Gọi API |
@@ -79,7 +79,7 @@ Engine.Tick ──────────────────────�
 | `wait` | `secs` | out | Lượt chạy đứng chờ rồi đi tiếp |
 | `end` |  |  | Kết thúc nhánh; không bắt buộc |
 
-Khối gọi ra ngoài (`ask`, `snap`, `zalo`, `tele`, `hook`, `http`, `python`, `speak` với `remote`) có thêm `limit`, số giây tối đa cho một lần thử (0: theo giới hạn của dịch vụ), và `retry`, số lần thử lại khi lỗi (cách nhau 3 giây).
+Khối gọi ra ngoài (`ask`, `snap`, `zalo`, `tele`, `zchat`, `hook`, `http`, `python`, `speak` với `remote`) có thêm `limit`, số giây tối đa cho một lần thử (0: theo giới hạn của dịch vụ), và `retry`, số lần thử lại khi lỗi (cách nhau 3 giây).
 
 Các con số do người dùng tự chọn: core chỉ từ chối số vô lý (âm, bằng 0 ở chỗ bắt buộc có thời gian, quá 366 ngày hoặc 1000 lần thử), âm lượng trên 100 % và tốc độ ngoài 50–200 %. Tin nhắn có phản hồi quá chậm có thể bị gửi hai lần.
 
@@ -133,7 +133,7 @@ Code định nghĩa hàm `run(data)`. `data` chứa các `fields` (giá trị ch
 
 - Cùng lúc tối đa 80 lượt chạy; sự kiện đến thêm bị bỏ. Trong đó 16 khối làm việc cùng lúc, không tính `wait`. Mỗi lượt tối đa 15 phút cộng thời gian đã đặt cho các khối (`wait`, `limit`, `retry`).
 - Tắt hoặc xoá kịch bản thì các lượt đang chạy dừng lại, trừ lượt chạy thử.
-- Khối bị lỗi được báo ở biểu tượng chuông, có âm thanh (`flowfails.go`): báo ngay, sau đó tối đa mỗi giờ một lần kèm số lần lỗi ở giữa, và một lần khi đã hoạt động lại. `alarm` gửi thêm đến mọi cuộc trò chuyện đã liên kết, trừ khi chính dịch vụ đó bị lỗi; tin nhắn có tên kịch bản, khối và camera, không có lý do. Chạy bằng tay thì không báo.
+- Khối bị lỗi được báo ở biểu tượng chuông, có âm thanh (`flowfails.go`): báo ngay, sau đó tối đa mỗi giờ một lần kèm số lần lỗi ở giữa, và một lần khi đã hoạt động lại. `alarm` gửi thêm đến mọi cuộc trò chuyện của tài khoản `identity`, trừ khi chính dịch vụ đó bị lỗi; tin nhắn có tên kịch bản, khối và camera, không có lý do. Chạy bằng tay thì không báo.
 - `busy` quyết định sự kiện mới trên cùng camera lúc đang chạy: bỏ qua, chờ, hoặc chạy song song.
 - AI đang tạm dừng thì không kịch bản nào bắt đầu, trừ `flows.run`.
 - Kết quả phát hiện lấy từ cài đặt AI của chính camera, kịch bản không thêm bộ phát hiện riêng. Cảnh báo của camera và kịch bản cùng làm việc trên một lần phát hiện.
@@ -167,7 +167,14 @@ Code định nghĩa hàm `run(data)`. `data` chứa các `fields` (giá trị ch
 | `speech.key.set` | `{service: azure\|google, key, region?, accept}`: thử trước rồi cất vào vault; khoá rỗng là gỡ |
 | `speech.voices` | `{service}`: các giọng cho ngôn ngữ của app |
 
-Kịch bản đang bật mà gửi gì ra ngoài (`sends`: `ask`, `zalo`, `tele`, `hook`, `http`, `python`, `speak` với `remote` hoặc giọng trực tuyến) thì phải có `accept: true`, nếu không trả `1200`. Nhà cung cấp AI đang được kịch bản dùng thì không xoá được. Thông báo: `flows.changed {id}`, và `flows.progress {run, flow, cam, test?, node?, step?, end?, done?}` khi một khối bắt đầu (`node`), xong (`node`, `step`) và khi cả lượt kết thúc (`end`).
+Kịch bản đang bật mà gửi gì ra ngoài (`sends`: `ask`, `zalo`, `tele`, `zchat`, `hook`, `http`, `python`, `speak` với `remote` hoặc giọng trực tuyến) thì phải có `accept: true`, nếu không trả `1200`. Nhà cung cấp AI đang được kịch bản dùng thì không xoá được. Thông báo: `flows.changed {id}`, và `flows.progress {run, flow, cam, test?, node?, step?, end?, done?}` khi một khối bắt đầu (`node`), xong (`node`, `step`) và khi cả lượt kết thúc (`end`).
+
+## Tài khoản gửi tin
+
+- `zalo`, `tele` và `zchat` gửi bằng một tài khoản trong Cài đặt, Thông báo (`notify.identity.*`, xem `local-rpc.vi.md`). `zchat` là Zalo Chat: tài khoản Zalo cá nhân, qua thư viện không chính thức zca-js.
+- `identity` trống (kịch bản của bản cũ) nghĩa là bot duy nhất của bản đó, id `telegram` hoặc `zalo`; không bao giờ tự dùng tài khoản khác. `zchat` bắt buộc có `identity`.
+- Kịch bản gửi được kể cả khi tài khoản tắt cảnh báo. Gỡ tài khoản đang được dùng cần `accept: true`; các khối đó báo lỗi cho tới khi chọn tài khoản khác.
+- Giao diện chọn sẵn tài khoản khi loại đó chỉ có đúng một.
 
 ## Chia sẻ
 
@@ -198,5 +205,6 @@ Microsoft Edge đọc trang web bằng đúng các giọng này, nhưng dịch v
 - `left_zone` không phân biệt được chủ xe với kẻ trộm: chỉ khối `face` làm được, khi nhìn rõ mặt. Các xe đỗ sát nhau có thể bị nhận lẫn. Xe biến mất mà không thấy ai ở gần thì không báo.
 - Chưa có khối cho loa của camera, còi, đèn, đếm và lưu video. Có thể làm qua hệ thống khác bằng webhook.
 - `python` chỉ chạy trên macOS; Windows và Linux chưa có sandbox nên không chạy gì. Khối chỉ dùng được HTTP và HTTPS, không mở được chương trình khác (`ffmpeg`, trình duyệt), và không cài được package thiếu wheel dựng sẵn.
+- Zalo Chat chưa được thử với tài khoản thật: đăng nhập, gửi tin và thời hạn của phiên đăng nhập.
 - Gửi vào nhóm Zalo được hay không tuỳ Zalo cho phép bot làm gì; chưa thử với nhóm thật.
 - Đọc thành tiếng trên Windows và Linux mới chỉ có unit test.

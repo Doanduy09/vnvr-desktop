@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/ai/lab"
 	"log/slog"
+	"net/http"
 	"net/netip"
 	"sync"
 	"sync/atomic"
@@ -124,6 +125,8 @@ type Deps struct {
 	// TelegramAPI is the Telegram Bot API base URL (notify.DefaultBotAPI
 	// when empty); tests point it at an httptest server.
 	TelegramAPI string
+	// ZaloChat carries what Zalo Chat sends; nil means the network. Tests pass a stand-in.
+	ZaloChat http.RoundTripper
 	// Now is the clock of receiving a handover; nil means time.Now.
 	Now func() time.Time
 	// HandoverAddrs replaces this computer's local addresses to wait for a
@@ -329,6 +332,8 @@ func New(d Deps) *App {
 		Logger:      d.Logger,
 		PictureWait: d.AlertPictureWait,
 		Live:        a.liveWants,
+		ZaloChat:    d.ZaloChat,
+		Changed:     a.identityChanged,
 	})
 	return a
 }

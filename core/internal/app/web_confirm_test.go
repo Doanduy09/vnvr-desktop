@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/vnvr-app/vnvr-desktop/core/internal/app"
+	"github.com/vnvr-app/vnvr-desktop/core/internal/fakes"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/rpc"
 )
 
@@ -34,7 +35,9 @@ func (e *env) webClient(asked *[]string) *rpc.Client {
 // A browser left signed in must not be able to point a device, and with it the
 // stored password, at another address, or alerts at another chat.
 func TestWebAsksBeforeSecretsMove(t *testing.T) {
-	e := newEnv(t)
+	api := fakes.NewTelegramAPI(botToken, "111")
+	defer api.Close()
+	e := newEnv(t, func(d *app.Deps) { d.TelegramAPI = api.URL() })
 	local := e.connect()
 	d := e.addHik(local)
 	var asked []string
@@ -50,19 +53,23 @@ func TestWebAsksBeforeSecretsMove(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	chats := rpc.NotifyConfigSetParams{Telegram: &rpc.TelegramConfigSet{ChatIDs: []string{"111"}}}
-	wantCode(t, call(web, rpc.MethodNotifyConfigSet, chats, nil), rpc.CodeConfirm)
-	if err := call(local, rpc.MethodNotifyConfigSet, chats, nil); err != nil {
+	tok := botToken
+	bot := rpc.NotifyIdentitySetParams{Provider: "telegram", Token: &tok}
+	wantCode(t, call(web, rpc.MethodNotifyIdentitySet, bot, nil), rpc.CodeConfirm)
+	bot.ID, bot.Token = addBot(t, local, "telegram", botToken, false), nil
+	bot.Chats = []rpc.NotifyChat{{ID: "111"}}
+	wantCode(t, call(web, rpc.MethodNotifyIdentitySet, bot, nil), rpc.CodeConfirm)
+	if err := call(local, rpc.MethodNotifyIdentitySet, bot, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := call(web, rpc.MethodNotifyConfigSet, chats, nil); err != nil {
+	if err := call(web, rpc.MethodNotifyIdentitySet, bot, nil); err != nil {
 		t.Fatal("saving the same chats", err)
 	}
 	address := "https://hooks.example.com/x"
 	hook := rpc.NotifyConfigSetParams{Webhook: &rpc.WebhookConfigSet{URL: &address}}
 	wantCode(t, call(web, rpc.MethodNotifyConfigSet, hook, nil), rpc.CodeConfirm)
 
-	want := []string{"devices.update", "devices.update", "notify.config.set", "notify.config.set"}
+	want := []string{"devices.update", "devices.update", "notify.identity.set", "notify.identity.set", "notify.config.set"}
 	if len(asked) != len(want) {
 		t.Fatal(asked)
 	}

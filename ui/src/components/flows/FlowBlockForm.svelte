@@ -1,6 +1,6 @@
 <script lang="ts">
   // The settings of the chosen block.
-  import type { FlowCam, FlowNode } from '../../core/index.ts';
+  import type { FlowCam, FlowNode, FlowSender } from '../../core/index.ts';
   import { t } from '../../lib/i18n.svelte.ts';
   import { app } from '../../lib/app.svelte.ts';
   import { aiErrorText } from '../../lib/ai-text.ts';
@@ -8,8 +8,10 @@
   import { ruleTypeHint } from '../../lib/ai-rules.ts';
   import { flows } from '../../lib/flows/flows.svelte.ts';
   import { calls, startOf } from '../../lib/flows/graph.ts';
-  import { WEEK, camKey, chatName, dayName, deviceKindLabel, noChat, opLabel, tokenLabel, fieldLabel, portLabel, shown, spanText, stored, thingLabel, thingsOf, tokens, zoneName } from '../../lib/flows/blocks.ts';
+  import { SENDERS, WEEK, accountOf, accountsOf, camKey, dayName, deviceKindLabel, isSender, noChat, opLabel, tokenLabel, fieldLabel, portLabel, shown, spanText, stored, thingLabel, thingsOf, tokens, zoneName } from '../../lib/flows/blocks.ts';
   import { insteadText } from '../../lib/flows/voice.ts';
+  import { providerName } from '../../lib/alert-text.ts';
+  import IdentityDialog, { type IdentityGo } from '../IdentityDialog.svelte';
   import FlowNumber from './FlowNumber.svelte';
   import FlowCallForm from './FlowCallForm.svelte';
   import FlowValues from './FlowValues.svelte';
@@ -20,7 +22,7 @@
   import Check from '@lucide/svelte/icons/check';
   import Plus from '@lucide/svelte/icons/plus';
   import Settings2 from '@lucide/svelte/icons/settings-2';
-  import Pencil from '@lucide/svelte/icons/pencil';
+  import QrCode from '@lucide/svelte/icons/qr-code';
   import ShieldCheck from '@lucide/svelte/icons/shield-check';
   import CloudUpload from '@lucide/svelte/icons/cloud-upload';
   import Volume2 from '@lucide/svelte/icons/volume-2';
@@ -60,8 +62,28 @@
   }
   const toggle = (l: string[] | undefined, x: string) => ((l ?? []).includes(x) ? (l ?? []).filter((y) => y !== x) : [...(l ?? []), x]);
 
-  const chats = $derived(node.type === 'zalo' ? d.zalo : d.tele);
-  let naming = $state('');
+  /** The account this block, or what Start tells of a failure, goes through. */
+  const sender = $derived(isSender(node.type) ? node.type : node.type === 'start' ? c.alarm : undefined);
+  const account = $derived(sender && accountOf(sender, c.identity, d));
+  let going = $state<IdentityGo | null>(null);
+  /** The block the window was opened from gets the new account, if it is still open. */
+  let from = '';
+  function addAccount() {
+    if (!sender) return;
+    from = node.id;
+    going = { provider: SENDERS[sender] };
+  }
+  async function saved(i: string) {
+    app.notifyVersion++;
+    await flows.loadData();
+    if (going && !going.id && flows.sel === from && c.identity !== i) set({ identity: i, chats: undefined });
+  }
+  const alarms = $derived((Object.keys(SENDERS) as FlowSender[]).flatMap((s) => accountsOf(s, d).map((x): [string, string] => [`${s}:${x.id}`, t('In VNVR and through {name} ({provider})', { name: x.name, provider: providerName(x.provider) })])));
+  const alarm = $derived(c.alarm ? `${c.alarm}:${account?.id ?? ''}` : '');
+  function setAlarm(v: string) {
+    const [by, ...rest] = v.split(':');
+    set({ alarm: (by || undefined) as FlowSender | undefined, identity: rest.join(':') || undefined });
+  }
   let area = $state<HTMLTextAreaElement>();
   function addToken(k: string, path = '') {
     const label = tokenLabel(k) + (path && `.${path}`);
@@ -176,8 +198,8 @@
     {#if c.from}{@render hours()}{/if}
     {@render span('rest', t('Rest between two runs'), c.rest ?? 0, 0, spans([0, 60, 300, 1800], t('No rest')), (rest) => set({ rest }), t('On each camera. Keeps somebody who stands there for long from sending message after message.'))}
     {@render select('busy', t('Something new while it runs'), c.busy ?? 'skip', [['skip', t('Ignore it')], ['queue', t('Wait, then run')], ['both', t('Run side by side')]], (v) => set({ busy: v as 'skip' }))}
-    {@render select('alarm', t('When a step fails'), c.alarm ?? '', [['', t('Tell me in VNVR')], ['tele', t('In VNVR and Telegram')], ['zalo', t('In VNVR and Zalo')]], (v) => set({ alarm: (v || undefined) as 'tele' | undefined }), t('Told at once, then at most once an hour while it goes on failing, and again when it works.'))}
-    {#if c.alarm && noChat({ type: c.alarm, cfg: {} } as FlowNode, flows.data)}<p class="ff-note ff-warn">{t('No chat is linked to {name} yet. Link one in Settings, Notifications.', { name: c.alarm === 'zalo' ? 'Zalo' : 'Telegram' })}</p>{/if}
+    {@render select('alarm', t('When a step fails'), alarm, [['', t('Tell me in VNVR')], ...(c.alarm && !account ? [[alarm, t('Removed account')] as [string, string]] : []), ...alarms], setAlarm, `${t('Told at once, then at most once an hour while it goes on failing, and again when it works.')}${alarms.length ? '' : ` ${t('Add an account in Settings, Notifications to be told there too.')}`}`)}
+    {#if c.alarm && noChat({ type: c.alarm, cfg: c }, d)}<p class="ff-note ff-warn">{noChat({ type: c.alarm, cfg: c }, d)}</p>{/if}
   {:else if node.type === 'see'}
     {@render select('class', t('What to detect', { context: 'scenario' }), c.class ?? '', [...(things.some((x) => x.cls === c.class) || !c.class ? [] : [[c.class, thingLabel(c.class)] as [string, string]]), ...things.map((x): [string, string] => [x.cls, `${thingLabel(x.cls)} (${x.model.name})`])], (v) => set({ class: v }), t('This list grows when you add a model on the AI page.'))}
     {@render zone()}
@@ -260,29 +282,31 @@
         {@render help(t('Close up cuts to what was detected.'))}
       </div>
     {/if}
-  {:else if node.type === 'zalo' || node.type === 'tele'}
-    <div class="vn-field">
-      <span class="ff-label">{t('Send to')}</span>
-      {#if chats.length}
-        <ul class="ff-cams">
-          <li><label><input type="checkbox" checked={!c.chats?.length} onchange={() => set({ chats: undefined })} /><span>{t('Every linked chat')}</span></label></li>
-          {#each chats as x (x)}
-            <li>
-              {#if naming === x}
-                <!-- svelte-ignore a11y_autofocus -->
-                <input class="vn-input ff-find" autofocus maxlength="40" value={d.chatNames[x] ?? ''} placeholder={t('Name of this chat')} aria-label={t('Name of this chat')} onblur={(e) => { void flows.nameChat(x, e.currentTarget.value); naming = ''; }} onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
-              {:else}
-                <label><input type="checkbox" checked={!!c.chats?.includes(x)} onchange={() => set({ chats: toggle(c.chats, x) })} /><span>{chatName(d, x)}{#if d.chatNames[x]}<small>{x}</small>{/if}</span></label>
-                <button type="button" class="vn-btn vn-btn--ghost vn-btn--icon" aria-label={t('Name this chat')} title={t('Name this chat')} onclick={() => (naming = x)}><Pencil /></button>
-              {/if}
-            </li>
-          {/each}
-        </ul>
-      {:else}
-        <p class="ff-note">{node.type === 'zalo' ? t('No Zalo chat is linked yet.') : t('No Telegram chat is linked yet.')}</p>
-      {/if}
-      <button type="button" class="vn-btn vn-btn--soft ff-start" onclick={() => app.follow(() => app.openSettings('notifications'))}><Plus />{t('Link a chat')}</button>
-    </div>
+  {:else if isSender(node.type)}
+    {@const accounts = accountsOf(node.type, d)}
+    {#if accounts.length}
+      {@render select('identity', t('Send as'), account?.id ?? '', [...(account ? [] : [['', c.identity ? t('Removed account') : t('Choose an account')] as [string, string]]), ...accounts.map((x): [string, string] => [x.id, x.account && x.account !== x.name ? `${x.name} (${x.account})` : x.name])], (v) => set({ identity: v, chats: undefined }))}
+    {:else}
+      <div class="vn-field"><span class="ff-label">{t('Send as')}</span><p class="ff-note">{noChat(node, d)}</p></div>
+    {/if}
+    <button type="button" class="vn-btn vn-btn--soft ff-start" onclick={addAccount}>{#if node.type === 'zchat'}<QrCode />{accounts.length ? t('Sign in to another account') : t('Sign in to Zalo Chat')}{:else}<Plus />{node.type === 'tele' ? t('Add a Telegram bot') : t('Add a Zalo bot')}{/if}</button>
+    {#if account}
+      <div class="vn-field">
+        <span class="ff-label">{t('Send to')}</span>
+        {#if account.state === 'lost'}<p class="ff-note ff-warn">{noChat(node, d)}</p>{/if}
+        {#if account.chats.length}
+          <ul class="ff-cams">
+            <li><label><input type="checkbox" checked={!c.chats?.length} onchange={() => set({ chats: undefined })} /><span>{t('Every linked chat')}</span></label></li>
+            {#each [...account.chats, ...(c.chats ?? []).filter((x) => !account.chats.some((y) => y.id === x)).map((x) => ({ id: x, name: t('Removed chat') }))] as x (x.id)}
+              <li><label><input type="checkbox" checked={!!c.chats?.includes(x.id)} onchange={() => { const l = toggle(c.chats, x.id); set({ chats: l.length ? l : undefined }); }} /><span>{x.name || x.id}{#if x.name && node.type !== 'zchat'}<small>{x.id}</small>{/if}</span></label></li>
+            {/each}
+          </ul>
+        {:else}
+          <p class="ff-note">{noChat(node, d)}</p>
+        {/if}
+        <button type="button" class="vn-btn vn-btn--soft ff-start" onclick={() => (going = { provider: account.provider, id: account.id, again: account.state === 'lost' && node.type === 'zchat' })}>{#if account.state === 'lost' && node.type === 'zchat'}<QrCode />{t('Sign in again', { context: 'button' })}{:else}<Settings2 />{t('Change the chats')}{/if}</button>
+      </div>
+    {/if}
     {@render words(t('Message'))}
     <label class="ff-check"><input type="checkbox" checked={!!c.picture} onchange={(e) => set({ picture: e.currentTarget.checked || undefined })} /><span>{t('Send the picture with it')}</span></label>
   {:else if node.type === 'notice'}
@@ -355,10 +379,11 @@
   {#if calls(node)}
     {@render span('limit', t('Wait at most'), c.limit ?? 0, 0, spans([0, 10, 30, 60, 120], t('No limit of its own')), (v) => set({ limit: v || undefined }))}
     <FlowNumber id={id('retry')} label={t('Tries again when it fails')} suffix={t('times', { context: 'unit' })} max={1000} value={c.retry ?? 0} usual={[[0, t('Do not try again')], [1, '1'], [2, '2'], [3, '3']]} onchange={(v) => set({ retry: v || undefined })} />
-    {#if c.retry && ['zalo', 'tele', 'hook', 'http', 'python', 'speak'].includes(node.type)}{@render help(t('When the other side got it but answered too late, the same thing may arrive twice.'))}{/if}
+    {#if c.retry && ['zalo', 'tele', 'zchat', 'hook', 'http', 'python', 'speak'].includes(node.type)}{@render help(t('When the other side got it but answered too late, the same thing may arrive twice.'))}{/if}
   {/if}
 </div>
 
+<IdentityDialog go={going} onclose={() => (going = null)} onsaved={(i) => void saved(i)} />
 <VoiceSetup open={voices} onclose={() => (voices = false)} />
 
 <style>

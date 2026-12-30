@@ -9,7 +9,6 @@ import (
 
 	"github.com/vnvr-app/vnvr-desktop/core/internal/flows"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/notices"
-	"github.com/vnvr-app/vnvr-desktop/core/internal/notify"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/rpc"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/store"
 )
@@ -89,24 +88,28 @@ func (h *flowHost) watch(f flows.Flow, r flows.Run) {
 			(*raise)(store.Notice{Kind: kind, Level: level, Link: "scenarios", Params: p})
 		}
 		for _, x := range f.Nodes {
-			// Not through the service that just failed.
-			if x.Type == flows.Start && x.Cfg.Alarm != "" && x.Cfg.Alarm != n.Type {
-				go h.alarm(x.Cfg.Alarm, tell, f.Name, n.Type, camera, r.At)
+			// Not through the account that just failed.
+			if x.Type != flows.Start || x.Cfg.Alarm == "" {
+				continue
+			}
+			_, by := sender(x.Cfg.Alarm, x.Cfg.Identity)
+			if _, failed := sender(n.Type, n.Cfg.Identity); x.Cfg.Alarm != n.Type || by != failed {
+				go h.alarm(x.Cfg.Alarm, x.Cfg.Identity, tell, f.Name, n.Type, camera, r.At)
 			}
 		}
 	}
 }
 
 var blockWords = map[string]map[string]string{
-	"en": {flows.Face: "Recognise a person", flows.Ask: "Ask AI", flows.List: "Plate on the list", flows.Snap: "Take a picture", flows.Zalo: "Send to Zalo", flows.Tele: "Send to Telegram",
+	"en": {flows.Face: "Recognise a person", flows.Ask: "Ask AI", flows.List: "Plate on the list", flows.Snap: "Take a picture", flows.Zalo: "Send with Zalo Bot", flows.ZaloChat: "Send with Zalo Chat", flows.Tele: "Send to Telegram",
 		flows.Notice: "Notify in the app", flows.Hook: "Send to a webhook", flows.API: "Call an API", flows.Python: "Run Python", flows.Mark: "Save to Events", flows.Speak: "Play on a speaker"},
-	"vi": {flows.Face: "Nhận diện khuôn mặt", flows.Ask: "Hỏi AI", flows.List: "Biển số trong danh sách", flows.Snap: "Chụp ảnh", flows.Zalo: "Gửi Zalo", flows.Tele: "Gửi Telegram",
+	"vi": {flows.Face: "Nhận diện khuôn mặt", flows.Ask: "Hỏi AI", flows.List: "Biển số trong danh sách", flows.Snap: "Chụp ảnh", flows.Zalo: "Gửi bằng Zalo Bot", flows.ZaloChat: "Gửi bằng Zalo Chat", flows.Tele: "Gửi Telegram",
 		flows.Notice: "Thông báo trong ứng dụng", flows.Hook: "Gửi webhook", flows.API: "Gọi API", flows.Python: "Chạy Python", flows.Mark: "Lưu vào Sự kiện", flows.Speak: "Phát ra loa"},
 }
 
 // alarm sends the words, without a picture and without the reason, which may
 // name addresses of the user's.
-func (h *flowHost) alarm(by string, failed bool, name, block, camera string, at time.Time) {
+func (h *flowHost) alarm(by, identity string, failed bool, name, block, camera string, at time.Time) {
 	if h.a.alerts == nil {
 		return
 	}
@@ -125,11 +128,8 @@ func (h *flowHost) alarm(by string, failed bool, name, block, camera string, at 
 	if failed {
 		i = 1
 	}
-	to := notify.Telegram
-	if by == flows.Zalo {
-		to = notify.Zalo
-	}
-	if err := h.a.alerts.Direct(ctx, to, nil, fmt.Sprintf(form[i], name, word, camera, at.Local().Format("15:04")), nil); err != nil {
+	to, id := sender(by, identity)
+	if err := h.a.alerts.Direct(ctx, to, id, nil, fmt.Sprintf(form[i], name, word, camera, at.Local().Format("15:04")), nil); err != nil {
 		h.a.log.Warn("flows: could not tell about a failure", "by", by, "err", err)
 	}
 }

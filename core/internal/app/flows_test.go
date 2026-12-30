@@ -83,10 +83,7 @@ func TestFlows(t *testing.T) {
 	if err := call(c, rpc.MethodAICloudServiceSet, rpc.AICloudServiceSetParams{Kind: "openai", Name: "AI", Model: "m", DailyMax: 9, Key: "k", Accept: true}, &cloud); err != nil {
 		t.Fatal(err)
 	}
-	tok := token
-	if err := call(c, rpc.MethodNotifyConfigSet, map[string]any{"telegram": map[string]any{"enabled": false, "chatIds": []string{"42", "43"}, "token": tok}}, nil); err != nil {
-		t.Fatal(err)
-	}
+	bot := addBot(t, c, "telegram", token, false, "42", "43")
 
 	cam := flows.Cam{Device: d.ID, Channel: 1}
 	f := flows.Flow{Name: "Stranger", On: true, Nodes: []flows.Node{
@@ -94,7 +91,7 @@ func TestFlows(t *testing.T) {
 		{ID: "p", Type: flows.See, Cfg: flows.Cfg{Class: "person"}},
 		{ID: "o", Type: flows.Snap, Cfg: flows.Cfg{Object: true}},
 		{ID: "a", Type: flows.Ask, Cfg: flows.Cfg{Service: cloud.Services[0].ID, Question: "Climbing?"}},
-		{ID: "t", Type: flows.Tele, Cfg: flows.Cfg{Chats: []string{"43", "99"}, Text: "{answer}", Picture: true}},
+		{ID: "t", Type: flows.Tele, Cfg: flows.Cfg{Identity: bot, Chats: []string{"43", "99"}, Text: "{answer}", Picture: true}},
 		{ID: "k", Type: flows.Speak, Cfg: flows.Cfg{Text: "Go away"}},
 		{ID: "r", Type: flows.Speak, Cfg: flows.Cfg{Text: "Siren", Where: flows.OnRemote, URL: srv.URL + "/speaker"}},
 		{ID: "m", Type: flows.Mark, Cfg: flows.Cfg{Label: "Look again"}},
@@ -280,11 +277,9 @@ func TestFlowFailureTold(t *testing.T) {
 	var mu sync.Mutex
 	var told []store.Notice
 	e.app.SetNotices(func(n store.Notice) { mu.Lock(); defer mu.Unlock(); told = append(told, n) })
-	if err := call(c, rpc.MethodNotifyConfigSet, map[string]any{"telegram": map[string]any{"enabled": false, "chatIds": []string{"42"}, "token": token}}, nil); err != nil {
-		t.Fatal(err)
-	}
+	bot := addBot(t, c, "telegram", token, false, "42")
 	f := flows.Flow{Name: "Gate", On: true, Nodes: []flows.Node{
-		{ID: "s", Type: flows.Start, Cfg: flows.Cfg{Cams: []flows.Cam{{Device: d.ID, Channel: 1}}, Alarm: flows.Tele}},
+		{ID: "s", Type: flows.Start, Cfg: flows.Cfg{Cams: []flows.Cam{{Device: d.ID, Channel: 1}}, Alarm: flows.Tele, Identity: bot}},
 		{ID: "e", Type: flows.Device, Cfg: flows.Cfg{Kind: flows.DeviceLoss}},
 		{ID: "a", Type: flows.API, Cfg: flows.Cfg{Method: "GET", URL: "http://127.0.0.1:1/"}},
 	}, Edges: []flows.Edge{{ID: "1", From: "s", Port: "out", To: "e"}, {ID: "2", From: "e", Port: "yes", To: "a"}}}

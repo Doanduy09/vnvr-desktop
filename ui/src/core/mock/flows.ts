@@ -2,7 +2,7 @@
 // with the checks and answers of the core.
 
 import { alarmOf, build, callsIn, isFirst, mainPort, nodeOf, portsOf, problems, sendsOf, startOf, tidy, usesPlate } from '../../lib/flows/graph.ts';
-import { defaultsOf } from '../../lib/flows/blocks.ts';
+import { SENDERS, defaultsOf, isSender } from '../../lib/flows/blocks.ts';
 import { templates } from '../../lib/flows/templates.ts';
 import { t } from '../../lib/i18n.svelte.ts';
 import { RpcError } from '../client.ts';
@@ -65,6 +65,13 @@ export class MockFlows {
   private packed = new Set<string>();
   private python = (c: FlowCfg): PythonState => ({ supported: true, installed: this.pyIn, ready: this.pyIn && (!c.packages?.length || this.packed.has([...c.packages].sort().join())), agreed: this.agreed.has(codeId(c)), version: '3.13.18', size: 22986874, ...this.py });
   private seed?: () => void;
+  /** The names of the scenarios that send as an account. */
+  usedBy(id: string): string[] {
+    return this.list.filter((f) => f.nodes.some((n) => {
+      const by = n.type === 'start' ? n.cfg.alarm : n.type;
+      return !!by && isSender(by) && (n.cfg.identity || SENDERS[by]) === id;
+    })).map((f) => f.name);
+  }
   readonly handlers: Record<string, (p: any) => unknown>;
 
   constructor(private readonly d: MockFlowsDeps) {

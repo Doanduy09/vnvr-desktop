@@ -199,24 +199,28 @@ func (l *Log) hooks() map[string]hook {
 			p, _ := decode[rpc.NotifyConfigSetParams](c.raw)
 			d := map[string]any{}
 			names := []string{}
-			if t := p.Telegram; t != nil {
-				names = append(names, "telegram")
-				d["telegram"] = map[string]any{"enabled": t.Enabled, "chats": len(t.ChatIDs), "botChanged": t.Token != nil}
-			}
-			if z := p.Zalo; z != nil {
-				names = append(names, "zalo")
-				d["zalo"] = map[string]any{"enabled": z.Enabled, "chats": len(z.ChatIDs), "botChanged": z.Token != nil}
-			}
 			if w := p.Webhook; w != nil {
 				names = append(names, "webhook")
 				d["webhook"] = map[string]any{"enabled": w.Enabled, "addressChanged": w.URL != nil, "secretChanged": w.Secret != nil}
 			}
 			return KindSettings, "notify." + strings.Join(names, ","), d, true
 		},
+		rpc.MethodNotifyIdentitySet: func(c *call) (string, string, map[string]any, bool) {
+			p, _ := decode[rpc.NotifyIdentitySetParams](c.raw)
+			d := map[string]any{"id": p.ID, "provider": p.Provider, "name": p.Name, "enabled": p.Enabled, "chats": len(p.Chats), "tokenChanged": p.Token != nil && *p.Token != ""}
+			return KindSettings, "notify.identity", d, true
+		},
+		rpc.MethodNotifyIdentityRemove: func(c *call) (string, string, map[string]any, bool) {
+			p, _ := decode[rpc.NotifyIdentityRemoveParams](c.raw)
+			return KindSettings, "notify.identity remove", map[string]any{"id": p.ID}, true
+		},
+		rpc.MethodNotifySignInStart: func(c *call) (string, string, map[string]any, bool) {
+			p, _ := decode[rpc.NotifySignInStartParams](c.raw)
+			return KindSettings, "notify.zalochat sign-in", map[string]any{"id": p.ID}, true
+		},
 		rpc.MethodNotifyLinkStart: func(c *call) (string, string, map[string]any, bool) {
 			p, _ := decode[rpc.NotifyLinkStartParams](c.raw)
-			d := map[string]any{"botChanged": p.Token != nil && *p.Token != "", "removeWebhook": p.RemoveWebhook}
-			return KindSettings, "notify." + p.Provider + " link", d, true
+			return KindSettings, "notify.identity link", map[string]any{"id": p.ID, "removeWebhook": p.RemoveWebhook}, true
 		},
 		rpc.MethodAlertsRulesSet: func(c *call) (string, string, map[string]any, bool) {
 			p, _ := decode[rpc.AlertRuleSetParams](c.raw)

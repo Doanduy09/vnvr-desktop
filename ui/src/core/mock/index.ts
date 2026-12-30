@@ -335,7 +335,8 @@ export class MockCore implements Transport {
       emit: (n) => this.emitLater(n),
       paused: () => this.ai.paused,
     });
-    this.people = new MockPeople({ emit: (n) => this.emitLater(n), ready: () => this.notify.ready() });
+    this.notify.usedBy = (id) => this.flows.usedBy(id);
+    this.people = new MockPeople({ emit: (n) => this.emitLater(n), ready: () => this.notify.readyNames() });
     this.flows = new MockFlows({
       emit: (n) => this.emitLater(n),
       slow: (ms) => (this.opts.latencyMs ? sleep(ms) : Promise.resolve()),

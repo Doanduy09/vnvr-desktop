@@ -1,5 +1,5 @@
 // Scenarios as JSON files people pass on to each other. What belongs to one
-// computer (cameras, areas, people, vehicle groups, AI providers, chats, web
+// computer (cameras, areas, people, vehicle groups, AI providers, accounts, chats, web
 // addresses) is neither written nor read: a file cannot carry it out, and one
 // from a stranger cannot make a scenario send pictures to an address of theirs.
 import type { Flow, FlowCfg, FlowNode, FlowNodeType } from '../../core/types.ts';
@@ -44,6 +44,7 @@ const FIELDS: Record<FlowNodeType, Partial<Record<keyof FlowCfg, Check>>> = {
   snap: { object: flag, ...tries },
   zalo: message,
   tele: message,
+  zchat: message,
   notice: { text, loud: flag },
   hook: message,
   // The rest of a request may hold keys, so whoever gets the file writes it anew.

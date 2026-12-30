@@ -1,10 +1,12 @@
 // The words, pictures and settings of each scenario block.
 import type { Component } from 'svelte';
-import type { AIDetector, AIModule, AICloudService, Device, FlowCam, FlowCfg, FlowNeed, FlowNode, FlowNodeType, FlowProblem, SpeechSettings, SpeechVoice, Zone } from '../../core/types.ts';
+import type { AIDetector, AIModule, AICloudService, Device, FlowCam, FlowCfg, FlowNeed, FlowNode, FlowNodeType, FlowProblem, FlowSender, IdentityProvider, NotifyIdentity, SpeechSettings, SpeechVoice, Zone } from '../../core/types.ts';
 import { newKey } from './call.ts';
 import { t, currentLanguage } from '../i18n.svelte.ts';
 import { moduleLabel } from '../modules.ts';
 import { classLabel, ruleTypeLabel } from '../event-labels.ts';
+import { providerName } from '../alert-text.ts';
+import { CHAT_LOGOS } from '../chat-logos.ts';
 import { mainPort, SHAPES, isFirst, nodeOf, portsOf, startOf, type Graph } from './graph.ts';
 import Play from '@lucide/svelte/icons/play';
 import User from '@lucide/svelte/icons/user';
@@ -26,8 +28,6 @@ import Sparkles from '@lucide/svelte/icons/sparkles';
 import ListChecks from '@lucide/svelte/icons/list-checks';
 import Clock from '@lucide/svelte/icons/clock';
 import Camera from '@lucide/svelte/icons/camera';
-import MessageCircle from '@lucide/svelte/icons/message-circle';
-import Send from '@lucide/svelte/icons/send';
 import BellRing from '@lucide/svelte/icons/bell-ring';
 import Volume2 from '@lucide/svelte/icons/volume-2';
 import CodeXml from '@lucide/svelte/icons/code-xml';
@@ -48,17 +48,15 @@ export interface FlowData {
   people: { id: string; name: string }[];
   /** Groups of the vehicle list. */
   groups: string[];
-  zalo: string[];
-  tele: string[];
-  /** Names the user knows the chats by. */
-  chatNames: Record<string, string>;
+  /** Accounts messages are sent from. */
+  identities: NotifyIdentity[];
   speech: SpeechSettings | null;
   /** Voices of the services there is a key for. */
   voices: SpeechVoice[];
   /** Areas and lines of the chosen cameras, by camera key. */
   zones: Record<string, Zone[]>;
 }
-export const noData = (): FlowData => ({ devices: [], detectors: [], active: '', services: [], people: [], groups: [], zalo: [], tele: [], chatNames: {}, speech: null, voices: [], zones: {} });
+export const noData = (): FlowData => ({ devices: [], detectors: [], active: '', services: [], people: [], groups: [], identities: [], speech: null, voices: [], zones: {} });
 
 /** Reads where a block names no voice. */
 export const usedVoice = (d: FlowData) => d.speech?.used ?? 'computer';
@@ -111,16 +109,16 @@ export function groupHint(g: Group): string {
 
 const GROUP_OF: Record<FlowNodeType, Group> = {
   start: 'flow', see: 'see', behave: 'event', plate: 'event', device: 'event', clock: 'event', call: 'event', http: 'act', python: 'act', cond: 'check', face: 'check', ask: 'check', list: 'check', hours: 'check',
-  snap: 'data', zalo: 'act', tele: 'act', notice: 'act', hook: 'act', mark: 'act', speak: 'act', wait: 'flow', once: 'check', end: 'flow',
+  snap: 'data', zalo: 'act', tele: 'act', zchat: 'act', notice: 'act', hook: 'act', mark: 'act', speak: 'act', wait: 'flow', once: 'check', end: 'flow',
 };
 export const groupOf = (type: FlowNodeType) => GROUP_OF[type];
-export type Tone = 'brand' | 'indigo' | 'amber' | 'violet' | 'green' | 'plain';
+export type Tone = 'logo' | 'brand' | 'indigo' | 'amber' | 'violet' | 'green' | 'plain';
 const TONES: Record<Group, Tone> = { see: 'indigo', event: 'indigo', check: 'amber', data: 'violet', act: 'green', flow: 'plain' };
-export const toneOf = (type: FlowNodeType): Tone => (type === 'start' ? 'brand' : TONES[GROUP_OF[type]]);
+export const toneOf = (type: FlowNodeType): Tone => (type === 'start' ? 'brand' : isSender(type) ? 'logo' : TONES[GROUP_OF[type]]);
 
 const ICONS: Record<FlowNodeType, Component<any>> = {
   start: Play, see: ScanEye, behave: Footprints, plate: RectangleEllipsis, device: Cctv, clock: AlarmClock, call: RadioReceiver, face: ScanFace, ask: Sparkles, list: ListChecks, hours: Clock,
-  snap: Camera, zalo: MessageCircle, tele: Send, notice: BellRing, hook: Webhook, mark: Bookmark, speak: Volume2, http: Globe, python: CodeXml, cond: Split, wait: Hourglass, once: BellMinus, end: Flag,
+  snap: Camera, zalo: CHAT_LOGOS.zalo, tele: CHAT_LOGOS.telegram, zchat: CHAT_LOGOS.zalochat, notice: BellRing, hook: Webhook, mark: Bookmark, speak: Volume2, http: Globe, python: CodeXml, cond: Split, wait: Hourglass, once: BellMinus, end: Flag,
 };
 const CLASS_ICONS: Record<string, Component<any>> = {
   person: User, vehicle: Car, dog: Dog, cat: Cat, fire: Flame, smoke: Flame, phone: Smartphone, helmet: HardHat, 'no-helmet': HardHat, bag: Backpack, suitcase: Backpack,
@@ -178,6 +176,7 @@ export function defaultsOf(type: FlowNodeType): FlowCfg {
     case 'hours':
       return { from: '22:00', to: '06:00' };
     case 'zalo':
+    case 'zchat':
     case 'tele':
       return { text, picture: true };
     case 'notice':
@@ -223,7 +222,9 @@ export function typeLabel(type: FlowNodeType): string {
     case 'snap':
       return t('Take a picture');
     case 'zalo':
-      return t('Send to Zalo');
+      return t('Send with Zalo Bot');
+    case 'zchat':
+      return t('Send with Zalo Chat');
     case 'tele':
       return t('Send to Telegram');
     case 'notice':
@@ -293,7 +294,27 @@ export function camName(d: FlowData, c: FlowCam): string {
   return dev?.channels.find((x) => x.index === c.channel)?.name || dev?.name || t('Removed camera');
 }
 export const serviceName = (d: FlowData, id: string | undefined) => d.services.find((s) => s.id === id)?.name ?? '';
-export const chatName = (d: FlowData, id: string) => d.chatNames[id] || id;
+
+// ---- blocks that send through an account of Settings, Notifications ----
+
+/** Which provider a block sends through. */
+export const SENDERS: Record<FlowSender, IdentityProvider> = { tele: 'telegram', zalo: 'zalo', zchat: 'zalochat' };
+export const isSender = (type: string): type is FlowSender => Object.hasOwn(SENDERS, type);
+export const accountsOf = (type: FlowSender, d: FlowData) => d.identities.filter((x) => x.provider === SENDERS[type]);
+/** The account a block sends from. A block that names none means the bot VNVR had before there could be several: its id is the provider's name. */
+export function accountOf(type: FlowSender, identity: string | undefined, d: FlowData): NotifyIdentity | undefined {
+  return accountsOf(type, d).find((x) => x.id === (identity || SENDERS[type]));
+}
+/** The account to fill in for a new block: the only one there is. */
+export function onlyAccount(type: FlowNodeType, d: FlowData): string | undefined {
+  const l = isSender(type) ? accountsOf(type, d) : [];
+  return l.length === 1 ? l[0]!.id : undefined;
+}
+/** Names of the chats a block sends to. */
+export function chatsText(n: Pick<FlowNode, 'type' | 'cfg'>, d: FlowData): string {
+  const i = isSender(n.type) ? accountOf(n.type, n.cfg.identity, d) : undefined;
+  return n.cfg.chats?.length ? n.cfg.chats.map((x) => i?.chats.find((c) => c.id === x)?.name || x).join(', ') : t('Every linked chat');
+}
 const low = (s: string) => s.charAt(0).toLocaleLowerCase() + s.slice(1);
 const quote = (s: string) => `“${s}”`;
 
@@ -396,9 +417,9 @@ export function detailOf(n: Pick<FlowNode, 'type' | 'cfg'>, d: FlowData, cams: F
     case 'snap':
       return join(c.cam ? camName(d, c.cam) : t('The camera that saw it'), c.object ? t('close to what was seen') : t('whole picture'));
     case 'zalo':
+    case 'zchat':
     case 'tele':
-      if (noChat(n, d)) return noChat(n, d);
-      return join(c.chats?.length ? c.chats.map((x) => chatName(d, x)).join(', ') : t('Every linked chat'), c.picture ? t('with the picture') : '');
+      return noChat(n, d) || join(accountOf(n.type, c.identity, d)?.name ?? '', chatsText(n, d), c.picture ? t('with the picture') : '');
     case 'notice':
       return c.loud ? t('Shown, with a sound') : t('Shown under the bell');
     case 'hook':
@@ -421,11 +442,14 @@ export function detailOf(n: Pick<FlowNode, 'type' | 'cfg'>, d: FlowData, cams: F
       return '';
   }
 }
-/** Says that a block has nobody to send to. */
-export function noChat(n: Pick<FlowNode, 'type'>, d: FlowData): string {
-  if (n.type === 'zalo' && !d.zalo.length) return t('No Zalo chat is linked yet.');
-  if (n.type === 'tele' && !d.tele.length) return t('No Telegram chat is linked yet.');
-  return '';
+/** Says why a block cannot send: no account, one that is signed out, or no chat. */
+export function noChat(n: Pick<FlowNode, 'type' | 'cfg'>, d: FlowData): string {
+  if (!isSender(n.type)) return '';
+  const provider = providerName(SENDERS[n.type]), i = accountOf(n.type, n.cfg.identity, d);
+  if (!i) return accountsOf(n.type, d).length ? t('No {provider} account is chosen.', { provider }) : t('There is no {provider} account yet.', { provider });
+  if (i.state === 'lost') return n.type === 'zchat' ? t('{name} is signed out.', { name: i.name }) : t('The token of {name} is no longer accepted.', { name: i.name });
+  if (i.state === 'token') return t('{name} has no token.', { name: i.name });
+  return i.chats.length ? '' : t('No chat is linked to {name} yet.', { name: i.name });
 }
 /** The address may hold a secret: only its host is shown. */
 export function host(url: string | undefined): string {
@@ -458,12 +482,13 @@ export const portText = (n: Pick<FlowNode, 'type'>, p: string) => (n.type === 'f
 /** A step in words, for the summary: "send to Zalo". */
 export function phrase(n: FlowNode, d: FlowData): string {
   const c = n.cfg;
-  const to = c.chats?.length ? c.chats.map((x) => chatName(d, x)).join(', ') : '';
   switch (n.type) {
     case 'zalo':
-      return to ? t('send to Zalo: {to}', { to }) : t('send to Zalo');
-    case 'tele':
-      return to ? t('send to Telegram: {to}', { to }) : t('send to Telegram');
+    case 'zchat':
+    case 'tele': {
+      const name = accountOf(n.type, c.identity, d)?.name ?? providerName(SENDERS[n.type]);
+      return c.chats?.length ? t('send through {name}: {to}', { name, to: chatsText(n, d) }) : t('send through {name}', { name });
+    }
     case 'notice':
       return t('notify in the app');
     case 'hook':
@@ -528,6 +553,8 @@ export function fieldLabel(f: string): string {
       return t('Behaviour');
     case 'service':
       return t('AI provider');
+    case 'identity':
+      return t('Send as');
     case 'question':
       return t('Question about the picture');
     case 'from':

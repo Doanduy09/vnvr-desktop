@@ -71,6 +71,8 @@ export function noticeText(n: Pick<NoticeItem, 'kind' | 'params'>): NoticeText {
       };
     case 'scenario.well':
       return { title: t('Scenario “{name}” works again: {block}', { name: p.scenario ?? '', block: typeLabel(p.block as FlowNodeType) }), body: p.camera };
+    case 'identity.lost':
+      return { title: t('{name} can no longer send messages', { name: p.name ?? '' }), body: p.provider === 'zalochat' ? t('Zalo has signed this account out. Sign in again in Settings, Notifications.') : t('The bot token is no longer accepted. Enter a new one in Settings, Notifications.') };
     case 'agent':
       return { title: p.text ?? '', body: t('From {name}', { name: p.name ?? '' }) };
     case 'person.seen':

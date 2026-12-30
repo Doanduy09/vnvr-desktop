@@ -11,6 +11,8 @@ const ALLOWED: &[&str] = &[
     "https://api.vnvr.app/login?",
     // The model market.
     "https://github.com/vnvr-app/vnvr-market/",
+    // Named where one signs in to Zalo Chat, to check it.
+    "https://github.com/RFS-ADRENO/zca-js#readme",
     // Where a cloud AI service gives its API key.
     "https://platform.openai.com/api-keys",
     "https://platform.claude.com/settings/keys",
@@ -65,6 +67,8 @@ mod tests {
         assert!(!allowed_url("https://api.vnvr.app/v1/installs"));
         assert!(!allowed_url("https://github.com/vnvr-app/other"));
         assert!(allowed_url("https://github.com/vnvr-app/vnvr-market/tree/main/models/pets"));
+        assert!(allowed_url("https://github.com/RFS-ADRENO/zca-js#readme"));
+        assert!(!allowed_url("https://github.com/RFS-ADRENO/other"));
         assert!(!allowed_url("https://platform.openai.com/account"));
         assert!(!allowed_url("https://vnvr.app.evil.example/"));
         assert!(!allowed_url("http://vnvr.app/"));
