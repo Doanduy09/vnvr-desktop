@@ -4800,5 +4800,9 @@
   "{name} stops at {max} pictures a day, so part of the day is not watched. Raise the limit or ask less often.": "{name} đang giới hạn {max} ảnh mỗi ngày nên sẽ có lúc trong ngày không được kiểm tra. Hãy tăng giới hạn hoặc hỏi thưa hơn.",
   "Somebody lying down": "Có người nằm",
   "Somebody lies in the zone longer than the time you set. Draw the zone on the floor and leave out beds and sofas. It may miss somebody who lies towards the camera.": "Có người nằm trong vùng lâu hơn thời gian bạn đặt. Hãy vẽ vùng trên sàn, chừa giường và sofa ra. Có thể bỏ sót người nằm hướng thẳng về phía camera.",
-  "Asks only when this computer sees somebody lying down, and every 10 minutes: from about 144 pictures a day for each camera.": "Chỉ hỏi AI khi máy thấy có người nằm, và định kỳ 10 phút một lần: từ khoảng 144 ảnh mỗi ngày cho một camera."
+  "Asks only when this computer sees somebody lying down, and every 10 minutes: from about 144 pictures a day for each camera.": "Chỉ hỏi AI khi máy thấy có người nằm, và định kỳ 10 phút một lần: từ khoảng 144 ảnh mỗi ngày cho một camera.",
+  "Remove this block": "Xoá khối này",
+  "Wire": "Đường nối",
+  "Width of the details": "Độ rộng khung chi tiết",
+  "Width of the block list": "Độ rộng danh sách khối"
 }

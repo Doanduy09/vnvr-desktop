@@ -11,7 +11,9 @@
   import { newKey } from '../../lib/flows/call.ts';
   import { callsIn, isFirst, nextSpot, nodeOf, portsOf, problems, sendsOf, startOf, usesPlate, type Spot } from '../../lib/flows/graph.ts';
   import { answered, camKey, camName, iconOf, phrase, portText, problemText, story, titleOf, toneOf, usedVoice, type Line } from '../../lib/flows/blocks.ts';
+  import { INSP, PAL, panes, paneWidth, roomFor, setPane } from '../../lib/flows/panes.svelte.ts';
   import Dialog from '../Dialog.svelte';
+  import Resizer from '../Resizer.svelte';
   import AIChannelDialog from '../AIChannelDialog.svelte';
   import FlowBlockForm from './FlowBlockForm.svelte';
   import FlowCanvas from './FlowCanvas.svelte';
@@ -37,6 +39,9 @@
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 
   let canvas = $state<FlowCanvas>();
+  let rowW = $state(0), palW = $state(0), inspW = $state(0);
+  const inspSet = $derived(panes.insp && rowW ? `${paneWidth('insp', panes.insp, rowW, PAL.min)}px` : undefined);
+  const palSet = $derived(panes.pal && rowW ? `${paneWidth('pal', panes.pal, rowW, inspW)}px` : undefined);
   const f = $derived(flows.flow!);
   const d = $derived(flows.data);
   const all = $derived(problems(f));
@@ -291,15 +296,17 @@
   </header>
   {#if error}<div class="vn-banner vn-banner--danger ed__error" role="alert"><TriangleAlert /><div>{error}</div><button class="vn-btn vn-btn--ghost vn-btn--icon" aria-label={t('Close')} onclick={() => (error = '')}><X /></button></div>{/if}
   {#if flows.paused}<div class="vn-banner vn-banner--warn ed__error"><CirclePause /><div>{t('AI monitoring is paused, so no scenario starts by itself.')}</div><button class="vn-btn" onclick={() => void resume()}><Play />{t('Resume')}</button></div>{/if}
-  <div class="ed__body">
-    <aside class="pal" aria-label={t('Blocks')}>
+  <div class="ed__body" bind:clientWidth={rowW} style:--pal-w={palSet} style:--insp-w={inspSet}>
+    <aside class="pal" bind:offsetWidth={palW} aria-label={t('Blocks')}>
       <div class="pal__head"><h3>{t('Blocks')}</h3><button class="vn-btn vn-btn--ghost vn-btn--icon only-sm" aria-label={t('Close')} onclick={() => (sheet = '')}><X /></button></div>
       <p class="pal__hint">{t('Drag onto a wire or the ground, or click to add below.')}</p>
       <FlowPalette ondown={(p, e) => canvas?.take(p, e)} onpick={(p) => canvas?.addSmart(p)} />
     </aside>
+    <Resizer label={t('Width of the block list')} width={palW} min={PAL.min} max={roomFor('pal', rowW, inspW)} onwidth={(w) => setPane('pal', w)} onreset={() => setPane('pal', undefined)} />
     <FlowCanvas bind:this={canvas} onpicker={open} onrerun={() => tryIt(flows.live?.kind)} />
     <button class="vn-btn vn-btn--primary add-sm only-sm" onclick={() => (sheet = 'pal')}><Plus />{t('Add a block')}</button>
-    <aside class="insp" aria-label={t('Details')}>
+    <Resizer right label={t('Width of the details')} width={inspW} min={INSP.min} max={roomFor('insp', rowW, palW)} onwidth={(w) => setPane('insp', w)} onreset={() => setPane('insp', undefined)} />
+    <aside class="insp" bind:offsetWidth={inspW} aria-label={t('Details')}>
       <div class="vn-tabs" role="tablist">
         <button role="tab" aria-selected={flows.tab === 'block'} onclick={() => tab('block')}>{node ? t('This block') : t('Summary')}</button>
         <button role="tab" aria-selected={flows.tab === 'try'} disabled={!firsts.length} onclick={() => tab('try')}>{t('Try it')}</button>
@@ -436,12 +443,16 @@
   .ed__error { align-items: center; margin: var(--space-2) var(--space-4); }
   .ed__error div { flex: 1; }
   .ed__body { flex: 1; min-height: 0; display: flex; position: relative; }
-  .pal { width: 236px; flex: none; min-height: 0; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) var(--space-3) 0; background: var(--bg-100); border-right: 1px solid var(--line-100); }
+  /* Over the column's border, so it takes no room of its own. */
+  .ed__body > :global(.app-resizer) { position: relative; z-index: 3; width: 8px; margin: 0 -4px; background: none; }
+  .ed__body > :global(.app-resizer)::after { content: ""; position: absolute; inset: 0 3px; }
+  .ed__body > :global(.app-resizer:hover)::after, .ed__body > :global(.app-resizer:focus-visible)::after, .ed__body > :global(.app-resizer--on)::after { background: var(--brand); }
+  .pal { box-sizing: border-box; width: var(--pal-w, 260px); flex: none; min-height: 0; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) var(--space-3) 0; background: var(--bg-100); border-right: 1px solid var(--line-100); }
   .pal__head { display: flex; align-items: center; justify-content: space-between; }
   .pal__hint { margin: 0; font-size: 12px; line-height: 17px; color: var(--ink-muted); }
   h3 { margin: 0; font-size: 15px; line-height: 20px; font-weight: 600; }
   h4 { margin: 0; font-size: 13px; line-height: 18px; font-weight: 600; }
-  .insp { width: 332px; flex: none; min-height: 0; overflow: auto; background: var(--bg-100); border-left: 1px solid var(--line-100); }
+  .insp { box-sizing: border-box; width: var(--insp-w, 333px); flex: none; min-height: 0; overflow: auto; background: var(--bg-100); border-left: 1px solid var(--line-100); }
   .insp .vn-tabs { position: sticky; top: 0; z-index: 2; align-items: center; gap: var(--space-4); padding: 0 var(--space-4); background: var(--bg-100); }
   .insp .vn-tabs [role='tab'] { font-size: 14px; padding: 10px 0; white-space: nowrap; }
   .insp .vn-tabs [role='tab']:disabled { opacity: .5; cursor: default; }
@@ -482,9 +493,10 @@
   .run .log { padding: 4px 12px 12px; }
   .only-sm { display: none; }
   .add-sm { position: absolute; right: 12px; bottom: 12px; }
-  @media (max-width: 1180px) { .bar__name { flex: 1 1 160px; } .bar__gap { display: none; } .pal { width: 212px; } .insp { width: 300px; } }
+  @media (max-width: 1180px) { .bar__name { flex: 1 1 160px; } .bar__gap { display: none; } .pal { width: var(--pal-w, 236px); } .insp { width: var(--insp-w, 301px); } }
   @media (max-width: 900px) {
     .only-sm { display: inline-flex; }
+    .ed__body > :global(.app-resizer) { display: none; }
     .insp .only-sm { margin-left: auto; }
     .pal, .insp { display: none; position: absolute; left: 0; right: 0; bottom: 0; width: auto; max-height: 78%; z-index: 20; border: 0; border-top: 1px solid var(--line-200); border-radius: 16px 16px 0 0; box-shadow: var(--shadow-overlay); }
     .ed[data-sheet='pal'] .pal { display: flex; height: 78%; }
