@@ -29,22 +29,22 @@
     const no = !aiCams.status ? t('Loading…') : count ? '' : t('AI is not on for any camera on this page.');
     const go = aiCams.status && !count ? setUp : undefined;
     return [
-      { id: 'person', label: t('People'), no, go },
-      { id: 'vehicle', label: t('Vehicles'), no, go },
-      { id: 'other', label: t('Other objects'), no, go },
-      { id: 'count', label: t('Counting lines and totals'), no, go },
-      { id: 'plates', label: t('Plates just read'), no: no || (readers ? '' : t('No camera on this page reads plates.')), go: go ?? (readers ? undefined : setUp) },
-      { id: 'zones', label: t('Zones'), no, go },
-      { id: 'events', label: t('Detections column on the right'), no, go },
+      { id: 'person', label: t('People'), no, go, part: 'detect' },
+      { id: 'vehicle', label: t('Vehicles'), no, go, part: 'detect' },
+      { id: 'other', label: t('Other objects'), no, go, part: 'detect' },
+      { id: 'count', label: t('Counting lines and totals'), no, go, part: 'detect' },
+      { id: 'plates', label: t('Plates just read'), no: no || (readers ? '' : t('No camera on this page reads plates.')), go: go ?? (readers ? undefined : setUp), part: count ? 'plates' : 'detect' },
+      { id: 'zones', label: t('Zones'), no, go, part: 'detect' },
+      { id: 'events', label: t('Detections column on the right'), no, go, part: 'detect' },
     ];
   });
 </script>
 
 <GuardMenu {choices} {camera}>
-  {#snippet more()}
+  {#snippet more(_close, open)}
     {#if !camera}<p class="gw-note">{t('Click a camera first to turn its AI on or off here.')}</p>{/if}
     {#if count}<p class="gw-note">{t('{count, plural, one {# camera on this page has AI on.} other {# cameras on this page have AI on.}}', { count })}</p>{/if}
-    <button type="button" class="vn-btn vn-btn--sm gw-setup" onclick={setUp}><Settings2 />{t('Monitoring settings')}</button>
+    <button type="button" class="vn-btn vn-btn--sm gw-setup" onclick={open ?? setUp}><Settings2 />{t('Monitoring settings')}</button>
   {/snippet}
 </GuardMenu>
 
