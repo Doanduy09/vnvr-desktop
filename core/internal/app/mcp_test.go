@@ -29,7 +29,9 @@ func TestMCP(t *testing.T) {
 	}
 	var log []done
 	e := newEnv(t, func(d *app.Deps) {
-		d.Audit = func(_ context.Context, a rpc.Actor, kind, _ string, _ map[string]any) { log = append(log, done{a, kind}) }
+		d.Audit = func(_ context.Context, a rpc.Actor, kind, _ string, _ map[string]any) {
+			log = append(log, done{a, kind})
+		}
 	})
 	c := e.connect()
 	d := e.addHik(c)

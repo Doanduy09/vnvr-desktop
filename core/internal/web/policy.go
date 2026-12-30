@@ -98,14 +98,14 @@ func init() {
 		ai.people.actions.set ai.people.actions.test
 		flows.list flows.save flows.turn flows.remove flows.runs flows.try flows.speak flows.run flows.send flows.stop flows.picture flows.calls flows.calls.set
 		speech.get speech.set speech.voices
-		mcp.get mcp.key.remove
+		mcp.get mcp.key.remove python.get
 	`)
 	classify(confirm, `
 		devices.exportQr
 		hub.pair.start hub.handover.start
 		backup.set backup.restore storage.pictures.clear
 		devices.password.change notify.link.start ai.detectors.addHttp
-		speech.key.set mcp.set mcp.key.add
+		speech.key.set mcp.set mcp.key.add python.agree python.install python.try
 		ai.cloud.service.set ai.cloud.checks.set ai.cloud.checks.test
 		hub.clients.update hub.cloud.login handover.receive.apply
 		site.store.backup site.store.restore
@@ -126,6 +126,7 @@ func init() {
 var byHandler = map[string]bool{
 	"devices.update": true, "installer.bulkAdd": true,
 	"notify.config.set": true, "ai.gates.set": true,
+	"flows.save": true, "flows.turn": true, "flows.run": true, "flows.send": true,
 }
 
 // confirmable reports whether the password can be typed for method.

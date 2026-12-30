@@ -232,7 +232,7 @@ class Flows {
     this.clearRun();
     void this.loadZones();
     // What came back in past runs can be chosen from at once.
-    if (id && nodes.some((n) => n.type === 'http' || n.type === 'call')) void app.core?.flowRuns(id).then((l) => this.flow?.id === id && l.forEach((r) => this.learn(r.steps, false)), () => {});
+    if (id && nodes.some((n) => n.type === 'http' || n.type === 'python' || n.type === 'call')) void app.core?.flowRuns(id).then((l) => this.flow?.id === id && l.forEach((r) => this.learn(r.steps, false)), () => {});
   }
   close(): void {
     this.flow = null;

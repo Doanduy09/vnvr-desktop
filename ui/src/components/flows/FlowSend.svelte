@@ -5,7 +5,7 @@
   import { app } from '../../lib/app.svelte.ts';
   import { aiErrorText } from '../../lib/ai-text.ts';
   import { flows } from '../../lib/flows/flows.svelte.ts';
-  import { camName, tokenLabel } from '../../lib/flows/blocks.ts';
+  import { camName, sampleValue, tokenLabel } from '../../lib/flows/blocks.ts';
   import { requestText, startOf, tokensIn } from '../../lib/flows/graph.ts';
   import Dialog from '../Dialog.svelte';
   import JsonTree from './JsonTree.svelte';
@@ -24,24 +24,7 @@
   const needsPicture = $derived(used.includes('picture') || (node.cfg.body === 'multi' && !!node.cfg.picture && (node.cfg.method ?? 'GET') !== 'GET'));
 
   let typed = $state<Record<string, string>>({});
-  const usual = (k: string): string => {
-    switch (k) {
-      case 'camera':
-        return cam ? camName(flows.data, cam) : t('Camera');
-      case 'time':
-        return new Date().toLocaleTimeString('en-GB').slice(0, 5);
-      case 'plate':
-        return '51A12345';
-      case 'status':
-        return '200';
-      case 'reply':
-      case 'data':
-        return flows.sampleFor(node.id, k).text;
-      default:
-        return '';
-    }
-  };
-  const value = (k: string) => typed[k] ?? usual(k);
+  const value = (k: string) => typed[k] ?? sampleValue(k, flows.data, cam, (kind) => flows.sampleFor(node.id, kind).text);
 
   let busy = $state(false);
   let error = $state('');

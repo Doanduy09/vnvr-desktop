@@ -99,9 +99,9 @@ func (h *flowHost) watch(f flows.Flow, r flows.Run) {
 
 var blockWords = map[string]map[string]string{
 	"en": {flows.Face: "Recognise a person", flows.Ask: "Ask AI", flows.List: "Plate on the list", flows.Snap: "Take a picture", flows.Zalo: "Send to Zalo", flows.Tele: "Send to Telegram",
-		flows.Notice: "Notify in the app", flows.Hook: "Send to a webhook", flows.API: "Call an API", flows.Mark: "Save to Events", flows.Speak: "Play on a speaker"},
+		flows.Notice: "Notify in the app", flows.Hook: "Send to a webhook", flows.API: "Call an API", flows.Python: "Run Python", flows.Mark: "Save to Events", flows.Speak: "Play on a speaker"},
 	"vi": {flows.Face: "Nhận diện khuôn mặt", flows.Ask: "Hỏi AI", flows.List: "Biển số trong danh sách", flows.Snap: "Chụp ảnh", flows.Zalo: "Gửi Zalo", flows.Tele: "Gửi Telegram",
-		flows.Notice: "Thông báo trong ứng dụng", flows.Hook: "Gửi webhook", flows.API: "Gọi API", flows.Mark: "Lưu vào Sự kiện", flows.Speak: "Phát ra loa"},
+		flows.Notice: "Thông báo trong ứng dụng", flows.Hook: "Gửi webhook", flows.API: "Gọi API", flows.Python: "Chạy Python", flows.Mark: "Lưu vào Sự kiện", flows.Speak: "Phát ra loa"},
 }
 
 // alarm sends the words, without a picture and without the reason, which may

@@ -31,6 +31,7 @@ Engine.Tick ──────────────────────�
 | `core/internal/flows/flow.go` | Format, limits, `Normalize`, `Problems` |
 | `core/internal/flows/engine.go` | Events, runs, waiting for faces and plates, progress |
 | `core/internal/speech` | Reading aloud on each operating system |
+| `core/internal/pybox` | The sandbox, Python and packages of `python` blocks |
 | `core/internal/app/flows.go` | Storage, RPC, `Deps`, `needs` and `sends`, history |
 | `ui/src/lib/flows/graph.ts` | Drawing: joining, inserting, tidying, the same checks for the editor |
 | `ui/src/lib/flows/blocks.ts` | Names, icons and one-line descriptions of the blocks |
@@ -70,6 +71,7 @@ Engine.Tick ──────────────────────�
 | `notice` | `text`, `loud` | out | In the app |
 | `hook` | `url`, `text?`, `picture` | out | `vnvr.scenario` webhook |
 | `http` | `method`, `url`, `query?`, `headers?`, `auth?: bearer\|basic` with `user`, `secret`, `body?: json\|text` (`raw`) or `form\|multi` (`fields`), `picture?`, `pick?`, `selfSigned?` | yes, no | A request of the user's own making; see Calling an API |
+| `python` | `code`, `key`, `fields?`, `picture?`, `internet?` with `hosts` (`*`: any), `packages?` | yes, no | The user's own code in a sandbox; see Running Python |
 | `cond` | `left: data\|answer\|reply\|status\|person\|plate\|camera`, `op: is\|not\|has\|hasnot\|more\|less\|empty\|filled`, `value`, `pick?` (which value of `reply` or `data`) | yes, no | Compares what is known so far. Letter case does not count; `more` and `less` need numbers |
 | `mark` | `label` | out | Stores an `other` event with the picture; it never starts a scenario |
 | `speak` | `where: computer\|remote`, `url`, `text`, `volume` %, `voice?`, `rate?` (50–200 %) | out | This computer's speakers, read by the voice chosen (see Voices), or a `vnvr.scenario` webhook with `speak: true` |
@@ -77,11 +79,11 @@ Engine.Tick ──────────────────────�
 | `wait` | `secs` | out | The run stands still, then goes on |
 | `end` |  |  | Ends the branch; optional |
 
-Blocks that call something outside (`ask`, `snap`, `zalo`, `tele`, `hook`, `http`, `speak` with `remote`) also take `limit`, the seconds one try may last (0: as long as the service allows), and `retry`, further tries after a failure (3 s apart).
+Blocks that call something outside (`ask`, `snap`, `zalo`, `tele`, `hook`, `http`, `python`, `speak` with `remote`) also take `limit`, the seconds one try may last (0: as long as the service allows), and `retry`, further tries after a failure (3 s apart).
 
 Numbers are the user's choice: the core refuses only what is not a sensible number (below 0, a time of 0 where there must be one, over 366 days or 1000 tries), volume above 100 % and speed outside 50–200 %. A message whose answer came too late may be sent twice.
 
-Texts may hold `{camera}`, `{time}`, `{person}`, `{plate}`, `{answer}`, `{reply}` and `{status}` (of the last `http` block before), `{data}` (what the caller of a `call` block sent). `{reply.data.0.name}` and `{data.door}` are one value inside the whole JSON, whatever `pick` says; empty when it is not there.
+Texts may hold `{camera}`, `{time}`, `{person}`, `{plate}`, `{answer}`, `{reply}` and `{status}` (of the last `http` or `python` block before; `python` has no status), `{data}` (what the caller of a `call` block sent). `{reply.data.0.name}` and `{data.door}` are one value inside the whole JSON, whatever `pick` says; empty when it is not there.
 
 When the run did not begin with a `plate` event, `list` and a text with `{plate}` wait for the camera to read a plate: up to 15 s after a vehicle came into view, 5 s after anything else (not after `clock`). The plate of a vehicle parked there before is not taken for one that came. `needs` then includes `plates`. A plate or person nobody knows is written as “plate not read” or “somebody not recognised”. `speak` reads a plate sign by sign.
 
@@ -111,6 +113,20 @@ An unfinished scenario can be saved but not turned on. `problems` has `{node?, c
 - It runs once on each camera of the scenario, like `clock`.
 - Turning such a scenario on needs `accept: true`; `sends` then holds `call`. The key is not written into a shared file; an imported or duplicated block gets a new one.
 
+## Running Python
+
+The code defines `run(data)`. `data` holds the `fields` (a value that is one token alone keeps its JSON type) and, with `picture`, the JPEG as bytes in `data["picture"]`. What it returns must fit JSON and is `{reply}` for later blocks; what it prints is the log. An exception, a time-out or a broken limit goes on as `no`. Values are never put into the code itself.
+
+**Sandbox (macOS, `box_darwin.go`).** Everything is refused, then only this is allowed: reading Python and the packages of the block, reading and writing the block's own folder `<data>/python/blocks/<key>/files`, and one local port. No other files, Keychain, processes and their arguments, starting programs, system services, or machine code from its own folder. The folder stays between runs and is removed at the first start after its block is gone; it is **not encrypted**. Each time VNVR starts, a probe tries to break out before any code of the user runs; if one try succeeds, nothing runs.
+
+**Internet (`proxy.go`).** The local port is a proxy for that one run, with a password. It lets HTTP and HTTPS through to `hosts` and their subdomains only, and never to a private, loopback or link-local address, judged by the address really connected to. Without `internet` there is no proxy. Code that ignores the proxy settings reaches nothing.
+
+**Consent.** `python.agree` stores a hash of code, packages, `internet`, `hosts` and `picture`; the core compares it before every run and every try. Any change to these asks again. Changing `fields` does not. An imported scenario, or one started over MCP, therefore runs no code nobody here has read. The editor points at suspicious signs (`ui/src/lib/flows/python.ts`): hidden characters, long encoded text, code made at run time, private places, sites not allowed. They help reading and **prove nothing**: code without a sign can still be harmful.
+
+**Installing.** Python comes from python-build-standalone on the user's click, checked against the SHA-256 in `manifest.json`. Packages come from pypi.org by name, ready-made (`--only-binary`), installed by pip inside the sandbox. VNVR does not judge what a package does.
+
+**Limits.** 60 s unless `limit` is set, 1 GB memory, 500 MB folder, 1 MB result, the last 16 KB of the log, 2 at once, 30 packages, 30 sites, 50,000 bytes of code.
+
 ## Running
 
 - 80 runs at once; more events are dropped. Of all their blocks 16 work at the same time, `wait` not counted. A run lasts at most 15 minutes plus what its blocks are set to take (`wait`, `limit`, `retry`).
@@ -135,6 +151,10 @@ An unfinished scenario can be saved but not turned on. `problems` has `{node?, c
 | `flows.run` | `{flow, event?, cam?, plate?, data?, accept?, assume?}` → `{run}`: runs it once now on `cam`, on or off, saved or not. The blocks do their work for real. A `see` right after Start looks through the camera for up to 30 s and ends the run when it does not see the thing; `assume: true` takes it as seen. Any other event counts as having just happened. Refused at once when the camera's AI cannot see the thing |
 | `flows.picture` | `{run, node}` → `{jpeg?}`: the picture the block went on with, at most 960 wide; none when no longer kept |
 | `flows.send` | `{cfg, values?, cam?, accept: true}`: sends the request of an `http` block once, for real, with sample values by token (`reply` and `data` as JSON text) → `{status, body, cut?, ms, sentUrl, sentBody?}`, also for a 4xx or 5xx |
+| `python.get` | `{cfg}` → `{supported, installed, ready, agreed, version, size, state?, received?, total?, error?, detail?}` |
+| `python.agree` | `{cfg, accept: true}`: the user has read this code → the same |
+| `python.install` | `{cfg, accept: true}`: Python when missing, then the packages, in the background → the same |
+| `python.try` | `{cfg, values?, cam?, accept: true}`: runs agreed code once → `{result?, log?, error?, ms}` |
 | `flows.calls` | `{key?}` → `{port, addresses, open, wanted, error?: "busy", last?: {at, body}}`, `last` being the last call with this key since the start; tries again when the port was taken |
 | `flows.calls.set` | `{port}` (1024–65535) → the same |
 | `flows.stop` | `{run}`; what was already done stays done |
@@ -143,11 +163,11 @@ An unfinished scenario can be saved but not turned on. `problems` has `{node?, c
 | `speech.key.set` | `{service: azure\|google, key, region?, accept}`: tried, then kept in the vault; an empty key removes it |
 | `speech.voices` | `{service}`: its voices for the app's language |
 
-`accept: true` is required when a scenario that is on sends something out (`sends`: `ask`, `zalo`, `tele`, `hook`, `http`, `speak` with `remote` or an online voice), else `1200`. An AI provider a scenario asks cannot be removed. Notifications: `flows.changed {id}`, and `flows.progress {run, flow, cam, test?, node?, step?, end?, done?}` when a block begins (`node`), ends (`node`, `step`) and when the run is over (`end`).
+`accept: true` is required when a scenario that is on sends something out (`sends`: `ask`, `zalo`, `tele`, `hook`, `http`, `python`, `speak` with `remote` or an online voice), else `1200`. An AI provider a scenario asks cannot be removed. Notifications: `flows.changed {id}`, and `flows.progress {run, flow, cam, test?, node?, step?, end?, done?}` when a block begins (`node`), ends (`node`, `step`) and when the run is over (`end`).
 
 ## Sharing
 
-A scenario is passed on as JSON: `{vnvr: "scenario", version: 1, name, icon, nodes, edges}`. Written and read by `ui/src/lib/flows/share.ts`, which knows for each block what a file may hold. Cameras, areas, people, vehicle groups, AI providers, chats, addresses and the rest of an API request (which may hold keys) belong to one computer: they are neither written nor read, so a file from a stranger cannot make a scenario send anything to an address of theirs. An imported scenario is off and not saved. A block of a newer VNVR is refused with that reason.
+A scenario is passed on as JSON: `{vnvr: "scenario", version: 1, name, icon, nodes, edges}`. Written and read by `ui/src/lib/flows/share.ts`, which knows for each block what a file may hold. Cameras, areas, people, vehicle groups, AI providers, chats, addresses and the rest of an API request (which may hold keys) belong to one computer: they are neither written nor read, so a file from a stranger cannot make a scenario send anything to an address of theirs, except through Python code that somebody here has read and agreed to. An imported scenario is off and not saved. The code of a `python` block goes along word for word, with its packages and sites, but typed values are left out and it gets a new `key`; it runs only after somebody here has agreed to it. A block of a newer VNVR is refused with that reason.
 
 ## Encryption
 
@@ -156,7 +176,8 @@ Settings whose key starts with `ai.` or `flows.` are stored with AES-GCM; the ke
 ## Tests
 
 ```bash
-cd core && go test -race ./internal/flows ./internal/speech && go test -run Flow ./internal/app
+cd core && go test -race ./internal/flows ./internal/speech ./internal/pybox && go test -run 'Flow|Python' ./internal/app
+cd core && VNVR_TEST_PYPI=1 go test -run PyPI ./internal/pybox   # installs from pypi.org
 cd ui && pnpm vitest run src/lib/flows src/core/mock/flows.spec.ts
 ```
 
@@ -172,5 +193,6 @@ The voices Microsoft Edge reads pages with are the same ones, but that service i
 - `lying` goes by the shape of a person's box (at least as wide as tall), so sleeping in the area counts too. Measured with the rule at 5 s on the 70 clips of the UR Fall Detection Dataset: 24 of 30 falls reported, 0 of 24 everyday clips without lying, 2 of 16 where somebody lies down on purpose. The clips end about a second after the fall, so their last picture was held for 8 s; a real person moves, so expect other figures. It misses somebody lying towards the camera; the sample “filtered here” also asks every 10 minutes for that reason.
 - `left_zone` cannot tell the owner from a thief: only the `face` block can, when the face is clear. Vehicles parked close together may be mixed up. A vehicle that vanishes with nobody seen near it is not reported.
 - The speakers of cameras, sirens and lights, counting and saving a clip are not blocks yet. A webhook can do them through another system.
+- `python` runs on macOS only; on Windows and Linux there is no sandbox yet, so nothing runs. It speaks HTTP and HTTPS only, cannot start other programs (`ffmpeg`, browsers), and takes no package without a ready-made wheel.
 - Whether a Zalo group can be linked depends on what Zalo allows its bots; it has not been tried with a real group.
 - Speech on Windows and Linux is covered by unit tests only.

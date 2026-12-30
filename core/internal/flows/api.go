@@ -134,6 +134,12 @@ func (n *Node) texts() string {
 			l = append(l, p.Value)
 		}
 		return strings.Join(l, "\n")
+	case Python:
+		l := []string{}
+		for _, p := range c.Fields {
+			l = append(l, p.Value)
+		}
+		return strings.Join(l, "\n")
 	case Cond:
 		return "{" + c.Left + "}"
 	}
@@ -204,6 +210,18 @@ func bareJSON(vals map[string]string, k string) string {
 		return v
 	}
 	return `"` + inJSON(v) + `"`
+}
+
+// typed is a text with the values in it, or the value itself, a number or a
+// list as it is, when the text is nothing but that.
+func typed(s string, vals map[string]string) any {
+	s = strings.TrimSpace(s)
+	if tokenRE.FindString(s) != s || s == "" {
+		return fill(s, vals, plain)
+	}
+	var v any
+	_ = json.Unmarshal([]byte(bareJSON(vals, s[1:len(s)-1])), &v)
+	return v
 }
 
 func plain(s string) string { return s }
@@ -352,9 +370,7 @@ func dig(body []byte, path string) (any, bool) {
 	return v, true
 }
 
-// Fill is the request of an API block with sample values in it: tokens by
-// name, reply and data as they came.
-func (c *Cfg) Fill(vals map[string]string, jpg []byte) (Request, error) {
+func samples(vals map[string]string) map[string]string {
 	v := map[string]string{}
 	for k, x := range vals {
 		v[k] = x
@@ -362,7 +378,13 @@ func (c *Cfg) Fill(vals map[string]string, jpg []byte) (Request, error) {
 			v[whole(k)] = x
 		}
 	}
-	q, err := c.request(v, jpg)
+	return v
+}
+
+// Fill is the request of an API block with sample values in it: tokens by
+// name, reply and data as they came.
+func (c *Cfg) Fill(vals map[string]string, jpg []byte) (Request, error) {
+	q, err := c.request(samples(vals), jpg)
 	q.Limited, q.SelfSigned = c.Limit > 0, c.SelfSigned
 	return q, err
 }

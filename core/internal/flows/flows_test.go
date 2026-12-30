@@ -2,6 +2,7 @@ package flows
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -53,6 +54,14 @@ func (f *fake) Hook(context.Context, string, Message) error { f.log("hook"); ret
 func (f *fake) API(_ context.Context, q Request) (Reply, error) {
 	f.log(q.Method + " " + q.URL + " " + q.Header.Get("X-Key") + " " + string(q.Body))
 	return Reply{Status: f.status, Body: []byte(f.reply)}, nil
+}
+func (f *fake) Python(_ context.Context, c Cfg, data map[string]any, jpg []byte) ([]byte, string, error) {
+	in, _ := json.Marshal(data)
+	f.log("python " + string(in) + " " + string(jpg))
+	if f.reply == "" {
+		return nil, "log", errors.New("Python, line 2: KeyError")
+	}
+	return []byte(f.reply), "log", nil
 }
 func (f *fake) Mark(_ context.Context, l string, _ Message) error { f.log("mark:" + l); return nil }
 func (f *fake) Speak(_ context.Context, c Cfg, m Message) error {

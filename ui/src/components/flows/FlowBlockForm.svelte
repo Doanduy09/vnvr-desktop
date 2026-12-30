@@ -14,6 +14,7 @@
   import FlowCallForm from './FlowCallForm.svelte';
   import FlowValues from './FlowValues.svelte';
   import FlowApiForm from './FlowApiForm.svelte';
+  import FlowPythonForm from './FlowPythonForm.svelte';
   import VoiceSelect from './VoiceSelect.svelte';
   import VoiceSetup from './VoiceSetup.svelte';
   import Check from '@lucide/svelte/icons/check';
@@ -71,7 +72,7 @@
   /** The usual lengths, to click. */
   const spans = (l: number[], none = ''): [number, string][] => l.map((s) => [s, s ? spanText(s) : none]);
   /** Values only a call to another system gives. */
-  const called = $derived(flows.flow!.nodes.some((n) => n.type === 'http'));
+  const called = $derived(flows.flow!.nodes.some((n) => n.type === 'http' || n.type === 'python'));
   const received = $derived(flows.flow!.nodes.some((n) => n.type === 'call'));
   const LEFTS = ['data', 'answer', 'reply', 'status', 'person', 'plate', 'camera'];
   const OPS = ['is', 'not', 'has', 'hasnot', 'more', 'less', 'empty', 'filled'] as const;
@@ -322,6 +323,8 @@
     <label class="ff-check"><input type="checkbox" checked={!!c.picture} onchange={(e) => set({ picture: e.currentTarget.checked || undefined })} /><span>{t('Send the picture with it')}</span></label>
   {:else if node.type === 'http'}
     <FlowApiForm {node} />
+  {:else if node.type === 'python'}
+    <FlowPythonForm {node} />
   {:else if node.type === 'cond'}
     {@render select('left', t('Value'), c.left ?? 'answer', LEFTS.map((k) => [k, tokenLabel(k)]), (v) => set({ left: v as 'reply', pick: undefined }))}
     {#if c.left === 'reply' || c.left === 'data'}
@@ -352,7 +355,7 @@
   {#if calls(node)}
     {@render span('limit', t('Wait at most'), c.limit ?? 0, 0, spans([0, 10, 30, 60, 120], t('No limit of its own')), (v) => set({ limit: v || undefined }))}
     <FlowNumber id={id('retry')} label={t('Tries again when it fails')} suffix={t('times', { context: 'unit' })} max={1000} value={c.retry ?? 0} usual={[[0, t('Do not try again')], [1, '1'], [2, '2'], [3, '3']]} onchange={(v) => set({ retry: v || undefined })} />
-    {#if c.retry && ['zalo', 'tele', 'hook', 'http', 'speak'].includes(node.type)}{@render help(t('When the other side got it but answered too late, the same thing may arrive twice.'))}{/if}
+    {#if c.retry && ['zalo', 'tele', 'hook', 'http', 'python', 'speak'].includes(node.type)}{@render help(t('When the other side got it but answered too late, the same thing may arrive twice.'))}{/if}
   {/if}
 </div>
 

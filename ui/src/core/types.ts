@@ -1172,6 +1172,10 @@ export interface Methods {
   'speech.voices': [{ service: SpeechService }, { voices: SpeechVoice[] }];
   'flows.run': [{ flow: Flow; event?: string; cam?: FlowCam; plate?: string; data?: string; accept?: boolean; assume?: boolean }, { run: number }];
   'flows.send': [{ cfg: FlowCfg; values?: Record<string, string>; cam?: FlowCam; accept?: boolean }, FlowSent];
+  'python.get': [{ cfg: FlowCfg }, PythonState];
+  'python.agree': [{ cfg: FlowCfg; accept: boolean }, PythonState];
+  'python.install': [{ cfg: FlowCfg; accept: boolean }, PythonState];
+  'python.try': [{ cfg: FlowCfg; values?: Record<string, string>; cam?: FlowCam; accept: boolean }, PythonTried];
   'flows.calls': [{ key?: string }, FlowCalls];
   'mcp.get': [Record<string, never>, McpState];
   'mcp.set': [{ on: boolean; port: number; lan: boolean; accept?: boolean }, McpState];
@@ -2883,6 +2887,7 @@ export type FlowNodeType =
   | 'wait'
   | 'once'
   | 'http'
+  | 'python'
   | 'cond'
   | 'call';
 /** A parameter, a header or a form field. */
@@ -2961,6 +2966,12 @@ export interface FlowCfg {
   selfSigned?: boolean;
   /** call: the secret part of the address others call. */
   key?: string;
+  /** python: defines run(data); data holds fields and, with picture, the picture. */
+  code?: string;
+  packages?: string[];
+  internet?: boolean;
+  /** python: the only sites it may reach; "*": any. */
+  hosts?: string[];
   /** cond: the value of token left against value. */
   left?: 'data' | 'answer' | 'reply' | 'status' | 'person' | 'plate' | 'camera';
   op?: 'is' | 'not' | 'has' | 'hasnot' | 'more' | 'less' | 'empty' | 'filled';
@@ -3089,7 +3100,7 @@ export interface FlowProgress {
 export interface FlowState extends Flow {
   problems: FlowProblem[];
   needs: FlowNeed[];
-  sends: ('ask' | 'zalo' | 'tele' | 'hook' | 'http' | 'speak' | 'call')[];
+  sends: ('ask' | 'zalo' | 'tele' | 'hook' | 'http' | 'speak' | 'call' | 'python')[];
   lastRun?: FlowRun;
 }
 /** Where other systems call this computer to start a scenario. */
@@ -3114,6 +3125,30 @@ export interface FlowSent {
   ms: number;
   sentUrl: string;
   sentBody?: string;
+}
+/** Whether the code of a Python block can run here. */
+export interface PythonState {
+  supported: boolean;
+  installed: boolean;
+  /** With the packages of the block. */
+  ready: boolean;
+  /** The user said yes to this very code. */
+  agreed: boolean;
+  version: string;
+  size: number;
+  state?: 'python' | 'packages' | 'failed';
+  received?: number;
+  total?: number;
+  error?: string;
+  /** What the installer said. */
+  detail?: string;
+}
+export interface PythonTried {
+  /** JSON. */
+  result?: string;
+  log?: string;
+  error?: string;
+  ms: number;
 }
 export interface FlowsList {
   flows: FlowState[];

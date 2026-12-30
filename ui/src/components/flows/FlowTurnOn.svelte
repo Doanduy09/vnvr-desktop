@@ -11,6 +11,7 @@
   import { SHAPES, alarmOf, asksByClock, callsIn, sendsOf, startOf } from '../../lib/flows/graph.ts';
   import { camKey, camName, chatName, host, needText, noChat, phrase, serviceName, typeLabel, usedVoice } from '../../lib/flows/blocks.ts';
   import Dialog from '../Dialog.svelte';
+  import CodeXml from '@lucide/svelte/icons/code-xml';
   import CloudUpload from '@lucide/svelte/icons/cloud-upload';
   import RadioReceiver from '@lucide/svelte/icons/radio-receiver';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
@@ -51,6 +52,8 @@
           return c.picture ? t('A message with the picture to Telegram: {to}', { to }) : t('A message to Telegram: {to}', { to });
         case 'http':
           return t('What the request holds, to {host}', { host: host(c.url) });
+        case 'python':
+          return !c.internet ? '' : c.hosts?.includes('*') ? t('What the Python code sends, to any site') : t('What the Python code sends, to {hosts}', { hosts: c.hosts?.join(', ') ?? '' });
         case 'speak':
           if (c.where !== 'remote') return t('The words to say to {name}', { name: (c.voice || usedVoice(d)).startsWith('google:') ? 'Google Cloud' : 'Microsoft Azure' });
           return t('The words to {host}', { host: host(c.url) });
@@ -60,9 +63,10 @@
     });
     const by = go?.mode === 'run' ? undefined : alarmOf(f);
     if (by) l.push(t('When a step fails, a message to every chat linked to {name}', { name: by === 'zalo' ? 'Zalo' : 'Telegram' }));
-    return [...new Set(l)];
+    return [...new Set(l.filter(Boolean))];
   });
   const open = $derived(!!f && go?.mode !== 'run' && callsIn(f).length > 0);
+  const coded = $derived(!!f?.nodes.some((n) => n.type === 'python' && !n.off));
   const auto = $derived((f?.needs ?? []).filter((x) => fixable(x, d)));
   const byHand = $derived((f?.needs ?? []).filter((x) => !fixable(x, d)));
   /** One line per camera, so ten cameras stay readable. */
@@ -123,6 +127,12 @@
             <p>{t('People may be in these pictures. You are responsible for telling them and for whom you send to.')}{#if asks}{' '}{t('An AI can answer wrongly, and the provider may charge for each picture.')}{/if}</p>
             {#if perDay && go?.mode !== 'run'}<p>{t('On the clock alone, it asks the AI about {count} times a day.', { count: perDay.toLocaleString(currentLanguage()) })}</p>{/if}
             {#if go?.mode !== 'run'}{#each short as s (s.id)}<p class="warn">{t('{name} stops at {max} pictures a day, so part of the day is not watched. Raise the limit or ask less often.', { name: s.name, max: s.dailyMax.toLocaleString(currentLanguage()) })}</p>{/each}{/if}
+          </section>
+        {/if}
+        {#if coded}
+          <section class="go__out">
+            <h4><CodeXml />{t('Your Python code runs on this computer')}</h4>
+            <p>{t('In the sandbox, each time the scenario gets there. You confirmed the code and are responsible for what it does.')}</p>
           </section>
         {/if}
         {#if open}

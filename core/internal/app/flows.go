@@ -29,6 +29,7 @@ import (
 	"github.com/vnvr-app/vnvr-desktop/core/internal/model"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/notices"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/notify"
+	"github.com/vnvr-app/vnvr-desktop/core/internal/pybox"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/rpc"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/speech"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/store"
@@ -47,6 +48,8 @@ type flowHost struct {
 	eng   *flows.Engine
 	say   *speech.Speaker
 	calls *callServer
+	py    *pybox.Box
+	life  context.Context // of the service
 
 	mu   sync.Mutex // the list, and runs as stored
 	list []flows.Flow
@@ -66,11 +69,21 @@ func (a *App) StartFlows(ctx context.Context, say *speech.Speaker) (stop func())
 	if say.Account == nil {
 		say.Account = a.speechAccount
 	}
-	h := &flowHost{a: a, say: say, runs: map[string][]flows.Run{}, events: map[int64]time.Time{}}
+	h := &flowHost{a: a, say: say, py: a.d.Python, life: ctx, runs: map[string][]flows.Run{}, events: map[int64]time.Time{}}
 	if v, err := a.d.Store.GetSetting(ctx, flowsKey); err == nil && v != "" {
 		var l []flows.Flow
-		if err := json.Unmarshal([]byte(v), &l); err != nil {
+		err := json.Unmarshal([]byte(v), &l)
+		if err != nil {
 			a.log.Warn("flows: saved scenarios unreadable", "err", err)
+		}
+		if err == nil && h.py != nil {
+			keys := []string{}
+			for _, f := range l {
+				for _, n := range f.Nodes {
+					keys = append(keys, n.Cfg.Key)
+				}
+			}
+			h.py.Keep(keys)
 		}
 		for _, f := range l {
 			if err := f.Normalize(); err != nil { // of a newer version: kept, but off
@@ -81,6 +94,9 @@ func (a *App) StartFlows(ctx context.Context, say *speech.Speaker) (stop func())
 		}
 	} else if err != nil && !errors.Is(err, store.ErrNotFound) {
 		a.log.Error("flows: saved scenarios cannot be read", "err", err)
+	}
+	if h.py == nil {
+		h.py = &pybox.Box{}
 	}
 	h.eng = flows.New(flows.Options{Deps: flowDeps{h}, OnRun: h.ran, OnProgress: func(p flows.Progress) { a.notify(rpc.NotifyFlowsProgress, p) }, Logger: a.log, Paused: func() bool {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
@@ -109,6 +125,10 @@ func (a *App) registerFlows(s *rpc.Server) {
 	s.Handle(rpc.MethodFlowsPicture, a.flowsPicture)
 	s.Handle(rpc.MethodFlowsCalls, a.flowsCalls)
 	s.Handle(rpc.MethodFlowsCallsSet, a.flowsCallsSet)
+	s.Handle(rpc.MethodPythonGet, a.pythonGet)
+	s.Handle(rpc.MethodPythonAgree, a.pythonAgree)
+	s.Handle(rpc.MethodPythonInstall, a.pythonInstall)
+	s.Handle(rpc.MethodPythonTry, a.pythonTry)
 	s.Handle(rpc.MethodSpeechGet, a.speechGet)
 	s.Handle(rpc.MethodSpeechSet, a.speechSet)
 	s.Handle(rpc.MethodSpeechKeySet, a.speechKeySet)
@@ -550,7 +570,7 @@ func (a *App) flowSends(ctx context.Context, f flows.Flow) []string {
 		if n.Off {
 			continue
 		}
-		if (t == flows.Ask || t == flows.Zalo || t == flows.Tele || t == flows.Hook || t == flows.API || t == flows.Call || t == flows.Speak && aloud(n.Cfg)) && !slices.Contains(out, t) {
+		if (t == flows.Ask || t == flows.Zalo || t == flows.Tele || t == flows.Hook || t == flows.API || t == flows.Python || t == flows.Call || t == flows.Speak && aloud(n.Cfg)) && !slices.Contains(out, t) {
 			out = append(out, t)
 		}
 		if by := n.Cfg.Alarm; t == flows.Start && by != "" && !slices.Contains(out, by) {
@@ -707,6 +727,22 @@ func (a *App) allowFlow(ctx context.Context, x *rpc.Session, method string, f fl
 	}
 	if !f.Ready() {
 		return invalid("Finish the scenario before turning it on.")
+	}
+	if h := a.flows.Load(); h != nil {
+		for _, n := range f.Nodes {
+			if n.Type != flows.Python || n.Off {
+				continue
+			}
+			if !h.py.Supported() {
+				return invalid(pybox.ErrSystem.Error())
+			}
+			if !h.agreed(ctx, n.Cfg) {
+				return invalid(errNotAgreed.Error())
+			}
+			if !h.py.Ready(n.Cfg.Key, n.Cfg.Packages) {
+				return invalid(pybox.ErrMissing.Error())
+			}
+		}
 	}
 	sends := a.flowSends(ctx, f)
 	if method == rpc.MethodFlowsRun { // by hand: no port is opened for it

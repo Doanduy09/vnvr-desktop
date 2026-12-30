@@ -31,6 +31,7 @@ Engine.Tick ──────────────────────�
 | `core/internal/flows/flow.go` | Định dạng, giới hạn, `Normalize`, `Problems` |
 | `core/internal/flows/engine.go` | Sự kiện, lượt chạy, chờ khuôn mặt và biển số, tiến độ |
 | `core/internal/speech` | Đọc thành tiếng trên từng hệ điều hành |
+| `core/internal/pybox` | Sandbox, Python và package của khối `python` |
 | `core/internal/app/flows.go` | Lưu trữ, RPC, `Deps`, `needs` và `sends`, lịch sử |
 | `ui/src/lib/flows/graph.ts` | Bản vẽ: nối, chèn, sắp xếp, các bước kiểm tra cho trình vẽ |
 | `ui/src/lib/flows/blocks.ts` | Tên, biểu tượng và dòng mô tả của khối |
@@ -70,6 +71,7 @@ Engine.Tick ──────────────────────�
 | `notice` | `text`, `loud` | out | Báo trong app |
 | `hook` | `url`, `text?`, `picture` | out | Webhook `vnvr.scenario` |
 | `http` | `method`, `url`, `query?`, `headers?`, `auth?: bearer\|basic` với `user`, `secret`, `body?: json\|text` (`raw`) hoặc `form\|multi` (`fields`), `picture?`, `pick?`, `selfSigned?` | yes, no | Yêu cầu do người dùng tự đặt; xem mục Gọi API |
+| `python` | `code`, `key`, `fields?`, `picture?`, `internet?` kèm `hosts` (`*`: mọi trang), `packages?` | yes, no | Code của người dùng, chạy trong sandbox; xem mục Chạy Python |
 | `cond` | `left: data\|answer\|reply\|status\|person\|plate\|camera`, `op: is\|not\|has\|hasnot\|more\|less\|empty\|filled`, `value`, `pick?` (giá trị nào trong `reply` hoặc `data`) | yes, no | So sánh dữ liệu đã có. Không phân biệt hoa thường; `more` và `less` cần số |
 | `mark` | `label` | out | Lưu sự kiện `other` kèm ảnh; sự kiện này không làm kịch bản nào chạy |
 | `speak` | `where: computer\|remote`, `url`, `text`, `volume` %, `voice?`, `rate?` (50–200 %) | out | Loa của máy này, đọc bằng giọng đã chọn (xem mục Giọng đọc), hoặc webhook `vnvr.scenario` có `speak: true` |
@@ -77,11 +79,11 @@ Engine.Tick ──────────────────────�
 | `wait` | `secs` | out | Lượt chạy đứng chờ rồi đi tiếp |
 | `end` |  |  | Kết thúc nhánh; không bắt buộc |
 
-Khối gọi ra ngoài (`ask`, `snap`, `zalo`, `tele`, `hook`, `http`, `speak` với `remote`) có thêm `limit`, số giây tối đa cho một lần thử (0: theo giới hạn của dịch vụ), và `retry`, số lần thử lại khi lỗi (cách nhau 3 giây).
+Khối gọi ra ngoài (`ask`, `snap`, `zalo`, `tele`, `hook`, `http`, `python`, `speak` với `remote`) có thêm `limit`, số giây tối đa cho một lần thử (0: theo giới hạn của dịch vụ), và `retry`, số lần thử lại khi lỗi (cách nhau 3 giây).
 
 Các con số do người dùng tự chọn: core chỉ từ chối số vô lý (âm, bằng 0 ở chỗ bắt buộc có thời gian, quá 366 ngày hoặc 1000 lần thử), âm lượng trên 100 % và tốc độ ngoài 50–200 %. Tin nhắn có phản hồi quá chậm có thể bị gửi hai lần.
 
-Câu chữ dùng được `{camera}`, `{time}`, `{person}`, `{plate}`, `{answer}`, `{reply}` và `{status}` (của khối `http` gần nhất phía trước), `{data}` (dữ liệu bên gọi gửi tới khối `call`). `{reply.data.0.name}` và `{data.door}` là một giá trị trong toàn bộ JSON, không phụ thuộc `pick`; không có thì để trống.
+Câu chữ dùng được `{camera}`, `{time}`, `{person}`, `{plate}`, `{answer}`, `{reply}` và `{status}` (của khối `http` hoặc `python` gần nhất phía trước; `python` không có status), `{data}` (dữ liệu bên gọi gửi tới khối `call`). `{reply.data.0.name}` và `{data.door}` là một giá trị trong toàn bộ JSON, không phụ thuộc `pick`; không có thì để trống.
 
 Khi luồng không bắt đầu bằng sự kiện `plate`, khối `list` và câu có `{plate}` sẽ chờ camera đọc biển số: tối đa 15 giây sau khi xe vào hình, 5 giây với sự kiện khác (không chờ với `clock`). Biển của xe đỗ sẵn không bị nhận nhầm là xe vừa đến. Khi đó `needs` có thêm `plates`. Biển số hoặc người không rõ được ghi là “chưa đọc được biển số” hoặc “người chưa nhận ra”. `speak` đọc biển số từng ký tự.
 
@@ -111,6 +113,20 @@ Kịch bản chưa xong vẫn lưu được nhưng không bật được. `probl
 - Chạy một lần cho mỗi camera của kịch bản, giống `clock`.
 - Bật kịch bản này cần `accept: true`; `sends` có thêm `call`. Khoá không được ghi vào tệp chia sẻ; khối nhập vào hoặc nhân đôi có khoá mới.
 
+## Chạy Python
+
+Code định nghĩa hàm `run(data)`. `data` chứa các `fields` (giá trị chỉ gồm một biến thì giữ nguyên kiểu JSON) và, khi bật `picture`, ảnh JPEG dạng bytes ở `data["picture"]`. Giá trị return phải chuyển được sang JSON và là `{reply}` cho các khối sau; nội dung print là log. Exception, hết giờ hoặc vượt giới hạn thì đi theo `no`. Giá trị không bao giờ được chèn thẳng vào code.
+
+**Sandbox (macOS, `box_darwin.go`).** Cấm tất cả, rồi chỉ mở: đọc Python và package của khối, đọc ghi thư mục riêng của khối `<data>/python/blocks/<key>/files`, và một port nội bộ. Không có file khác, Keychain, tiến trình khác và tham số của chúng, chạy chương trình khác, dịch vụ hệ thống, hay mã máy từ thư mục riêng. Thư mục được giữ giữa các lượt chạy, bị xoá ở lần khởi động kế tiếp sau khi khối không còn, và **không được mã hoá**. Mỗi lần VNVR khởi động, một bài thử cố thoát ra ngoài trước khi code của người dùng được chạy; chỉ cần một cách thoát được thì không code nào chạy.
+
+**Internet (`proxy.go`).** Port nội bộ là proxy dành riêng cho lượt chạy đó, có mật khẩu. Nó chỉ cho HTTP và HTTPS tới `hosts` cùng subdomain, và không bao giờ tới địa chỉ private, loopback hay link-local, xét theo địa chỉ thật sự kết nối tới. Không bật `internet` thì không có proxy. Code bỏ qua cấu hình proxy thì không kết nối được đâu cả.
+
+**Xác nhận.** `python.agree` lưu hash của code, package, `internet`, `hosts` và `picture`; core so lại trước mỗi lượt chạy và mỗi lần chạy thử. Đổi bất kỳ mục nào trong số này thì phải xác nhận lại. Đổi `fields` thì không. Vì vậy kịch bản nhập từ ngoài, hoặc được chạy qua MCP, không thể chạy code mà chưa ai ở đây đọc. Màn hình soạn chỉ ra dấu hiệu đáng ngờ (`ui/src/lib/flows/python.ts`): ký tự ẩn, đoạn mã hoá dài, code tạo ra lúc chạy, nơi chứa dữ liệu riêng, trang chưa được phép. Chúng giúp đọc code và **không chứng minh điều gì**: code không có dấu hiệu nào vẫn có thể độc hại.
+
+**Cài đặt.** Python lấy từ python-build-standalone khi người dùng bấm, đối chiếu SHA-256 trong `manifest.json`. Package lấy từ pypi.org theo tên, bản dựng sẵn (`--only-binary`), do pip cài bên trong sandbox. VNVR không đánh giá package làm gì.
+
+**Giới hạn.** 60 giây nếu không đặt `limit`, bộ nhớ 1 GB, thư mục 500 MB, kết quả 1 MB, 16 KB cuối của log, 2 khối cùng lúc, 30 package, 30 trang, 50.000 byte code.
+
 ## Khi chạy
 
 - Cùng lúc tối đa 80 lượt chạy; sự kiện đến thêm bị bỏ. Trong đó 16 khối làm việc cùng lúc, không tính `wait`. Mỗi lượt tối đa 15 phút cộng thời gian đã đặt cho các khối (`wait`, `limit`, `retry`).
@@ -135,6 +151,10 @@ Kịch bản chưa xong vẫn lưu được nhưng không bật được. `probl
 | `flows.run` | `{flow, event?, cam?, plate?, data?, accept?, assume?}` → `{run}`: chạy một lần ngay trên `cam`, dù kịch bản bật hay tắt, đã lưu hay chưa. Các khối làm việc thật. Khối `see` ngay sau Bắt đầu sẽ nhìn qua camera tối đa 30 giây và dừng lượt chạy nếu không thấy; `assume: true` là coi như đã thấy. Sự kiện khác coi như vừa xảy ra. Bị từ chối ngay nếu AI của camera chưa thể phát hiện thứ đó |
 | `flows.picture` | `{run, node}` → `{jpeg?}`: ảnh mà khối dùng để đi tiếp, rộng tối đa 960; không có khi không còn giữ |
 | `flows.send` | `{cfg, values?, cam?, accept: true}`: gửi thật một lần yêu cầu của khối `http` với dữ liệu mẫu (`reply` và `data` là chuỗi JSON) → `{status, body, cut?, ms, sentUrl, sentBody?}`, kể cả khi trả về 4xx, 5xx |
+| `python.get` | `{cfg}` → `{supported, installed, ready, agreed, version, size, state?, received?, total?, error?, detail?}` |
+| `python.agree` | `{cfg, accept: true}`: người dùng đã đọc code này → như trên |
+| `python.install` | `{cfg, accept: true}`: cài Python nếu thiếu, rồi các package, chạy nền → như trên |
+| `python.try` | `{cfg, values?, cam?, accept: true}`: chạy một lần code đã xác nhận → `{result?, log?, error?, ms}` |
 | `flows.calls` | `{key?}` → `{port, addresses, open, wanted, error?: "busy", last?: {at, body}}`, `last` là lần gọi gần nhất bằng khoá này từ khi mở; thử mở lại nếu cổng từng bị chiếm |
 | `flows.calls.set` | `{port}` (1024–65535) → như trên |
 | `flows.stop` | `{run}`; việc đã làm thì không hoàn lại |
@@ -143,11 +163,11 @@ Kịch bản chưa xong vẫn lưu được nhưng không bật được. `probl
 | `speech.key.set` | `{service: azure\|google, key, region?, accept}`: thử trước rồi cất vào vault; khoá rỗng là gỡ |
 | `speech.voices` | `{service}`: các giọng cho ngôn ngữ của app |
 
-Kịch bản đang bật mà gửi gì ra ngoài (`sends`: `ask`, `zalo`, `tele`, `hook`, `http`, `speak` với `remote` hoặc giọng trực tuyến) thì phải có `accept: true`, nếu không trả `1200`. Nhà cung cấp AI đang được kịch bản dùng thì không xoá được. Thông báo: `flows.changed {id}`, và `flows.progress {run, flow, cam, test?, node?, step?, end?, done?}` khi một khối bắt đầu (`node`), xong (`node`, `step`) và khi cả lượt kết thúc (`end`).
+Kịch bản đang bật mà gửi gì ra ngoài (`sends`: `ask`, `zalo`, `tele`, `hook`, `http`, `python`, `speak` với `remote` hoặc giọng trực tuyến) thì phải có `accept: true`, nếu không trả `1200`. Nhà cung cấp AI đang được kịch bản dùng thì không xoá được. Thông báo: `flows.changed {id}`, và `flows.progress {run, flow, cam, test?, node?, step?, end?, done?}` khi một khối bắt đầu (`node`), xong (`node`, `step`) và khi cả lượt kết thúc (`end`).
 
 ## Chia sẻ
 
-Kịch bản được chuyển cho nhau dưới dạng JSON: `{vnvr: "scenario", version: 1, name, icon, nodes, edges}`. `ui/src/lib/flows/share.ts` ghi và đọc tệp này, và biết mỗi khối được phép có gì trong tệp. Camera, vùng, người, nhóm xe, nhà cung cấp AI, cuộc trò chuyện, địa chỉ và phần còn lại của yêu cầu API (có thể chứa khoá) thuộc về từng máy: không ghi ra và cũng không đọc vào, nên tệp của người lạ không thể khiến kịch bản gửi gì tới địa chỉ của họ. Kịch bản nhập vào ở trạng thái tắt và chưa lưu. Khối của phiên bản VNVR mới hơn bị từ chối kèm lý do đó.
+Kịch bản được chuyển cho nhau dưới dạng JSON: `{vnvr: "scenario", version: 1, name, icon, nodes, edges}`. `ui/src/lib/flows/share.ts` ghi và đọc tệp này, và biết mỗi khối được phép có gì trong tệp. Camera, vùng, người, nhóm xe, nhà cung cấp AI, cuộc trò chuyện, địa chỉ và phần còn lại của yêu cầu API (có thể chứa khoá) thuộc về từng máy: không ghi ra và cũng không đọc vào, nên tệp của người lạ không thể khiến kịch bản gửi gì tới địa chỉ của họ, trừ khi qua code Python mà người ở đây đã đọc và xác nhận. Kịch bản nhập vào ở trạng thái tắt và chưa lưu. Code của khối `python` đi nguyên văn, kèm package và các trang, nhưng giá trị tự gõ bị bỏ lại và khối nhận `key` mới; code chỉ chạy sau khi người ở đây xác nhận. Khối của phiên bản VNVR mới hơn bị từ chối kèm lý do đó.
 
 ## Mã hoá
 
@@ -156,7 +176,8 @@ Các cài đặt có khoá bắt đầu bằng `ai.` hoặc `flows.` được l�
 ## Test
 
 ```bash
-cd core && go test -race ./internal/flows ./internal/speech && go test -run Flow ./internal/app
+cd core && go test -race ./internal/flows ./internal/speech ./internal/pybox && go test -run 'Flow|Python' ./internal/app
+cd core && VNVR_TEST_PYPI=1 go test -run PyPI ./internal/pybox   # cài từ pypi.org
 cd ui && pnpm vitest run src/lib/flows src/core/mock/flows.spec.ts
 ```
 
@@ -172,5 +193,6 @@ Microsoft Edge đọc trang web bằng đúng các giọng này, nhưng dịch v
 - `lying` xét hình dáng khung người (rộng ít nhất bằng cao), nên người ngủ trong vùng cũng bị tính. Đo quy tắc ở mức 5 giây trên 70 clip của bộ UR Fall Detection: báo 24/30 clip ngã, 0/24 clip sinh hoạt không có ai nằm, 2/16 clip có người chủ động nằm xuống. Các clip kết thúc khoảng một giây sau khi ngã nên hình cuối được giữ thêm 8 giây; người thật còn cử động nên số liệu thực tế sẽ khác. Quy tắc bỏ sót người nằm hướng về phía camera; vì vậy mẫu “lọc trên máy” vẫn hỏi thêm mỗi 10 phút.
 - `left_zone` không phân biệt được chủ xe với kẻ trộm: chỉ khối `face` làm được, khi nhìn rõ mặt. Các xe đỗ sát nhau có thể bị nhận lẫn. Xe biến mất mà không thấy ai ở gần thì không báo.
 - Chưa có khối cho loa của camera, còi, đèn, đếm và lưu video. Có thể làm qua hệ thống khác bằng webhook.
+- `python` chỉ chạy trên macOS; Windows và Linux chưa có sandbox nên không chạy gì. Khối chỉ dùng được HTTP và HTTPS, không mở được chương trình khác (`ffmpeg`, trình duyệt), và không cài được package thiếu wheel dựng sẵn.
 - Gửi vào nhóm Zalo được hay không tuỳ Zalo cho phép bot làm gì; chưa thử với nhóm thật.
 - Đọc thành tiếng trên Windows và Linux mới chỉ có unit test.

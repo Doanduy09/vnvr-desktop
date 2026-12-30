@@ -28,6 +28,7 @@ import (
 	"github.com/vnvr-app/vnvr-desktop/core/internal/model"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/notify"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/phonecam"
+	"github.com/vnvr-app/vnvr-desktop/core/internal/pybox"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/rpc"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/rtspscale"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/store"
@@ -68,6 +69,8 @@ type Deps struct {
 	SiteDir string
 	// CallDir keeps the certificate for calls that start a scenario, and for agents.
 	CallDir string
+	// Python runs the Python blocks of scenarios; nil: not available.
+	Python  *pybox.Box
 	Drivers Registry
 	Scan    ScanFunc
 	// Activate gives a factory-new device its password (Tools page); nil

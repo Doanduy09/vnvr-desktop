@@ -37,7 +37,7 @@
     {#if s}
       {@const rows = dataRows(s.data, !!nodeOf(f, s.node)?.cfg.pick)}
       {#if rows.length}<dl>{#each rows as [k, v] (k)}<dt>{k}</dt><dd>{v}</dd>{/each}</dl>{/if}
-      {#if s.data?.body}<p>{nodeOf(f, s.node)?.type === 'call' ? t('Data received') : 'Response'}</p><JsonTree text={s.data.body} label={title} />{/if}
+      {#if s.data?.body}<p>{nodeOf(f, s.node)?.type === 'call' ? t('Data received') : nodeOf(f, s.node)?.type === 'python' ? 'Return' : 'Response'}</p><JsonTree text={s.data.body} label={title} />{/if}
       {#if s.picture}
         {#if s === step && before && pictures[s.node] && pictures[s.node] === pictures[before.node]}<p>{t('The same picture.')}</p>
         {:else if pictures[s.node]}<img src="data:image/jpeg;base64,{pictures[s.node]}" alt={t('Picture in this run')} />

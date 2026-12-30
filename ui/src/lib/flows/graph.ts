@@ -35,6 +35,7 @@ export const SHAPES: Record<FlowNodeType, Shape> = {
   mark: { ports: out, action: true },
   speak: { ports: out, action: true },
   http: { ports: yn, check: true, action: true },
+  python: { ports: yn, check: true, action: true },
   cond: { ports: yn, check: true },
   wait: { ports: out },
   end: { ports: [] },
@@ -319,6 +320,8 @@ export function missingField(n: FlowNode): string {
   if (t === 'hours' && (!c.from || !c.to)) return 'from';
   if ((t === 'zalo' || t === 'tele' || t === 'notice' || t === 'speak') && blank(c.text)) return 'text';
   if ((t === 'hook' || t === 'http' || (t === 'speak' && c.where === 'remote')) && blank(c.url)) return 'url';
+  if (t === 'python' && blank(c.code)) return 'code';
+  if (t === 'python' && c.internet && !c.hosts?.length) return 'hosts';
   if (t === 'call' && blank(c.key)) return 'key';
   if (t === 'mark' && blank(c.label)) return 'label';
   if (t === 'cond' && blank(c.value) && c.op !== 'empty' && c.op !== 'filled') return 'value';
@@ -343,6 +346,7 @@ export function badJson(n: Pick<FlowNode, 'type' | 'cfg'>): boolean {
 function texts(n: Pick<FlowNode, 'type' | 'cfg'>): string {
   const c = n.cfg;
   if (n.type === 'cond') return `{${c.left ?? ''}}`;
+  if (n.type === 'python') return (c.fields ?? []).map((p) => p.value).join('\n');
   if (n.type !== 'http') return SHAPES[n.type].action ? (c.text ?? '') : '';
   const sends = (c.method ?? 'GET') !== 'GET', form = c.body === 'form' || c.body === 'multi';
   return [c.url, ...[...(c.query ?? []), ...(c.headers ?? []), ...(sends && form ? (c.fields ?? []) : [])].map((p) => p.value), sends && c.body && !form ? c.raw : ''].join('\n');
@@ -350,11 +354,11 @@ function texts(n: Pick<FlowNode, 'type' | 'cfg'>): string {
 export const requestText = texts;
 /** The nearest block before id that gives this value. */
 export function sourceOf(g: Graph, id: string, kind: 'reply' | 'data'): string | undefined {
-  const type = kind === 'reply' ? 'http' : 'call', seen = new Set([id]);
+  const types = kind === 'reply' ? ['http', 'python'] : ['call'], seen = new Set([id]);
   for (let level = [id]; level.length; ) {
     level = [...new Set(g.edges.filter((e) => level.includes(e.to)).map((e) => e.from))].filter((x) => !seen.has(x));
     level.forEach((x) => seen.add(x));
-    const hit = level.find((x) => nodeOf(g, x)?.type === type && !nodeOf(g, x)!.off);
+    const hit = level.find((x) => types.includes(nodeOf(g, x)?.type ?? '') && !nodeOf(g, x)!.off);
     if (hit) return hit;
   }
   return undefined;
@@ -425,12 +429,12 @@ export function asksByClock(f: Flow): number {
 export const usesPlate = (n: FlowNode) => !n.off && (n.type === 'plate' || n.type === 'list' || texts(n).includes('{plate}'));
 
 /** The block asks something outside VNVR, which may be slow or fail. */
-export const calls = (n: Pick<FlowNode, 'type' | 'cfg'>) => ['ask', 'snap', 'zalo', 'tele', 'hook', 'http'].includes(n.type) || (n.type === 'speak' && n.cfg.where === 'remote');
+export const calls = (n: Pick<FlowNode, 'type' | 'cfg'>) => ['ask', 'snap', 'zalo', 'tele', 'hook', 'http', 'python'].includes(n.type) || (n.type === 'speak' && n.cfg.where === 'remote');
 
 /** Blocks that send things outside this computer; voice is the one that reads where a block names none. */
 /** Blocks others may start the scenario with, from outside. */
 export const callsIn = (g: Graph) => g.nodes.filter((n) => !n.off && n.type === 'call');
-export const sendsOf = (g: Graph, voice = 'computer') => g.nodes.filter((n) => !n.off && (n.type === 'ask' || n.type === 'zalo' || n.type === 'tele' || n.type === 'hook' || n.type === 'http' || (n.type === 'speak' && (n.cfg.where === 'remote' || (n.cfg.voice || voice) !== 'computer'))));
+export const sendsOf = (g: Graph, voice = 'computer') => g.nodes.filter((n) => !n.off && (n.type === 'ask' || n.type === 'zalo' || n.type === 'tele' || n.type === 'hook' || n.type === 'http' || n.type === 'python' || (n.type === 'speak' && (n.cfg.where === 'remote' || (n.cfg.voice || voice) !== 'computer'))));
 
 /** Where a failure is also told, besides the bell. */
 export const alarmOf = (g: Graph) => startOf(g).cfg.alarm;

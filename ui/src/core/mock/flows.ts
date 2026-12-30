@@ -7,7 +7,7 @@ import { templates } from '../../lib/flows/templates.ts';
 import { t } from '../../lib/i18n.svelte.ts';
 import { RpcError } from '../client.ts';
 import { drawScene } from './plates.ts';
-import { ErrorCode, type AIChannelConfig, type AICloudService, type AIDetector, type Flow, type FlowCalls, type FlowCfg, type FlowSent, type FlowNeed, type FlowRun, type FlowState, type FlowStep, type FlowsList, type Notification, type SpeechSettings, type SpeechVoice } from '../types.ts';
+import { ErrorCode, type AIChannelConfig, type AICloudService, type AIDetector, type Flow, type FlowCalls, type FlowCfg, type FlowSent, type FlowNeed, type FlowRun, type FlowState, type FlowStep, type FlowsList, type Notification, type PythonState, type PythonTried, type SpeechSettings, type SpeechVoice } from '../types.ts';
 
 export interface MockFlowsDeps {
   emit: (n: Notification) => void;
@@ -36,10 +36,18 @@ const VOICES: SpeechVoice[] = [
   { id: 'google:vi-VN-Wavenet-B', name: 'Wavenet-B', lang: 'vi-VN', gender: 'male' },
 ];
 
+const PYTHON = '{"ok":true,"temperature":31.5,"items":[{"name":"A1","left":3}]}';
+const codeId = (c: FlowCfg) => JSON.stringify([c.code, [...(c.packages ?? [])].sort(), !!c.internet, c.internet ? c.hosts : [], !!c.picture]);
+
 export class MockFlows {
   private list: Flow[] = [];
   private runs = new Map<string, FlowRun[]>();
   private seq = 0;
+  private pyIn = false;
+  private py: Pick<PythonState, 'state' | 'received' | 'total' | 'error'> = {};
+  private agreed = new Set<string>();
+  private packed = new Set<string>();
+  private python = (c: FlowCfg): PythonState => ({ supported: true, installed: this.pyIn, ready: this.pyIn && (!c.packages?.length || this.packed.has([...c.packages].sort().join())), agreed: this.agreed.has(codeId(c)), version: '3.13.18', size: 22986874, ...this.py });
   private seed?: () => void;
   readonly handlers: Record<string, (p: any) => unknown>;
 
@@ -99,6 +107,30 @@ export class MockFlows {
         const put = (s: string) => s.replace(/\{(\w+)\}/g, (x, k: string) => v[k] ?? (x === '{picture}' ? '' : x));
         const failed = url.includes('fail');
         return { status: failed ? 422 : 200, body: failed ? REFUSED : ANSWERED, ms: 700, sentUrl: put(url), ...((p.cfg.method ?? 'GET') !== 'GET' && p.cfg.raw ? { sentBody: put(p.cfg.raw) } : {}) };
+      },
+      'python.get': (p: { cfg: FlowCfg }) => this.python(p.cfg),
+      'python.agree': (p: { cfg: FlowCfg }) => (this.agreed.add(codeId(p.cfg)), this.python(p.cfg)),
+      'python.install': (p: { cfg: FlowCfg }) => {
+        this.py = { state: this.pyIn ? 'packages' : 'python', received: 0, total: 22986874 };
+        void (async () => {
+          for (let i = 1; i <= 4 && !this.pyIn; i++) {
+            await d.slow(500);
+            this.py = { state: 'python', received: i * 5746718, total: 22986874 };
+          }
+          this.pyIn = true;
+          this.py = { state: 'packages' };
+          await d.slow(1200);
+          this.py = {};
+          if (p.cfg.packages?.some((x) => x.startsWith('no-such'))) this.py = { state: 'failed', error: 'A package could not be installed. It needs a ready-made version (wheel) for this computer.' };
+          else this.packed.add([...(p.cfg.packages ?? [])].sort().join());
+        })();
+        return this.python(p.cfg);
+      },
+      'python.try': async (p: { cfg: FlowCfg; values?: Record<string, string> }): Promise<PythonTried> => {
+        if (!this.agreed.has(codeId(p.cfg))) throw bad('Nobody has confirmed this Python code yet. Open the block, read the code and confirm it.');
+        await d.slow(600);
+        if (p.cfg.code!.includes('raise')) return { error: "Python, line 2: ValueError: no", log: 'Traceback (most recent call last):\n  File "block.py", line 2, in run\nValueError: no\n', ms: 90 };
+        return { result: PYTHON, log: `${JSON.stringify(p.values ?? {})}\n`, ms: 90 };
       },
       'flows.calls.set': (p: { port: number }) => ((this.port = p.port), this.calls()),
       'flows.stop': (p: { run: number }) => {
@@ -167,6 +199,7 @@ export class MockFlows {
       const d: Record<string, string> = { ...known };
       if (n.type === 'ask') d.answer = t('Somebody is standing by the gate.');
       if (n.type === 'http') Object.assign(d, { status: s.port === 'no' ? '422' : '200', reply: s.port === 'no' ? REFUSED : ANSWERED, body: s.port === 'no' ? REFUSED : ANSWERED });
+      if (n.type === 'python') Object.assign(d, { reply: PYTHON, body: PYTHON, log: '{}' });
       if (n.type === 'mark') d.text = n.cfg.label ?? '';
       else if (n.cfg.text) d.text = n.cfg.text.replace(/\{(\w+)\}/g, (_, k: string) => (k === 'time' ? d.time!.slice(0, 5) : (d[k] ?? '')));
       data[n.id] = d;
@@ -181,6 +214,8 @@ export class MockFlows {
   private allow(f: Flow, accept?: boolean): void {
     if (!f.on) return;
     if (problems(f).some((p) => !p.warning)) throw bad('Finish the scenario before turning it on.');
+    if (f.nodes.some((n) => n.type === 'python' && !n.off && !this.agreed.has(codeId(n.cfg)))) throw bad('Nobody has confirmed this Python code yet. Open the block, read the code and confirm it.');
+    if (f.nodes.some((n) => n.type === 'python' && !n.off && !this.python(n.cfg).ready)) throw bad('Python or a package of this block is not installed yet. Open the block and install it.');
     if ((sendsOf(f, this.speech().used).length || callsIn(f).length || alarmOf(f)) && !accept) throw bad('Confirm what this scenario sends out of this computer.');
   }
   private state(f: Flow): FlowState {

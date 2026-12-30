@@ -103,6 +103,12 @@ export function auditKindLabel(kind: string): string {
       return t('Something done by a program with a key');
     case 'mcp.picture':
       return t('Pictures taken by a program with a key');
+    case 'python.agree':
+      return t('Python code confirmed');
+    case 'python.install':
+      return t('Python installed');
+    case 'python.try':
+      return t('Python code run by hand');
     case 'flows.change':
       return t('Scenario changed');
     case 'ai.people':

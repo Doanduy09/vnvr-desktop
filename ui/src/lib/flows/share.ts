@@ -4,6 +4,7 @@
 // from a stranger cannot make a scenario send pictures to an address of theirs.
 import type { Flow, FlowCfg, FlowNode, FlowNodeType } from '../../core/types.ts';
 import { newKey } from './call.ts';
+import { HOST, MAX_CODE, PACKAGE } from './python.ts';
 import { MAX_SECS } from './numbers.ts';
 import { MAX_EDGES, MAX_NODES, SHAPES, connect, emptyFlow, newId, nodeOf } from './graph.ts';
 
@@ -22,6 +23,10 @@ const one = (...l: string[]): Check => (v) => l.includes(v as string);
 const secs = (min: number) => whole(min, MAX_SECS);
 const tries = { limit: secs(0), retry: whole(0, 1000) };
 const message = { text, picture: flag, ...tries };
+const words = (re: RegExp): Check => (v) => Array.isArray(v) && v.length <= 30 && v.every((x) => typeof x === 'string' && re.test(x));
+/** Names of inputs, each with nothing or with one value to fill in: what else was typed may be a password. */
+const inputs: Check = (v) => Array.isArray(v) && v.length <= 50 && v.every((x) => isObject(x) && typeof x.name === 'string' && x.name.length <= 200 && typeof x.value === 'string' && (x.value === '' || ONE_VALUE.test(x.value)));
+const ONE_VALUE = /^\{[^{}"\\\r\n]{1,210}\}$/;
 /** What a file may hold of each block; everything else stays on the computer. */
 const FIELDS: Record<FlowNodeType, Partial<Record<keyof FlowCfg, Check>>> = {
   start: { rest: secs(0), busy: one('skip', 'queue', 'both'), from: time, to: time },
@@ -42,6 +47,8 @@ const FIELDS: Record<FlowNodeType, Partial<Record<keyof FlowCfg, Check>>> = {
   hook: message,
   // The rest of a request may hold keys, so whoever gets the file writes it anew.
   http: { method: one('GET', 'POST', 'PUT', 'PATCH', 'DELETE'), body: one('json', 'form', 'multi', 'text'), selfSigned: flag, pick: text, picture: flag, ...tries },
+  // The code goes along to be read; it runs nowhere before a person there says yes to it.
+  python: { code: (v) => typeof v === 'string' && v.length <= MAX_CODE, packages: words(PACKAGE), internet: flag, hosts: words(HOST), fields: inputs, picture: flag, ...tries },
   cond: { left: one('data', 'answer', 'reply', 'status', 'person', 'plate', 'camera'), op: one('is', 'not', 'has', 'hasnot', 'more', 'less', 'empty', 'filled'), value: text, pick: text },
   mark: { label: text },
   speak: { where: one('computer', 'remote'), text, volume: whole(1, 100), rate: whole(50, 200), voice: (v) => typeof v === 'string' && /^(computer|(google|azure):[a-z]{2,3}-[A-Za-z0-9-]{2,90})$/.test(v), ...tries },
@@ -60,6 +67,7 @@ export function shareText(f: Pick<Flow, 'name' | 'icon' | 'nodes' | 'edges'>): s
     const cfg: Record<string, unknown> = {};
     // An empty time is no time.
     for (const k of Object.keys(FIELDS[n.type]) as (keyof FlowCfg)[]) if (n.cfg[k] !== undefined && n.cfg[k] !== '') cfg[k] = n.cfg[k];
+    if (n.type === 'python' && n.cfg.fields) cfg.fields = n.cfg.fields.map((p) => ({ name: p.name, value: ONE_VALUE.test(p.value) ? p.value : '' }));
     return { id: n.id, type: n.type, x: Math.round(n.x), y: Math.round(n.y), cfg, ...(n.off ? { off: true } : {}) };
   });
   const edges = f.edges.map(({ from, port, to }) => ({ from, port, to }));
@@ -92,11 +100,11 @@ export function readShared(src: string): Flow | ShareError {
   for (const n of nodes as unknown[]) {
     if (!isObject(n) || typeof n.id !== 'string' || ids.has(n.id)) return 'broken';
     if (typeof n.type !== 'string' || !Object.hasOwn(SHAPES, n.type)) return 'newer';
-    const type = n.type as FlowNodeType, given = isObject(n.cfg) ? n.cfg : {}, cfg: Record<string, unknown> = { ...NEEDED[type], ...(type === 'call' ? { key: newKey() } : {}) };
+    const type = n.type as FlowNodeType, given = isObject(n.cfg) ? n.cfg : {}, cfg: Record<string, unknown> = { ...NEEDED[type], ...(type === 'call' || type === 'python' ? { key: newKey() } : {}) };
     for (const [k, ok] of Object.entries(FIELDS[type])) {
       if (given[k] === undefined) continue;
       if (!ok(given[k])) return 'broken';
-      cfg[k] = given[k];
+      cfg[k] = k === 'fields' ? (given[k] as { name: string; value: string }[]).map(({ name, value }) => ({ name, value })) : given[k];
     }
     const at = (v: unknown) => (typeof v === 'number' && Math.abs(v) < 1e5 ? v : 0);
     const made: FlowNode = { id: newId(), type, x: at(n.x), y: at(n.y), cfg: cfg as FlowCfg };

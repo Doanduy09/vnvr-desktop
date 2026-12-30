@@ -54,6 +54,7 @@ const (
 	Wait   = "wait"
 	Once   = "once"
 	API    = "http"
+	Python = "python"
 	Cond   = "cond"
 	End    = "end"
 )
@@ -168,6 +169,13 @@ type Cfg struct {
 	SelfSigned bool `json:"selfSigned,omitempty"`
 	// Call: the secret part of the address others call. Pick as for API.
 	Key string `json:"key,omitempty"`
+	// Python: Code defines run(data). Data holds Fields and, with Picture, the
+	// picture. Key names the folder of the block; Internet lets it out,
+	// to Hosts and what is under them, or to any site with "*".
+	Code     string   `json:"code,omitempty"`
+	Packages []string `json:"packages,omitempty"`
+	Internet bool     `json:"internet,omitempty"`
+	Hosts    []string `json:"hosts,omitempty"`
 	// Cond: Left names a token whose value is compared with Value; with reply
 	// and data, Pick is the part of it.
 	Left  string `json:"left,omitempty"`
@@ -195,7 +203,7 @@ func (n *Node) UsesPlate() bool {
 // Calls reports whether the block asks something outside VNVR, which may be
 // slow or fail.
 func (n *Node) Calls() bool {
-	return oneOf(n.Type, Ask, Snap, Zalo, Tele, Hook, API) || n.Type == Speak && n.Cfg.Where == OnRemote
+	return oneOf(n.Type, Ask, Snap, Zalo, Tele, Hook, API, Python) || n.Type == Speak && n.Cfg.Where == OnRemote
 }
 
 // Edge joins an output of a block to another block.
@@ -245,6 +253,7 @@ var blocks = map[string]block{
 	Wait:   {ports: []string{Out}},
 	Once:   {check: true, ports: []string{Yes, No}},
 	API:    {check: true, action: true, ports: []string{Yes, No}},
+	Python: {check: true, action: true, ports: []string{Yes, No}},
 	Cond:   {check: true, ports: []string{Yes, No}},
 	End:    {},
 }
@@ -453,6 +462,8 @@ func (c *Cfg) check(typ string) error {
 		}
 	case API:
 		return c.checkAPI()
+	case Python:
+		return c.checkPython()
 	case Call:
 		return c.checkCall()
 	case Cond:
@@ -536,6 +547,10 @@ func (c Cfg) missing(typ string) string {
 		return "text"
 	case oneOf(typ, Hook, API) && blank(c.URL), typ == Speak && c.Where == OnRemote && blank(c.URL):
 		return "url"
+	case typ == Python && blank(c.Code):
+		return "code"
+	case typ == Python && c.Internet && len(c.Hosts) == 0:
+		return "hosts"
 	case typ == Call && blank(c.Key):
 		return "key"
 	case typ == Mark && blank(c.Label):

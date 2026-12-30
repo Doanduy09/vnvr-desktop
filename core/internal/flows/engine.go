@@ -108,6 +108,9 @@ type Deps interface {
 	Mark(ctx context.Context, label string, m Message) error
 	// API makes one request; an answer of any status is no error.
 	API(ctx context.Context, q Request) (Reply, error)
+	// Python runs the code of c in the sandbox and gives what it returned, as
+	// JSON, and what it printed.
+	Python(ctx context.Context, c Cfg, data map[string]any, jpg []byte) (out []byte, log string, err error)
 	// Speak reads m.Text aloud on this computer or by calling
 	// the address in c.
 	Speak(ctx context.Context, c Cfg, m Message) error
@@ -122,7 +125,7 @@ type Step struct {
 	Skip  bool   `json:"skip,omitempty"` // the block is switched off
 	// From is the block before it. Data is what is known after this one:
 	// camera, time, class, rule, person, plate, answer, reply and status of
-	// another system, data another system called with, and text for what it sent. Picture: there is one, given by Engine.Picture for a while.
+	// another system, data another system called with, text for what it sent, and log for what its code printed. Picture: there is one, given by Engine.Picture for a while.
 	From    string            `json:"from,omitempty"`
 	Data    map[string]string `json:"data,omitempty"`
 	Picture bool              `json:"picture,omitempty"`
@@ -734,6 +737,7 @@ type state struct {
 	reply, status  string // of the last system called
 	body           string // all it answered
 	data           string // of the system that called
+	log            string // what the code of the block printed
 }
 
 func (r *runner) do(ctx context.Context, first string) {
@@ -763,7 +767,7 @@ func (r *runner) walk(ctx context.Context, n *Node, from string, st state, first
 		return
 	}
 	r.tell(Progress{Node: n.ID})
-	st.text = ""
+	st.text, st.log = "", ""
 	step := Step{Node: n.ID, Port: Yes, From: from}
 	if first {
 		step.Note = r.ev.Plate
@@ -785,7 +789,7 @@ func (r *runner) walk(ctx context.Context, n *Node, from string, st state, first
 	}
 	step.Ms = r.e.o.Now().Sub(r.began).Milliseconds()
 	step.Data = r.data(&st)
-	if body := map[string]string{API: st.body, Call: string(r.ev.Body)}[n.Type]; body != "" && !step.Skip {
+	if body := map[string]string{API: st.body, Python: st.body, Call: string(r.ev.Body)}[n.Type]; body != "" && !step.Skip {
 		step.Data["body"] = cut(body, maxBody)
 	}
 	shot := st.picture
@@ -815,7 +819,7 @@ func cut(s string, n int) string {
 func (r *runner) data(st *state) map[string]string {
 	out := map[string]string{}
 	for k, v := range map[string]string{"camera": r.camera, "time": r.ev.At.Local().Format("15:04:05"), "class": r.ev.Class, "rule": r.ev.Rule,
-		"person": st.person, "plate": st.plate, "answer": st.answer, "reply": st.reply, "status": st.status, "data": st.data, "text": st.text} {
+		"person": st.person, "plate": st.plate, "answer": st.answer, "reply": st.reply, "status": st.status, "data": st.data, "text": st.text, "log": st.log} {
 		if v = cut(v, maxValue); v != "" {
 			out[k] = v
 		}
@@ -949,6 +953,8 @@ func (r *runner) block(ctx context.Context, n *Node, st *state) (port, note stri
 		return yn(n.Cfg.holds(v)), cut(v, maxValue), nil
 	case API:
 		return r.api(ctx, n, st)
+	case Python:
+		return r.python(ctx, n, st)
 	case Hours:
 		return yn(within(c.From, c.To, r.e.o.Now())), "", nil
 	case List:

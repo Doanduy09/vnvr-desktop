@@ -52,6 +52,7 @@
       <ul>{#each words as w (w)}<li>{w}</li>{/each}</ul>
       <p class="fg-muted">{t('Read it once more: take out names, phone numbers and addresses before sharing.')}</p></div>
   {/if}
+  {#if flow?.nodes.some((n) => n.type === 'python')}<div class="vn-banner vn-banner--warn"><div>{t('The Python code goes along word for word. Take passwords and keys out of it first.')}</div></div>{/if}
   {#if error}<div class="vn-banner vn-banner--danger" role="alert"><div>{error}</div></div>{/if}
   {#snippet footer()}
     <button class="vn-btn" onclick={() => void copy()}><Copy />{t('Copy as text')}</button>

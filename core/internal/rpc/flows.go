@@ -27,6 +27,11 @@ const (
 	MethodFlowsCalls    = "flows.calls"
 	MethodFlowsCallsSet = "flows.calls.set"
 
+	MethodPythonGet     = "python.get"
+	MethodPythonAgree   = "python.agree"
+	MethodPythonInstall = "python.install"
+	MethodPythonTry     = "python.try"
+
 	// NotifyFlows carries FlowsChanged after a run or a change.
 	NotifyFlows = "flows.changed"
 	// NotifyFlowsProgress carries a flows.Progress for each block that begins
@@ -53,7 +58,7 @@ type FlowState struct {
 	Problems []flows.Problem `json:"problems"`
 	Needs    []FlowNeed      `json:"needs"`
 	// Sends lists where pictures or messages leave this computer to:
-	// "ask", "zalo", "tele", "hook", "http", "speak"; "call" where others may start it from outside.
+	// "ask", "zalo", "tele", "hook", "http", "speak"; "python" when code of the user runs; "call" where others may start it from outside.
 	Sends   []string   `json:"sends"`
 	LastRun *flows.Run `json:"lastRun,omitempty"`
 }
@@ -187,6 +192,40 @@ type FlowsSendResult struct {
 	Ms       int64  `json:"ms"`
 	SentURL  string `json:"sentUrl"`
 	SentBody string `json:"sentBody,omitempty"`
+}
+
+// PythonParams is a Python block. Accept: the user agreed to the download
+// (python.install), or read the code and answers for it (python.agree).
+type PythonParams struct {
+	Cfg    flows.Cfg `json:"cfg"`
+	Accept bool      `json:"accept,omitempty"`
+}
+
+// PythonResult says whether Python is here, and the packages of a block.
+type PythonResult struct {
+	Supported bool `json:"supported"` // on this system
+	Installed bool `json:"installed"`
+	Ready     bool `json:"ready"` // with the packages
+	// Agreed: the user has said yes to this very code. Without it, it never runs.
+	Agreed  bool   `json:"agreed"`
+	Version string `json:"version"`
+	Size    int64  `json:"size"` // of the download of Python
+	// State is "python" or "packages" while installing, "failed" with Error,
+	// or empty.
+	State    string `json:"state,omitempty"`
+	Received int64  `json:"received,omitempty"`
+	Total    int64  `json:"total,omitempty"`
+	Error    string `json:"error,omitempty"`
+	Detail   string `json:"detail,omitempty"`
+}
+
+// PythonTryResult is what the code of a block (FlowsSendParams) returned, as
+// JSON, or what went wrong. Log is what it printed.
+type PythonTryResult struct {
+	Result string `json:"result,omitempty"`
+	Log    string `json:"log,omitempty"`
+	Error  string `json:"error,omitempty"`
+	Ms     int64  `json:"ms"`
 }
 
 type FlowsStopParams struct {

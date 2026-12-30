@@ -49,6 +49,7 @@
       <span>{t('{count, plural, one {# block} other {# blocks}}', { count: flow.nodes.length })}</span>
       {#if acts.length}<span>{t('What it does:')}</span><ul>{#each acts as a (a)}<li>{a}</li>{/each}</ul>{/if}
     </div>
+    {#if flow.nodes.some((n) => n.type === 'python')}<div class="vn-banner vn-banner--warn"><TriangleAlert /><div>{t('This scenario brings Python code from somebody else. It does not run until you have read it in its block and confirmed it. If you do not understand it, do not confirm it.')}</div></div>{/if}
     <p>{t('It opens as a drawing that is off. Look through each block, choose your cameras, AI provider and chats, then try it. Nothing runs until you save it and turn it on.')}</p>
   {/if}
   {#snippet footer()}

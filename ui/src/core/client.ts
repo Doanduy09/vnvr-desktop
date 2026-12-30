@@ -6,6 +6,8 @@ import {
   type FlowCalls,
   type FlowCfg,
   type FlowSent,
+  type PythonState,
+  type PythonTried,
   type FlowCam,
   type FlowProgress,
   type FlowRun,
@@ -1021,6 +1023,20 @@ export class CoreClient {
   /** Runs it once now, for real, on or off; accept: the user agreed to what it sends out; assume: a detection counts as seen without looking. The id of the run. */
   async runFlow(flow: Flow, event: string, cam: FlowCam | undefined, plate: string, accept: boolean, assume = false, data = ''): Promise<number> {
     return (await this.call('flows.run', { flow, event, cam, plate, data, accept, assume })).run;
+  }
+  python(cfg: FlowCfg): Promise<PythonState> {
+    return this.call('python.get', { cfg });
+  }
+  /** The user has read this code and answers for it. */
+  agreePython(cfg: FlowCfg): Promise<PythonState> {
+    return this.call('python.agree', { cfg, accept: true });
+  }
+  /** Downloads Python and the packages of the block. */
+  installPython(cfg: FlowCfg): Promise<PythonState> {
+    return this.call('python.install', { cfg, accept: true });
+  }
+  tryPython(cfg: FlowCfg, values: Record<string, string>, cam?: FlowCam): Promise<PythonTried> {
+    return this.call('python.try', { cfg, values, cam, accept: true });
   }
   /** Agents and smart homes that may connect. */
   mcp(): Promise<McpState> {

@@ -59,6 +59,7 @@ import (
 	"github.com/vnvr-app/vnvr-desktop/core/internal/notify"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/phonecam"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/pictures"
+	"github.com/vnvr-app/vnvr-desktop/core/internal/pybox"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/recorder"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/rpc"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/rtspscale"
@@ -221,6 +222,7 @@ func run(ctx context.Context, c config, log *slog.Logger) error {
 	deps := app.Deps{Vault: v, Store: st, Logger: log, MediaDir: c.MediaDir, EventDir: eventDir, Version: version}
 	deps.SiteDir = filepath.Join(c.DataDir, "site")
 	deps.CallDir = filepath.Join(c.DataDir, "calls")
+	deps.Python = &pybox.Box{Dir: filepath.Join(c.DataDir, "python")}
 	setDebug := func(on bool) {
 		if on {
 			logLevel.Set(min(slog.LevelDebug, c.LogLevel))
