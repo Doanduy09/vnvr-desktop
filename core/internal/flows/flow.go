@@ -13,6 +13,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/vnvr-app/vnvr-desktop/core/internal/speech"
+
+	"github.com/vnvr-app/vnvr-desktop/core/internal/pybox"
 )
 
 // Limits.
@@ -176,6 +178,8 @@ type Cfg struct {
 	Packages []string `json:"packages,omitempty"`
 	Internet bool     `json:"internet,omitempty"`
 	Hosts    []string `json:"hosts,omitempty"`
+	// Repo is a project from GitHub that Code can import from.
+	Repo *pybox.Repo `json:"repo,omitempty"`
 	// Cond: Left names a token whose value is compared with Value; with reply
 	// and data, Pick is the part of it.
 	Left  string `json:"left,omitempty"`

@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/vnvr-app/vnvr-desktop/core/internal/pybox"
 )
 
 func TestPython(t *testing.T) {
@@ -40,6 +42,14 @@ func TestPython(t *testing.T) {
 		if c.CodeID() == a.CodeID() {
 			t.Errorf("does not ask for %v", c)
 		}
+	}
+	// Another state of a project is other code; its branch is only a name.
+	r := pybox.Repo{Name: "an/news", Commit: strings.Repeat("a", 40), Sum: strings.Repeat("b", 64)}
+	other, named := r, r
+	other.Sum, named.Ref = strings.Repeat("c", 64), "dev"
+	with := func(r pybox.Repo) string { return (&Cfg{Code: "x", Packages: a.Packages, Repo: &r}).CodeID() }
+	if with(r) == a.CodeID() || with(r) == with(other) || with(r) != with(named) {
+		t.Error("project")
 	}
 	// Numbers and lists of an answer keep their type.
 	c := Cfg{Fields: []Pair{{"a", " {reply.n} "}, {"b", "{reply.l}"}, {"c", "n={reply.n}"}}}

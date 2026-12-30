@@ -77,13 +77,13 @@ func (a *App) StartFlows(ctx context.Context, say *speech.Speaker) (stop func())
 			a.log.Warn("flows: saved scenarios unreadable", "err", err)
 		}
 		if err == nil && h.py != nil {
-			keys := []string{}
+			blocks := map[string]*pybox.Repo{}
 			for _, f := range l {
 				for _, n := range f.Nodes {
-					keys = append(keys, n.Cfg.Key)
+					blocks[n.Cfg.Key] = n.Cfg.Repo
 				}
 			}
-			h.py.Keep(keys)
+			h.py.Keep(blocks)
 		}
 		for _, f := range l {
 			if err := f.Normalize(); err != nil { // of a newer version: kept, but off
@@ -129,6 +129,8 @@ func (a *App) registerFlows(s *rpc.Server) {
 	s.Handle(rpc.MethodPythonAgree, a.pythonAgree)
 	s.Handle(rpc.MethodPythonInstall, a.pythonInstall)
 	s.Handle(rpc.MethodPythonTry, a.pythonTry)
+	s.Handle(rpc.MethodPythonRepo, a.pythonRepo)
+	s.Handle(rpc.MethodPythonFiles, a.pythonFiles)
 	s.Handle(rpc.MethodSpeechGet, a.speechGet)
 	s.Handle(rpc.MethodSpeechSet, a.speechSet)
 	s.Handle(rpc.MethodSpeechKeySet, a.speechKeySet)
@@ -739,7 +741,7 @@ func (a *App) allowFlow(ctx context.Context, x *rpc.Session, method string, f fl
 			if !h.agreed(ctx, n.Cfg) {
 				return invalid(errNotAgreed.Error())
 			}
-			if !h.py.Ready(n.Cfg.Key, n.Cfg.Packages) {
+			if !h.py.Ready(n.Cfg.Key, n.Cfg.Packages, n.Cfg.Repo) {
 				return invalid(pybox.ErrMissing.Error())
 			}
 		}

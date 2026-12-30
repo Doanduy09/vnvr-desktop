@@ -100,6 +100,7 @@ type Box struct {
 	target *target                      // tests
 	allow  func(network, a string) bool // tests: instead of public
 	hosts  []string                     // tests: instead of PyPI's
+	repos  string                       // tests: instead of GitHub
 
 	slotsOnce sync.Once
 	slots     chan struct{}
@@ -108,6 +109,7 @@ type Box struct {
 	busy     bool
 	progress Progress
 	proved   bool
+	checked  map[string]bool // projects whose files were right since the start
 }
 
 // Progress of an installation.
@@ -127,6 +129,7 @@ type Job struct {
 	Picture  []byte
 	Internet bool
 	Hosts    []string // the only sites, with all under them; "*": any
+	Repo     *Repo    // the project Code uses
 }
 
 // Result of a run. Log is what the code printed, its end when long.
@@ -205,8 +208,13 @@ func exists(p string) bool { _, err := os.Stat(p); return err == nil }
 
 // Installed reports whether Python is here, Ready whether the packages are too.
 func (b *Box) Installed() bool { return b.Supported() && exists(b.python()) }
-func (b *Box) Ready(key string, packages []string) bool {
-	return b.Installed() && (len(packages) == 0 || exists(b.env(key, packages)))
+func (b *Box) Ready(key string, packages []string, r *Repo) bool {
+	return b.Installed() && (len(packages) == 0 || exists(b.env(key, packages))) && b.Has(key, r)
+}
+
+// Has reports whether the files of a project are here.
+func (b *Box) Has(key string, r *Repo) bool {
+	return r == nil || r.Valid() && exists(b.repoDir(key, r))
 }
 
 // Progress of the installation under way, or how the last one failed.
@@ -224,7 +232,7 @@ func (b *Box) at(p Progress) {
 
 // Install fetches what is missing, in the background. False: another
 // installation is under way.
-func (b *Box) Install(ctx context.Context, key string, packages []string, done func(error)) bool {
+func (b *Box) Install(ctx context.Context, key string, packages []string, r *Repo, done func(error)) bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.busy {
@@ -232,7 +240,7 @@ func (b *Box) Install(ctx context.Context, key string, packages []string, done f
 	}
 	b.busy, b.progress = true, Progress{State: "python"}
 	go func() {
-		err := b.install(ctx, key, packages)
+		err := b.install(ctx, key, packages, r)
 		b.mu.Lock()
 		b.busy, b.progress = false, Progress{}
 		if err != nil {
@@ -246,7 +254,7 @@ func (b *Box) Install(ctx context.Context, key string, packages []string, done f
 	return true
 }
 
-func (b *Box) install(ctx context.Context, key string, packages []string) error {
+func (b *Box) install(ctx context.Context, key string, packages []string, r *Repo) error {
 	if !b.Supported() {
 		return ErrSystem
 	}
@@ -258,10 +266,18 @@ func (b *Box) install(ctx context.Context, key string, packages []string) error 
 			return err
 		}
 	}
-	if b.Ready(key, packages) {
+	b.at(Progress{State: "packages"})
+	if r != nil && !r.Valid() {
+		return ErrRepoLink
+	}
+	if r != nil && (!exists(b.repoDir(key, r)) || !b.whole(key, r)) {
+		if err := b.again(ctx, key, r); err != nil {
+			return err
+		}
+	}
+	if b.Ready(key, packages, r) {
 		return nil
 	}
-	b.at(Progress{State: "packages"})
 	if err := b.proven(ctx); err != nil {
 		return err
 	}
@@ -321,8 +337,11 @@ func (b *Box) Run(ctx context.Context, j Job) (Result, error) {
 	if !b.Supported() {
 		return Result{}, ErrSystem
 	}
-	if !ValidKey(j.Key) || !b.Ready(j.Key, j.Packages) {
+	if !ValidKey(j.Key) || !b.Ready(j.Key, j.Packages, j.Repo) {
 		return Result{}, ErrMissing
+	}
+	if j.Repo != nil && !b.whole(j.Key, j.Repo) {
+		return Result{}, ErrRepoChanged
 	}
 	b.slotsOnce.Do(func() { b.slots = make(chan struct{}, atOnce) })
 	select {
@@ -347,20 +366,26 @@ func (b *Box) run(ctx context.Context, j Job) (Result, error) {
 	if err := os.MkdirAll(files, 0o700); err != nil {
 		return Result{}, err
 	}
-	env := ""
+	env, read, project := "", []string(nil), []string{}
 	if len(j.Packages) > 0 {
 		env = b.env(j.Key, j.Packages)
+		read = append(read, env)
+	}
+	repo := ""
+	if j.Repo != nil {
+		repo = filepath.Join(b.repoDir(j.Key, j.Repo), "files")
+		project = b.roots(j.Key, j.Repo)
 	}
 	if j.Data == nil {
 		j.Data = map[string]any{}
 	}
-	in, err := json.Marshal(map[string]any{"code": j.Code, "data": j.Data, "picture": base64.StdEncoding.EncodeToString(j.Picture), "env": env})
+	in, err := json.Marshal(map[string]any{"code": j.Code, "data": j.Data, "picture": base64.StdEncoding.EncodeToString(j.Picture), "env": env, "project": project})
 	if err != nil {
 		return Result{}, err
 	}
 	var log tail
 	out := head{most: maxAnswer}
-	err = b.start(ctx, spec{args: []string{"-I", "-B", "-c", boot}, in: in, write: files, read: env, net: j.Internet, hosts: only(j.Hosts), log: &log, stdout: &out, folder: maxFolder})
+	err = b.start(ctx, spec{args: []string{"-I", "-B", "-c", boot}, in: in, write: files, read: read, source: repo, net: j.Internet, hosts: only(j.Hosts), log: &log, stdout: &out, folder: maxFolder})
 	r := Result{Log: log.String()}
 	switch {
 	case ctx.Err() != nil:
@@ -389,8 +414,9 @@ func (b *Box) run(ctx context.Context, j Job) (Result, error) {
 type spec struct {
 	args   []string
 	in     []byte
-	write  string // the one folder it may write in, and where it starts
-	read   string // its packages
+	write  string   // the one folder it may write in, and where it starts
+	read   []string // its packages
+	source string   // its project: read, but never loaded as machine code
 	net    bool
 	hosts  []string // the only ones, when not nil
 	log    io.Writer
@@ -507,12 +533,25 @@ func (b *Box) proven(ctx context.Context) error {
 	return nil
 }
 
-// Keep removes the folders of blocks that are in no scenario any more.
-func (b *Box) Keep(keys []string) {
+// Keep removes the folders of blocks that are in no scenario any more, and the
+// projects a block no longer uses. blocks: its project by the key of a block.
+func (b *Box) Keep(blocks map[string]*Repo) {
 	l, _ := os.ReadDir(filepath.Join(b.Dir, "blocks"))
 	for _, d := range l {
-		if ValidKey(d.Name()) && !slices.Contains(keys, d.Name()) {
+		if !ValidKey(d.Name()) {
+			continue
+		}
+		r, used := blocks[d.Name()]
+		if !used {
 			_ = os.RemoveAll(b.block(d.Name()))
+			continue
+		}
+		old, _ := filepath.Glob(filepath.Join(b.block(d.Name()), "repo-*"))
+		tmp, _ := filepath.Glob(filepath.Join(b.block(d.Name()), "new-*"))
+		for _, p := range append(old, tmp...) {
+			if r == nil || !r.Valid() || p != b.repoDir(d.Name(), r) {
+				_ = os.RemoveAll(p)
+			}
 		}
 	}
 }

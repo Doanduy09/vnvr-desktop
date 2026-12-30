@@ -14,7 +14,7 @@ import (
 )
 
 func pythonJob(c flows.Cfg, data map[string]any, jpg []byte) pybox.Job {
-	return pybox.Job{Key: c.Key, Code: c.Code, Packages: c.Packages, Data: data, Picture: jpg, Internet: c.Internet, Hosts: c.Hosts}
+	return pybox.Job{Key: c.Key, Code: c.Code, Packages: c.Packages, Data: data, Picture: jpg, Internet: c.Internet, Hosts: c.Hosts, Repo: c.Repo}
 }
 
 const pythonKey = "flows.python" // the codes agreed to
@@ -50,7 +50,8 @@ func (h *flowHost) python(ctx context.Context, c flows.Cfg) rpc.PythonResult {
 	p := h.py.Progress()
 	r := rpc.PythonResult{Supported: h.py.Supported(), Version: pybox.Version(), Agreed: h.agreed(ctx, c), State: p.State, Received: p.Received, Total: p.Total}
 	if r.Supported {
-		r.Installed, r.Ready, r.Size = h.py.Installed(), h.py.Ready(c.Key, c.Packages), h.py.Size()
+		r.Installed, r.Ready, r.Size = h.py.Installed(), h.py.Ready(c.Key, c.Packages, c.Repo), h.py.Size()
+		r.NoProject = !h.py.Has(c.Key, c.Repo)
 	}
 	if p.Err != nil {
 		r.Error = p.Err.Error()
@@ -93,7 +94,7 @@ func (a *App) pythonAgree(ctx context.Context, x *rpc.Session, raw json.RawMessa
 		if err := a.d.Store.SetSetting(ctx, pythonKey, string(b)); err != nil {
 			return nil, err
 		}
-		a.audit(ctx, x, "python.agree", id[:12], map[string]any{"packages": p.Cfg.Packages, "internet": p.Cfg.Internet, "sites": p.Cfg.Hosts})
+		a.audit(ctx, x, "python.agree", id[:12], map[string]any{"packages": p.Cfg.Packages, "internet": p.Cfg.Internet, "sites": p.Cfg.Hosts, "project": projectName(p.Cfg.Repo)})
 	}
 	return h.python(ctx, p.Cfg), nil
 }
@@ -111,7 +112,7 @@ func (a *App) pythonInstall(ctx context.Context, x *rpc.Session, raw json.RawMes
 	if !p.Accept {
 		return nil, invalid("Confirm what is downloaded to this computer.")
 	}
-	if !h.py.Install(h.life, c.Key, c.Packages, func(err error) {
+	if !h.py.Install(h.life, c.Key, c.Packages, c.Repo, func(err error) {
 		if err != nil {
 			a.log.Warn("python: not installed", "err", err)
 		}
@@ -158,4 +159,43 @@ func (a *App) pythonTry(ctx context.Context, x *rpc.Session, raw json.RawMessage
 	}
 	a.audit(ctx, x, "python.try", "", map[string]any{"internet": c.Internet, "ok": err == nil})
 	return out, nil
+}
+
+func projectName(r *pybox.Repo) string {
+	if r == nil {
+		return ""
+	}
+	return r.Name + "@" + r.Commit[:12]
+}
+
+// pythonRepo downloads a project from GitHub to look at. Nothing of it runs.
+func (a *App) pythonRepo(ctx context.Context, x *rpc.Session, raw json.RawMessage) (any, error) {
+	var p rpc.PythonRepoParams
+	h, err := a.needFlows(raw, &p)
+	if err != nil {
+		return nil, err
+	}
+	r, err := h.py.Fetch(ctx, p.Key, p.URL)
+	if err != nil {
+		return nil, invalid(err.Error())
+	}
+	a.audit(ctx, x, "python.repo", projectName(&r.Repo), nil)
+	return r, nil
+}
+
+// pythonFiles gives the files of the project a block uses.
+func (a *App) pythonFiles(_ context.Context, _ *rpc.Session, raw json.RawMessage) (any, error) {
+	var p rpc.PythonParams
+	h, err := a.needFlows(raw, &p)
+	if err != nil {
+		return nil, err
+	}
+	if p.Cfg.Repo == nil || p.Cfg.CheckPython() != nil {
+		return nil, invalid("Invalid parameters")
+	}
+	r, err := h.py.Project(p.Cfg.Key, p.Cfg.Repo)
+	if err != nil {
+		return nil, invalid(err.Error())
+	}
+	return r, nil
 }

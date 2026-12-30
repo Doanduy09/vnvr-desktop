@@ -1175,6 +1175,8 @@ export interface Methods {
   'python.get': [{ cfg: FlowCfg }, PythonState];
   'python.agree': [{ cfg: FlowCfg; accept: boolean }, PythonState];
   'python.install': [{ cfg: FlowCfg; accept: boolean }, PythonState];
+  'python.repo': [{ key: string; url: string }, PythonProject];
+  'python.files': [{ cfg: FlowCfg }, PythonProject];
   'python.try': [{ cfg: FlowCfg; values?: Record<string, string>; cam?: FlowCam; accept: boolean }, PythonTried];
   'flows.calls': [{ key?: string }, FlowCalls];
   'mcp.get': [Record<string, never>, McpState];
@@ -2972,6 +2974,8 @@ export interface FlowCfg {
   internet?: boolean;
   /** python: the only sites it may reach; "*": any. */
   hosts?: string[];
+  /** python: a project from GitHub the code can import from. */
+  repo?: PythonRepo;
   /** cond: the value of token left against value. */
   left?: 'data' | 'answer' | 'reply' | 'status' | 'person' | 'plate' | 'camera';
   op?: 'is' | 'not' | 'has' | 'hasnot' | 'more' | 'less' | 'empty' | 'filled';
@@ -3132,6 +3136,8 @@ export interface PythonState {
   installed: boolean;
   /** With the packages of the block. */
   ready: boolean;
+  /** The files of the project are not on this computer. */
+  noProject?: boolean;
   /** The user said yes to this very code. */
   agreed: boolean;
   version: string;
@@ -3142,6 +3148,34 @@ export interface PythonState {
   error?: string;
   /** What the installer said. */
   detail?: string;
+}
+/** One state of a project on GitHub: a commit and the sum of its files. */
+export interface PythonRepo {
+  /** owner/name */
+  name: string;
+  commit: string;
+  sum: string;
+  /** The branch or tag followed; none: the usual branch. */
+  ref?: string;
+  /** The folder used, when not all of it. */
+  dir?: string;
+}
+export interface PythonFile {
+  path: string;
+  size: number;
+  /** When a person can read it. */
+  text?: string;
+  /** Not kept: machine code, compiled Python or a link. */
+  out?: boolean;
+}
+export interface PythonProject {
+  repo: PythonRepo;
+  /** The address named this file. */
+  file?: string;
+  files: PythonFile[];
+  packages?: string[];
+  /** Asked for, but not possible here. */
+  skipped?: string[];
 }
 export interface PythonTried {
   /** JSON. */

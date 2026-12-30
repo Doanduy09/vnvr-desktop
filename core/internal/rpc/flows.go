@@ -31,6 +31,8 @@ const (
 	MethodPythonAgree   = "python.agree"
 	MethodPythonInstall = "python.install"
 	MethodPythonTry     = "python.try"
+	MethodPythonRepo    = "python.repo"
+	MethodPythonFiles   = "python.files"
 
 	// NotifyFlows carries FlowsChanged after a run or a change.
 	NotifyFlows = "flows.changed"
@@ -201,11 +203,20 @@ type PythonParams struct {
 	Accept bool      `json:"accept,omitempty"`
 }
 
+// PythonRepoParams: the address of a project on GitHub, for the block Key. The
+// answer, as that of python.files (PythonParams), is a pybox.Project.
+type PythonRepoParams struct {
+	Key string `json:"key"`
+	URL string `json:"url"`
+}
+
 // PythonResult says whether Python is here, and the packages of a block.
 type PythonResult struct {
 	Supported bool `json:"supported"` // on this system
 	Installed bool `json:"installed"`
-	Ready     bool `json:"ready"` // with the packages
+	Ready     bool `json:"ready"` // with the packages and the project
+	// NoProject: the files of the project from GitHub are not here.
+	NoProject bool `json:"noProject,omitempty"`
 	// Agreed: the user has said yes to this very code. Without it, it never runs.
 	Agreed  bool   `json:"agreed"`
 	Version string `json:"version"`

@@ -71,7 +71,7 @@ Engine.Tick ──────────────────────�
 | `notice` | `text`, `loud` | out | Báo trong app |
 | `hook` | `url`, `text?`, `picture` | out | Webhook `vnvr.scenario` |
 | `http` | `method`, `url`, `query?`, `headers?`, `auth?: bearer\|basic` với `user`, `secret`, `body?: json\|text` (`raw`) hoặc `form\|multi` (`fields`), `picture?`, `pick?`, `selfSigned?` | yes, no | Yêu cầu do người dùng tự đặt; xem mục Gọi API |
-| `python` | `code`, `key`, `fields?`, `picture?`, `internet?` kèm `hosts` (`*`: mọi trang), `packages?` | yes, no | Code của người dùng, chạy trong sandbox; xem mục Chạy Python |
+| `python` | `code`, `key`, `fields?`, `picture?`, `internet?` kèm `hosts` (`*`: mọi trang), `packages?`, `repo?` | yes, no | Code của người dùng, chạy trong sandbox; xem mục Chạy Python |
 | `cond` | `left: data\|answer\|reply\|status\|person\|plate\|camera`, `op: is\|not\|has\|hasnot\|more\|less\|empty\|filled`, `value`, `pick?` (giá trị nào trong `reply` hoặc `data`) | yes, no | So sánh dữ liệu đã có. Không phân biệt hoa thường; `more` và `less` cần số |
 | `mark` | `label` | out | Lưu sự kiện `other` kèm ảnh; sự kiện này không làm kịch bản nào chạy |
 | `speak` | `where: computer\|remote`, `url`, `text`, `volume` %, `voice?`, `rate?` (50–200 %) | out | Loa của máy này, đọc bằng giọng đã chọn (xem mục Giọng đọc), hoặc webhook `vnvr.scenario` có `speak: true` |
@@ -121,9 +121,11 @@ Code định nghĩa hàm `run(data)`. `data` chứa các `fields` (giá trị ch
 
 **Internet (`proxy.go`).** Port nội bộ là proxy dành riêng cho lượt chạy đó, có mật khẩu. Nó chỉ cho HTTP và HTTPS tới `hosts` cùng subdomain, và không bao giờ tới địa chỉ private, loopback hay link-local, xét theo địa chỉ thật sự kết nối tới. Không bật `internet` thì không có proxy. Code bỏ qua cấu hình proxy thì không kết nối được đâu cả.
 
-**Xác nhận.** `python.agree` lưu hash của code, package, `internet`, `hosts` và `picture`; core so lại trước mỗi lượt chạy và mỗi lần chạy thử. Đổi bất kỳ mục nào trong số này thì phải xác nhận lại. Đổi `fields` thì không. Vì vậy kịch bản nhập từ ngoài, hoặc được chạy qua MCP, không thể chạy code mà chưa ai ở đây đọc. Màn hình soạn chỉ ra dấu hiệu đáng ngờ (`ui/src/lib/flows/python.ts`): ký tự ẩn, đoạn mã hoá dài, code tạo ra lúc chạy, nơi chứa dữ liệu riêng, trang chưa được phép. Chúng giúp đọc code và **không chứng minh điều gì**: code không có dấu hiệu nào vẫn có thể độc hại.
+**Xác nhận.** `python.agree` lưu hash của code, package, `internet`, `hosts`, `picture` và project (commit và sum); core so lại trước mỗi lượt chạy và mỗi lần chạy thử. Đổi bất kỳ mục nào trong số này thì phải xác nhận lại. Đổi `fields` thì không. Vì vậy kịch bản nhập từ ngoài, hoặc được chạy qua MCP, không thể chạy code mà chưa ai ở đây đọc. Màn hình soạn chỉ ra dấu hiệu đáng ngờ (`ui/src/lib/flows/python.ts`): ký tự ẩn, đoạn mã hoá dài, code tạo ra lúc chạy, nơi chứa dữ liệu riêng, trang chưa được phép. Chúng giúp đọc code và **không chứng minh điều gì**: code không có dấu hiệu nào vẫn có thể độc hại.
 
 **Cài đặt.** Python lấy từ python-build-standalone khi người dùng bấm, đối chiếu SHA-256 trong `manifest.json`. Package lấy từ pypi.org theo tên, bản dựng sẵn (`--only-binary`), do pip cài bên trong sandbox. VNVR không đánh giá package làm gì.
+
+**Project từ GitHub (`repo.go`).** `repo` là `{name, commit, sum, ref?, dir?}`. `python.repo` nhận URL của project, branch, tag, thư mục hoặc file công khai, tải đúng một commit từ codeload.github.com và hiện các file; chưa chạy gì. Kịch bản lưu commit và SHA-256 của toàn bộ file được giữ. Bản mới chỉ vào khi người dùng chủ động kiểm tra, xem phần thay đổi và xác nhận lại. Liên kết, mã máy, Python đã biên dịch và code không phải UTF-8 bị bỏ qua (`out`), vì không ai đọc được chúng làm gì. Trong sandbox, các file này chỉ đọc được, không sửa được và không nạp được như mã máy; sau mỗi lần khởi động chúng được đối chiếu với sum một lần. `python.install` tải project còn thiếu theo commit và từ chối nếu file khác đi. Thư mục được dùng, cùng `src` bên trong, đứng đầu đường dẫn import. `from vnvr import script` chạy một file như lệnh: `script("cli.py", "arg")` trả về nội dung in ra, dạng giá trị nếu đó là JSON. Script bắt đầu ở thư mục riêng của khối, không phải thư mục project. Package được điền từ `requirements.txt`, nếu không có thì từ `pyproject.toml`. Giới hạn: tải 30 MB, giải nén 100 MB, 6000 file, 2 MB `.py`. Không hỗ trợ project riêng tư, submodule và file LFS.
 
 **Giới hạn.** 60 giây nếu không đặt `limit`, bộ nhớ 1 GB, thư mục 500 MB, kết quả 1 MB, 16 KB cuối của log, 2 khối cùng lúc, 30 package, 30 trang, 50.000 byte code.
 
@@ -151,9 +153,11 @@ Code định nghĩa hàm `run(data)`. `data` chứa các `fields` (giá trị ch
 | `flows.run` | `{flow, event?, cam?, plate?, data?, accept?, assume?}` → `{run}`: chạy một lần ngay trên `cam`, dù kịch bản bật hay tắt, đã lưu hay chưa. Các khối làm việc thật. Khối `see` ngay sau Bắt đầu sẽ nhìn qua camera tối đa 30 giây và dừng lượt chạy nếu không thấy; `assume: true` là coi như đã thấy. Sự kiện khác coi như vừa xảy ra. Bị từ chối ngay nếu AI của camera chưa thể phát hiện thứ đó |
 | `flows.picture` | `{run, node}` → `{jpeg?}`: ảnh mà khối dùng để đi tiếp, rộng tối đa 960; không có khi không còn giữ |
 | `flows.send` | `{cfg, values?, cam?, accept: true}`: gửi thật một lần yêu cầu của khối `http` với dữ liệu mẫu (`reply` và `data` là chuỗi JSON) → `{status, body, cut?, ms, sentUrl, sentBody?}`, kể cả khi trả về 4xx, 5xx |
-| `python.get` | `{cfg}` → `{supported, installed, ready, agreed, version, size, state?, received?, total?, error?, detail?}` |
+| `python.get` | `{cfg}` → `{supported, installed, ready, noProject?, agreed, version, size, state?, received?, total?, error?, detail?}` |
 | `python.agree` | `{cfg, accept: true}`: người dùng đã đọc code này → như trên |
 | `python.install` | `{cfg, accept: true}`: cài Python nếu thiếu, rồi các package, chạy nền → như trên |
+| `python.repo` | `{key, url}`: tải project về để xem → `{repo, file?, files: [{path, size, text?, out?}], packages?, skipped?}` |
+| `python.files` | `{cfg}`: các file của `repo` → như trên |
 | `python.try` | `{cfg, values?, cam?, accept: true}`: chạy một lần code đã xác nhận → `{result?, log?, error?, ms}` |
 | `flows.calls` | `{key?}` → `{port, addresses, open, wanted, error?: "busy", last?: {at, body}}`, `last` là lần gọi gần nhất bằng khoá này từ khi mở; thử mở lại nếu cổng từng bị chiếm |
 | `flows.calls.set` | `{port}` (1024–65535) → như trên |

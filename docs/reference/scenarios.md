@@ -71,7 +71,7 @@ Engine.Tick ──────────────────────�
 | `notice` | `text`, `loud` | out | In the app |
 | `hook` | `url`, `text?`, `picture` | out | `vnvr.scenario` webhook |
 | `http` | `method`, `url`, `query?`, `headers?`, `auth?: bearer\|basic` with `user`, `secret`, `body?: json\|text` (`raw`) or `form\|multi` (`fields`), `picture?`, `pick?`, `selfSigned?` | yes, no | A request of the user's own making; see Calling an API |
-| `python` | `code`, `key`, `fields?`, `picture?`, `internet?` with `hosts` (`*`: any), `packages?` | yes, no | The user's own code in a sandbox; see Running Python |
+| `python` | `code`, `key`, `fields?`, `picture?`, `internet?` with `hosts` (`*`: any), `packages?`, `repo?` | yes, no | The user's own code in a sandbox; see Running Python |
 | `cond` | `left: data\|answer\|reply\|status\|person\|plate\|camera`, `op: is\|not\|has\|hasnot\|more\|less\|empty\|filled`, `value`, `pick?` (which value of `reply` or `data`) | yes, no | Compares what is known so far. Letter case does not count; `more` and `less` need numbers |
 | `mark` | `label` | out | Stores an `other` event with the picture; it never starts a scenario |
 | `speak` | `where: computer\|remote`, `url`, `text`, `volume` %, `voice?`, `rate?` (50–200 %) | out | This computer's speakers, read by the voice chosen (see Voices), or a `vnvr.scenario` webhook with `speak: true` |
@@ -121,9 +121,11 @@ The code defines `run(data)`. `data` holds the `fields` (a value that is one tok
 
 **Internet (`proxy.go`).** The local port is a proxy for that one run, with a password. It lets HTTP and HTTPS through to `hosts` and their subdomains only, and never to a private, loopback or link-local address, judged by the address really connected to. Without `internet` there is no proxy. Code that ignores the proxy settings reaches nothing.
 
-**Consent.** `python.agree` stores a hash of code, packages, `internet`, `hosts` and `picture`; the core compares it before every run and every try. Any change to these asks again. Changing `fields` does not. An imported scenario, or one started over MCP, therefore runs no code nobody here has read. The editor points at suspicious signs (`ui/src/lib/flows/python.ts`): hidden characters, long encoded text, code made at run time, private places, sites not allowed. They help reading and **prove nothing**: code without a sign can still be harmful.
+**Consent.** `python.agree` stores a hash of code, packages, `internet`, `hosts`, `picture` and the project (commit and sum); the core compares it before every run and every try. Any change to these asks again. Changing `fields` does not. An imported scenario, or one started over MCP, therefore runs no code nobody here has read. The editor points at suspicious signs (`ui/src/lib/flows/python.ts`): hidden characters, long encoded text, code made at run time, private places, sites not allowed. They help reading and **prove nothing**: code without a sign can still be harmful.
 
 **Installing.** Python comes from python-build-standalone on the user's click, checked against the SHA-256 in `manifest.json`. Packages come from pypi.org by name, ready-made (`--only-binary`), installed by pip inside the sandbox. VNVR does not judge what a package does.
+
+**A project from GitHub (`repo.go`).** `repo` is `{name, commit, sum, ref?, dir?}`. `python.repo` takes the address of a public project, branch, tag, folder or file, downloads that one commit from codeload.github.com and shows the files; nothing runs. The scenario keeps the commit and the SHA-256 of all files kept. A new state comes in only when the user looks for it, sees what changed and confirms again. Links, machine code, compiled Python and code that is not UTF-8 are left out (`out`), since nobody could read what they do. In the sandbox the files can be read, not changed, and not loaded as machine code; they are checked against the sum once after each start. `python.install` gets a missing project by its commit and refuses other files. The folder used, and `src` in it, come first on the import path. `from vnvr import script` runs a file as a command: `script("cli.py", "arg")` gives what it printed, as a value when that is JSON. A script starts in the block's own folder, not in that of the project. `requirements.txt`, else `pyproject.toml`, fills in the packages. Limits: 30 MB download, 100 MB unpacked, 6000 files, 2 MB of `.py`. No private projects, submodules or LFS files.
 
 **Limits.** 60 s unless `limit` is set, 1 GB memory, 500 MB folder, 1 MB result, the last 16 KB of the log, 2 at once, 30 packages, 30 sites, 50,000 bytes of code.
 
@@ -151,9 +153,11 @@ The code defines `run(data)`. `data` holds the `fields` (a value that is one tok
 | `flows.run` | `{flow, event?, cam?, plate?, data?, accept?, assume?}` → `{run}`: runs it once now on `cam`, on or off, saved or not. The blocks do their work for real. A `see` right after Start looks through the camera for up to 30 s and ends the run when it does not see the thing; `assume: true` takes it as seen. Any other event counts as having just happened. Refused at once when the camera's AI cannot see the thing |
 | `flows.picture` | `{run, node}` → `{jpeg?}`: the picture the block went on with, at most 960 wide; none when no longer kept |
 | `flows.send` | `{cfg, values?, cam?, accept: true}`: sends the request of an `http` block once, for real, with sample values by token (`reply` and `data` as JSON text) → `{status, body, cut?, ms, sentUrl, sentBody?}`, also for a 4xx or 5xx |
-| `python.get` | `{cfg}` → `{supported, installed, ready, agreed, version, size, state?, received?, total?, error?, detail?}` |
+| `python.get` | `{cfg}` → `{supported, installed, ready, noProject?, agreed, version, size, state?, received?, total?, error?, detail?}` |
 | `python.agree` | `{cfg, accept: true}`: the user has read this code → the same |
 | `python.install` | `{cfg, accept: true}`: Python when missing, then the packages, in the background → the same |
+| `python.repo` | `{key, url}`: downloads a project to look at → `{repo, file?, files: [{path, size, text?, out?}], packages?, skipped?}` |
+| `python.files` | `{cfg}`: the files of its `repo` → the same |
 | `python.try` | `{cfg, values?, cam?, accept: true}`: runs agreed code once → `{result?, log?, error?, ms}` |
 | `flows.calls` | `{key?}` → `{port, addresses, open, wanted, error?: "busy", last?: {at, body}}`, `last` being the last call with this key since the start; tries again when the port was taken |
 | `flows.calls.set` | `{port}` (1024–65535) → the same |

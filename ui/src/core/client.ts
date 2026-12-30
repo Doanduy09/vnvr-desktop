@@ -6,6 +6,7 @@ import {
   type FlowCalls,
   type FlowCfg,
   type FlowSent,
+  type PythonProject,
   type PythonState,
   type PythonTried,
   type FlowCam,
@@ -1034,6 +1035,13 @@ export class CoreClient {
   /** Downloads Python and the packages of the block. */
   installPython(cfg: FlowCfg): Promise<PythonState> {
     return this.call('python.install', { cfg, accept: true });
+  }
+  /** Downloads a project from GitHub to look at; nothing of it runs. */
+  fetchPython(key: string, url: string): Promise<PythonProject> {
+    return this.call('python.repo', { key, url });
+  }
+  pythonFiles(cfg: FlowCfg): Promise<PythonProject> {
+    return this.call('python.files', { cfg });
   }
   tryPython(cfg: FlowCfg, values: Record<string, string>, cam?: FlowCam): Promise<PythonTried> {
     return this.call('python.try', { cfg, values, cam, accept: true });

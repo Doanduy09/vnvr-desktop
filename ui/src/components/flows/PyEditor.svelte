@@ -46,7 +46,7 @@
 </div>
 
 <style>
-  .py { display: flex; max-height: 420px; overflow: auto; border: 1px solid var(--line-200); border-radius: var(--radius-md); background: var(--bg-100); }
+  .py { display: flex; flex: none; max-height: 420px; overflow: auto; border: 1px solid var(--line-200); border-radius: var(--radius-md); background: var(--bg-100); }
   .py:focus-within { border-color: var(--brand); }
   .py--ro { max-height: 300px; }
   pre, textarea { margin: 0; padding: 10px; border: 0; font-family: var(--font-mono); font-size: 12px; line-height: 19px; letter-spacing: 0; tab-size: 4; white-space: pre; font-variant-ligatures: none; }

@@ -30,8 +30,11 @@ func (b *Box) boxed(ctx context.Context, s spec, port int) (*exec.Cmd, error) {
 	home, write := real(b.Home()), real(s.write)
 	py := real(b.python())
 	read := []string{home, write}
-	if s.read != "" {
-		read = append(read, real(s.read))
+	for _, d := range s.read {
+		read = append(read, real(d))
+	}
+	if s.source != "" {
+		read = append(read, real(s.source))
 	}
 	var p strings.Builder
 	p.WriteString(`(version 1)
@@ -54,6 +57,9 @@ func (b *Box) boxed(ctx context.Context, s spec, port int) (*exec.Cmd, error) {
 	fmt.Fprintf(&p, "(allow file-write* (subpath %s))\n", quote(write))
 	// What the code downloads or writes cannot be loaded as machine code.
 	fmt.Fprintf(&p, "(deny file-map-executable (subpath %s))\n", quote(write))
+	if s.source != "" {
+		fmt.Fprintf(&p, "(deny file-map-executable (subpath %s))\n", quote(real(s.source)))
+	}
 	if port > 0 {
 		fmt.Fprintf(&p, "(allow network-outbound (remote tcp \"localhost:%d\"))\n", port)
 	}

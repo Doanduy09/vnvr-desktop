@@ -1,7 +1,7 @@
 // The code of a Python block: colours, what the core takes, and what in it a
 // person should look at before saying yes. The signs help reading; the sandbox
 // of the core is what keeps the code away from everything.
-import type { FlowCfg } from '../../core/types.ts';
+import type { FlowCfg, PythonFile } from '../../core/types.ts';
 
 export const MAX_CODE = 50000;
 /** As in the core (pybox): a name with versions, no address or option. */
@@ -38,6 +38,8 @@ export interface PyFound {
   sign: PySign;
   /** Lines from 1, the first few. */
   lines: number[];
+  /** Places in the files of a project, the first few: "news/top.py:12". */
+  places?: string[];
   what?: string[];
 }
 const SIGNS: [PySign, RegExp][] = [
@@ -52,17 +54,22 @@ const SIGNS: [PySign, RegExp][] = [
 export const sitesIn = (code: string) => [...new Set([...code.matchAll(/https?:\/\/([a-z0-9.-]+\.[a-z]{2,})/gi)].map((m) => m[1]!.toLowerCase()))];
 export const allows = (hosts: readonly string[], site: string) => hosts.some((h) => h === '*' || site === h || site.endsWith(`.${h}`));
 
-/** What a person should look at, the gravest first. */
-export function look(c: FlowCfg): PyFound[] {
+/** What a person should look at, the gravest first. files: those of its project. */
+export function look(c: FlowCfg, files: readonly PythonFile[] = []): PyFound[] {
   const code = c.code ?? '', lines = code.split('\n'), out: PyFound[] = [];
   for (const [sign, re] of SIGNS) {
     const l = lines.flatMap((s, i) => (re.test(s) ? [i + 1] : []));
-    if (l.length) out.push({ sign, lines: l.slice(0, 5) });
+    const places: string[] = [];
+    for (const f of files) {
+      if (!f.path.endsWith('.py') || !f.text || !re.test(f.text)) continue;
+      f.text.split('\n').forEach((s, i) => places.length < 6 && re.test(s) && places.push(`${f.path}:${i + 1}`));
+    }
+    if (l.length || places.length) out.push({ sign, lines: l.slice(0, 5), ...(places.length ? { places } : {}) });
   }
   if (!c.internet) return out;
   if (c.hosts?.includes('*')) out.push({ sign: 'any_site', lines: [] });
   else {
-    const other = sitesIn(code).filter((x) => !allows(c.hosts ?? [], x));
+    const other = [...new Set([code, ...files.filter((f) => f.path.endsWith('.py')).map((f) => f.text ?? '')].flatMap(sitesIn))].filter((x) => !allows(c.hosts ?? [], x));
     if (other.length) out.push({ sign: 'sites', lines: [], what: other.slice(0, 8) });
   }
   if (c.picture) out.push({ sign: 'picture', lines: [] });

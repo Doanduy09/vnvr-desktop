@@ -4,6 +4,7 @@
 // from a stranger cannot make a scenario send pictures to an address of theirs.
 import type { Flow, FlowCfg, FlowNode, FlowNodeType } from '../../core/types.ts';
 import { newKey } from './call.ts';
+import { goodRepo } from './project.ts';
 import { HOST, MAX_CODE, PACKAGE } from './python.ts';
 import { MAX_SECS } from './numbers.ts';
 import { MAX_EDGES, MAX_NODES, SHAPES, connect, emptyFlow, newId, nodeOf } from './graph.ts';
@@ -48,7 +49,7 @@ const FIELDS: Record<FlowNodeType, Partial<Record<keyof FlowCfg, Check>>> = {
   // The rest of a request may hold keys, so whoever gets the file writes it anew.
   http: { method: one('GET', 'POST', 'PUT', 'PATCH', 'DELETE'), body: one('json', 'form', 'multi', 'text'), selfSigned: flag, pick: text, picture: flag, ...tries },
   // The code goes along to be read; it runs nowhere before a person there says yes to it.
-  python: { code: (v) => typeof v === 'string' && v.length <= MAX_CODE, packages: words(PACKAGE), internet: flag, hosts: words(HOST), fields: inputs, picture: flag, ...tries },
+  python: { code: (v) => typeof v === 'string' && v.length <= MAX_CODE, packages: words(PACKAGE), internet: flag, hosts: words(HOST), repo: goodRepo, fields: inputs, picture: flag, ...tries },
   cond: { left: one('data', 'answer', 'reply', 'status', 'person', 'plate', 'camera'), op: one('is', 'not', 'has', 'hasnot', 'more', 'less', 'empty', 'filled'), value: text, pick: text },
   mark: { label: text },
   speak: { where: one('computer', 'remote'), text, volume: whole(1, 100), rate: whole(50, 200), voice: (v) => typeof v === 'string' && /^(computer|(google|azure):[a-z]{2,3}-[A-Za-z0-9-]{2,90})$/.test(v), ...tries },

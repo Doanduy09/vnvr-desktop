@@ -7,7 +7,7 @@ import { templates } from '../../lib/flows/templates.ts';
 import { t } from '../../lib/i18n.svelte.ts';
 import { RpcError } from '../client.ts';
 import { drawScene } from './plates.ts';
-import { ErrorCode, type AIChannelConfig, type AICloudService, type AIDetector, type Flow, type FlowCalls, type FlowCfg, type FlowSent, type FlowNeed, type FlowRun, type FlowState, type FlowStep, type FlowsList, type Notification, type PythonState, type PythonTried, type SpeechSettings, type SpeechVoice } from '../types.ts';
+import { ErrorCode, type AIChannelConfig, type AICloudService, type AIDetector, type Flow, type FlowCalls, type FlowCfg, type FlowSent, type FlowNeed, type FlowRun, type FlowState, type FlowStep, type FlowsList, type Notification, type PythonProject, type PythonState, type PythonTried, type SpeechSettings, type SpeechVoice } from '../types.ts';
 
 export interface MockFlowsDeps {
   emit: (n: Notification) => void;
@@ -37,13 +37,29 @@ const VOICES: SpeechVoice[] = [
 ];
 
 const PYTHON = '{"ok":true,"temperature":31.5,"items":[{"name":"A1","left":3}]}';
-const codeId = (c: FlowCfg) => JSON.stringify([c.code, [...(c.packages ?? [])].sort(), !!c.internet, c.internet ? c.hosts : [], !!c.picture]);
+const codeId = (c: FlowCfg) => JSON.stringify([c.code, [...(c.packages ?? [])].sort(), !!c.internet, c.internet ? c.hosts : [], !!c.picture, c.repo?.sum]);
+
+/** A made-up project; the second time it is asked for, it has moved on. */
+const project = (name: string, step: number): PythonProject => ({
+  repo: { name, commit: (step ? 'b81f0c2e' : '4d7a91e3').padEnd(40, '0'), sum: (step ? 'b' : 'a').repeat(64) },
+  files: [
+    { path: 'README.md', size: 96, text: '# weather-text\n\nTurns a forecast into one short sentence.\n' },
+    { path: 'requirements.txt', size: 18, text: step ? 'requests\nrich\n' : 'requests\n' },
+    { path: 'weather/__init__.py', size: 34, text: 'from .forecast import forecast\n' },
+    { path: 'weather/forecast.py', size: 412, text: `import requests\n\nURL = "https://api.example.com/forecast"\n\n\ndef forecast(city: str, days: int = 1) -> dict:\n    """The weather of a city."""\n    r = requests.get(URL, params={"q": city, "days": days}, timeout=${step ? 20 : 10})\n    r.raise_for_status()\n    return r.json()\n${step ? '\n\ndef warn(city: str) -> bool:\n    return forecast(city)["rain"] > 50\n' : ''}` },
+    { path: 'cli.py', size: 210, text: 'import subprocess\nimport sys\n\nfrom weather import forecast\n\nif __name__ == "__main__":\n    subprocess.run(["clear"])\n    print(forecast(sys.argv[1]))\n' },
+    { path: 'logo.png', size: 48211 },
+    { path: 'weather/fast.so', size: 90112, out: true },
+  ],
+  packages: step ? ['requests', 'rich'] : ['requests'],
+});
 
 export class MockFlows {
   private list: Flow[] = [];
   private runs = new Map<string, FlowRun[]>();
   private seq = 0;
   private pyIn = false;
+  private fetched = 0;
   private py: Pick<PythonState, 'state' | 'received' | 'total' | 'error'> = {};
   private agreed = new Set<string>();
   private packed = new Set<string>();
@@ -126,6 +142,14 @@ export class MockFlows {
         })();
         return this.python(p.cfg);
       },
+      'python.repo': async (p: { url: string }) => {
+        await d.slow(900);
+        const name = /^(?:https?:\/\/)?(?:github\.com\/)?([\w-]+\/[\w.-]+)/.exec(p.url.trim())?.[1];
+        if (!name) throw bad('This is not the address of a project on github.com.');
+        if (name.includes('none')) throw bad('GitHub does not have this project, branch or folder, or it is private.');
+        return project(name, this.fetched++ ? 1 : 0);
+      },
+      'python.files': (p: { cfg: FlowCfg }) => project(p.cfg.repo!.name, p.cfg.repo!.sum.startsWith('b') ? 1 : 0),
       'python.try': async (p: { cfg: FlowCfg; values?: Record<string, string> }): Promise<PythonTried> => {
         if (!this.agreed.has(codeId(p.cfg))) throw bad('Nobody has confirmed this Python code yet. Open the block, read the code and confirm it.');
         await d.slow(600);

@@ -20,6 +20,9 @@ func (c *Cfg) checkPython() error {
 	if !pybox.ValidKey(c.Key) {
 		return bad("key")
 	}
+	if c.Repo != nil && !c.Repo.Valid() {
+		return bad("project")
+	}
 	for _, p := range c.Fields {
 		if len(p.Name) > 200 || len(p.Value) > 8192 {
 			return bad("value too long")
@@ -41,15 +44,19 @@ func (c *Cfg) checkPython() error {
 // CheckPython checks the settings of a Python block on its own.
 func (c *Cfg) CheckPython() error { return c.check(Python) }
 
-// CodeID stands for what the user agrees to: the code, its packages, where it
-// may go and whether it gets pictures. A change of any needs a new yes.
+// CodeID stands for what the user agrees to: the code, its packages and
+// project, where it may go and whether it gets pictures. A change of any needs a new yes.
 func (c *Cfg) CodeID() string {
 	sorted := func(l []string) []string { l = slices.Clone(l); slices.Sort(l); return slices.Compact(l) }
 	hosts := []string{}
 	if c.Internet {
 		hosts = sorted(c.Hosts)
 	}
-	b, _ := json.Marshal([]any{c.Code, append([]string{}, sorted(c.Packages)...), c.Internet, hosts, c.Picture})
+	l := []any{c.Code, append([]string{}, sorted(c.Packages)...), c.Internet, hosts, c.Picture}
+	if c.Repo != nil {
+		l = append(l, c.Repo.Name, c.Repo.Commit, c.Repo.Sum, c.Repo.Dir)
+	}
+	b, _ := json.Marshal(l)
 	h := sha256.Sum256(b)
 	return hex.EncodeToString(h[:])
 }

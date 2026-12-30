@@ -121,7 +121,7 @@ func makeBox(t *testing.T) *Box {
 		t.Fatal(err)
 	}
 	b := &Box{Dir: dir, target: &target{URL: srv.URL, SHA256: hex.EncodeToString(sum[:]), Size: int64(buf.Len())}}
-	if err := errors.Join(b.install(t.Context(), key, nil), b.proven(t.Context())); err != nil {
+	if err := errors.Join(b.install(t.Context(), key, nil, nil), b.proven(t.Context())); err != nil {
 		t.Fatal(err)
 	}
 	return b
@@ -406,7 +406,7 @@ func TestPyPI(t *testing.T) {
 	}
 	b := testBox(t)
 	l := []string{"requests", "beautifulsoup4", "numpy"}
-	if err := b.install(t.Context(), key, l); err != nil {
+	if err := b.install(t.Context(), key, l, nil); err != nil {
 		t.Fatal(err)
 	}
 	got, err := run(t, b, Job{Packages: l, Internet: true, Hosts: []string{"example.com"}, Code: `
@@ -419,7 +419,7 @@ def run(d):
 	if err != nil || json.Unmarshal([]byte(got), &x) != nil || x[0] != 200.0 || x[2] != 6.0 {
 		t.Fatal(got, err)
 	}
-	if err := b.install(t.Context(), key, []string{"no-such-package-vnvr-xyz"}); !errors.Is(err, ErrPackages) {
+	if err := b.install(t.Context(), key, []string{"no-such-package-vnvr-xyz"}, nil); !errors.Is(err, ErrPackages) {
 		t.Fatal(err)
 	}
 	t.Log(got, err)
