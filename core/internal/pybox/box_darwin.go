@@ -55,6 +55,9 @@ func (b *Box) boxed(ctx context.Context, s spec, port int) (*exec.Cmd, error) {
 		}
 	}
 	fmt.Fprintf(&p, "(allow file-write* (subpath %s))\n", quote(write))
+	// The folder itself stays: a link in its place would open whatever it
+	// points at to the next run.
+	fmt.Fprintf(&p, "(deny file-write-unlink file-write-create (literal %s))\n", quote(write))
 	// What the code downloads or writes cannot be loaded as machine code.
 	fmt.Fprintf(&p, "(deny file-map-executable (subpath %s))\n", quote(write))
 	if s.source != "" {

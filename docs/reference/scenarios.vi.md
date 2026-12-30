@@ -121,7 +121,9 @@ Code định nghĩa hàm `run(data)`. `data` chứa các `fields` (giá trị ch
 
 **Internet (`proxy.go`).** Port nội bộ là proxy dành riêng cho lượt chạy đó, có mật khẩu. Nó chỉ cho HTTP và HTTPS tới `hosts` cùng subdomain, và không bao giờ tới địa chỉ private, loopback hay link-local, xét theo địa chỉ thật sự kết nối tới. Không bật `internet` thì không có proxy. Code bỏ qua cấu hình proxy thì không kết nối được đâu cả.
 
-**Xác nhận.** `python.agree` lưu hash của code, package, `internet`, `hosts`, `picture` và project (commit và sum); core so lại trước mỗi lượt chạy và mỗi lần chạy thử. Đổi bất kỳ mục nào trong số này thì phải xác nhận lại. Đổi `fields` thì không. Vì vậy kịch bản nhập từ ngoài, hoặc được chạy qua MCP, không thể chạy code mà chưa ai ở đây đọc. Màn hình soạn chỉ ra dấu hiệu đáng ngờ (`ui/src/lib/flows/python.ts`): ký tự ẩn, đoạn mã hoá dài, code tạo ra lúc chạy, nơi chứa dữ liệu riêng, trang chưa được phép. Chúng giúp đọc code và **không chứng minh điều gì**: code không có dấu hiệu nào vẫn có thể độc hại.
+**Xác nhận.** `python.agree` lưu hash của code, package, `internet`, `hosts`, `picture` và project (commit và sum); core so lại trước mỗi lượt chạy và mỗi lần chạy thử. Đổi bất kỳ mục nào trong số này thì phải xác nhận lại. Đổi `fields` thì không. Vì vậy kịch bản nhập từ ngoài, hoặc được chạy qua MCP, không thể chạy code mà chưa ai ở đây đọc. Bản sao lưu khôi phục cũng không mang theo xác nhận (`consents` trong `backup/service.go`). Màn hình soạn chỉ ra dấu hiệu đáng ngờ (`ui/src/lib/flows/python.ts`): ký tự ẩn, đoạn mã hoá dài, code tạo ra lúc chạy, nơi chứa dữ liệu riêng, trang chưa được phép. Chúng giúp đọc code và **không chứng minh điều gì**: code không có dấu hiệu nào vẫn có thể độc hại.
+
+**Thư mục.** Code ghi được trong `files` nhưng không xoá hay thay được chính thư mục đó: một liên kết đặt vào chỗ của nó sẽ mở nơi nó trỏ tới cho lần chạy sau. Core cũng thay liên kết nếu thấy ở đó.
 
 **Cài đặt.** Python lấy từ python-build-standalone khi người dùng bấm, đối chiếu SHA-256 trong `manifest.json`. Package lấy từ pypi.org theo tên, bản dựng sẵn (`--only-binary`), do pip cài bên trong sandbox. VNVR không đánh giá package làm gì.
 
@@ -145,7 +147,7 @@ Code định nghĩa hàm `run(data)`. `data` chứa các `fields` (giá trị ch
 
 | Phương thức | Tham số → kết quả |
 |---|---|
-| `flows.list` | → `{flows: FlowState[], paused, sealed}`; `FlowState` là kịch bản kèm `problems`, `needs`, `sends`, `lastRun?` |
+| `flows.list` | → `{flows: FlowState[], paused, sealed}`; `FlowState` là kịch bản kèm `problems`, `needs`, `sends`, `lastRun?`. Giao diện web nhận chuỗi thay thế cho `secret` và giá trị của header, parameter, field có tên như khoá; gửi lại chuỗi đó thì giá trị cũ được giữ |
 | `flows.save` | `{flow, accept?}` → `FlowState`; không có `id` là tạo mới |
 | `flows.turn` | `{id, on, accept?}` |
 | `flows.remove` / `flows.runs` | `{id}` / `{id}` → `{runs}`, mới nhất trước |

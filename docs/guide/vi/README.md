@@ -14,10 +14,11 @@ VNVR là ứng dụng mã nguồn mở (AGPL-3.0) để xem trực tiếp, xem l
 8. [Ghi hình trên máy tính này](recording.md)
 9. [Truy cập từ xa với Hub](hub.md)
 10. [Dùng điện thoại làm camera](phone-camera.md)
-11. [Cảnh báo Telegram](telegram.md)
-12. [Sao lưu và khôi phục](backup.md)
-13. [Cài VNVR Server trên Linux](server.md) (beta): Proxmox, Debian, Ubuntu, Docker
-14. [Khắc phục sự cố](troubleshooting.md)
+11. [Tài khoản gửi thông báo: Telegram, Zalo Bot, Zalo Chat](telegram.md)
+12. [Kết nối AI Agent (MCP) và nhà thông minh](agents.md)
+13. [Sao lưu và khôi phục](backup.md)
+14. [Cài VNVR Server trên Linux](server.md) (beta): Proxmox, Debian, Ubuntu, Docker
+15. [Khắc phục sự cố](troubleshooting.md)
 
 ## Quy ước
 

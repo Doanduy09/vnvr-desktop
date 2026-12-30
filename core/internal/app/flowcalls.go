@@ -31,6 +31,7 @@ const (
 	defaultFlowPort = 8485
 	maxCallBody     = 256 << 10
 	maxCalls        = 32 // at once
+	maxCallsFrom    = 8  // of them from one other device
 )
 
 type callServer struct {
@@ -193,6 +194,7 @@ func newEitherListener(ln net.Listener, cert tls.Certificate) *eitherListener {
 	l := &eitherListener{Listener: ln, conns: make(chan net.Conn), done: make(chan struct{})}
 	conf := &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{cert}, NextProtos: []string{"http/1.1"}}
 	slots := make(chan struct{}, maxCalls)
+	from := &perAddress{n: map[netip.Addr]int{}}
 	go func() {
 		for {
 			c, err := ln.Accept()
@@ -208,13 +210,19 @@ func newEitherListener(ln net.Listener, cert tls.Certificate) *eitherListener {
 				_ = c.Close()
 				continue
 			}
-			select {
-			case slots <- struct{}{}:
-			default:
+			leave, ok := from.enter(c.RemoteAddr().String())
+			if !ok {
 				_ = c.Close()
 				continue
 			}
-			held := &slotConn{Conn: c, free: func() { <-slots }}
+			select {
+			case slots <- struct{}{}:
+			default:
+				leave()
+				_ = c.Close()
+				continue
+			}
+			held := &slotConn{Conn: c, free: func() { <-slots; leave() }}
 			go func() {
 				p := &peekConn{Conn: held, r: bufio.NewReader(held)}
 				_ = held.SetReadDeadline(time.Now().Add(5 * time.Second))
@@ -252,6 +260,37 @@ func (l *eitherListener) Accept() (net.Conn, error) {
 func (l *eitherListener) Close() error {
 	l.once.Do(func() { close(l.done) })
 	return l.Listener.Close()
+}
+
+// perAddress keeps one device from holding every connection. This computer is
+// not limited: a reverse proxy here speaks for many.
+type perAddress struct {
+	mu sync.Mutex
+	n  map[netip.Addr]int
+}
+
+func (p *perAddress) enter(remote string) (leave func(), ok bool) {
+	a, err := netip.ParseAddrPort(remote)
+	if err != nil {
+		return nil, false
+	}
+	ip := a.Addr().Unmap()
+	if ip.IsLoopback() {
+		return func() {}, true
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.n[ip] >= maxCallsFrom {
+		return nil, false
+	}
+	p.n[ip]++
+	return func() {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		if p.n[ip]--; p.n[ip] <= 0 {
+			delete(p.n, ip)
+		}
+	}, true
 }
 
 type slotConn struct {

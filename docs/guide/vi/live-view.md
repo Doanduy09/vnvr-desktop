@@ -39,9 +39,9 @@ Bấm chữ **Giám sát** cạnh công tắc để chọn những gì cần hi�
 
 - **AI của camera này:** bật hoặc tắt AI cho camera đang xem; ở lưới thì cho camera đang chọn. Khi tắt, VNVR hỏi lại, vì lúc đó camera không đếm, không đọc biển số và không cảnh báo. Kết quả cũ và cấu hình được giữ nguyên, ghi hình không bị ảnh hưởng.
 - **Biển số vừa đọc:** mỗi biển mới nổi lên ở góc trái dưới của hình, kèm biểu tượng loại xe, và ở lại khoảng 20 giây. Xem riêng một camera hiện tối đa 5 biển, ở lưới tối đa 3. Ô quá nhỏ thì không hiện.
-- **Người**, **Xe**, **Đối tượng khác**, **Vạch đếm và số đếm**, **Vùng:** hiện hoặc ẩn từng loại. Mục bị mờ có ghi lý do bên dưới.
+- **Người**, **Xe**, **Đối tượng khác**, **Vạch đếm và số đếm**, **Vùng:** hiện hoặc ẩn từng loại. Mục bị mờ có ghi lý do bên dưới. Bấm **Thiết lập** cạnh lý do để mở ngay phần cần chỉnh của camera đang xem, như vẽ vạch đếm, vẽ vùng hoặc bật đọc biển số. Ở lưới, hãy bấm chọn một camera trước.
 
-Hiện khung trên nhiều camera cùng lúc làm máy tốn thêm sức xử lý. Bật AI, vẽ vạch đếm và bật đọc biển số ở trang **Giám sát**: xem [Sự kiện và AI](events-and-ai.md).
+Hiện khung trên nhiều camera cùng lúc làm máy tốn thêm sức xử lý. Bạn cũng có thể thiết lập mọi camera ở trang **Giám sát**: xem [Sự kiện và AI](events-and-ai.md).
 
 ### Cột phát hiện bên phải
 

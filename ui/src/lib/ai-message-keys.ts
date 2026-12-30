@@ -136,6 +136,7 @@ export function aiMessageKeys(): string[] {
     t('The other system answered with an error.'),
     t('The JSON to send is not valid.'),
     t('This scenario no longer exists.'),
+    t('A saved password or key in this scenario is no longer known here. Type it again.'),
     t('Remove a scenario first: 50 is the most.'),
     t('This computer has no voice for this language. Add one in the system\'s speech settings, then try again.'),
     t('This computer could not read the sentence aloud.'),

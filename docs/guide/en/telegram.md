@@ -1,28 +1,50 @@
-# Telegram alerts
+# Accounts for notifications: Telegram, Zalo Bot, Zalo Chat
 
-VNVR sends a message, with the event picture when there is one, to your Telegram chats when a camera has an event. The computer running VNVR must stay on and online.
+VNVR sends messages, with a picture when there is one, to the chats you choose. The computer running VNVR must stay on and online.
 
-The settings are in **Settings › Notifications › Telegram alerts**.
+Open **Settings › Notifications**. Add as many accounts as you need. Bots you linked in an older version are kept.
 
-## Creating a bot and getting a chat id
+| Channel | Sends as | Good to know |
+|---|---|---|
+| **Telegram** | A bot you create in Telegram | |
+| **Zalo Bot** | A bot you create in Zalo | A free bot can send about 3,000 messages a month |
+| **Zalo Chat** | A personal Zalo account | Not official, the account may be locked |
+
+## Add a Telegram bot
 
 1. In Telegram, open **@BotFather**, send `/newbot` and follow the steps. It replies with the **bot token**.
-2. Open your new bot and press **Start** (or add it to a group). A bot cannot write to you first.
-3. Get the chat id: after sending the bot a message, open `https://api.telegram.org/bot<token>/getUpdates` in a browser, with your token in place of `<token>`, and copy the `id` of the chat. Group ids start with `-100`. For a public channel, add the bot as an admin and use `@channelname`.
+2. In VNVR, click **Add a bot** under Telegram, paste the token and click **Check and add**.
+3. Connect a chat as shown on the screen. A bot cannot write first, so open it and press **Start**, or add it to a group.
+4. Click **Save and send a test**.
 
-## Settings
+You can also type a chat id. Group ids start with `-100`. For a public channel, make the bot an administrator and use `@channelname`.
 
-- **Bot token**: kept encrypted on this computer and never shown again. Once saved, type a new token only to replace it; **Remove token** to drop it.
-- **Chat ids**: one per line, up to 10.
-- **Events**: the event types to report (by default: person, vehicle, line crossing, intrusion, tampering).
-- **Cameras**: **All cameras** or **Chosen cameras**.
-- **Wait between alerts**: after an alert, the same camera stays quiet this long (30 seconds to 30 minutes, 1 minute by default), so a long event does not flood the chat.
-- **Quiet hours**: no alerts between **From** and **To** (this computer's clock).
+## Add a Zalo bot
 
-Click **Save**, then **Send test** to check: VNVR says how many chats the test message reached.
+1. In the Zalo app, search for **Zalo Bot Manager**, open it and choose **Create bot**. The name must start with "Bot". Zalo sends you the token in a message.
+2. In VNVR, click **Add a bot** under Zalo Bot, paste the token and connect a chat.
 
-Turn on **Send Telegram alerts** to start receiving alerts.
+## Zalo Chat: a personal Zalo account
+
+**Zalo may lock or ban this account.** This is not an official Zalo connection. VNVR signs in like Zalo Web through [zca-js](https://github.com/RFS-ADRENO/zca-js), an open source library that Zalo neither makes nor supports. You use it at your own risk. Use a spare account, and choose Zalo Bot when a bot is enough.
+
+1. Click **Sign in** under Zalo Chat, read the warning and confirm it.
+2. Open Zalo on your phone, scan the QR code and confirm the sign-in.
+3. Choose the friends or groups to send to, then click **Save and send a test**.
+
+Zalo may sign the account out at any time, for example when you open Zalo Web elsewhere. VNVR then tells you under the bell to sign in again.
+
+## Alerts and scenarios
+
+- **Send alerts here**: every camera and AI alert goes through all accounts with this on. Which events alert is chosen on each camera.
+- **Quiet hours**: no alerts between the times you set, by this computer's clock.
+- **Scenarios** send from the account you choose in the block, also when its alerts are off. See [Scenarios](scenarios.md).
+- When you remove an account in use, VNVR names the scenarios that will no longer send.
+
+## Notifications in VNVR
+
+A new notification shows at the bottom right of every page, with a soft sound. Click it to open the exact place. The full list is under the bell; the speaker button there turns the sound off. Urgent ones still sound.
 
 ## Privacy
 
-Messages and event pictures go from this computer straight to Telegram, not through VNVR's servers. Event pictures are the original pictures, with nothing blurred; send them only to chats you trust.
+Tokens and sign-ins are encrypted on this computer. Messages and pictures go from this computer straight to Telegram or Zalo, not through a VNVR server. Pictures are the originals, not blurred; send them only to people you trust.

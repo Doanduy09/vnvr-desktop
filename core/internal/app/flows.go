@@ -722,7 +722,7 @@ func (h *flowHost) state(ctx context.Context, f flows.Flow) rpc.FlowState {
 	return s
 }
 
-func (a *App) flowsList(ctx context.Context, _ *rpc.Session, _ json.RawMessage) (any, error) {
+func (a *App) flowsList(ctx context.Context, x *rpc.Session, _ json.RawMessage) (any, error) {
 	h, err := a.needFlows(nil, nil)
 	if err != nil {
 		return nil, err
@@ -730,11 +730,11 @@ func (a *App) flowsList(ctx context.Context, _ *rpc.Session, _ json.RawMessage) 
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	out := rpc.FlowsListResult{Flows: []rpc.FlowState{}, Paused: ai.Paused(ctx, a.d.Store)}
-	if x, ok := a.d.Store.(interface{ Sealed() bool }); ok {
-		out.Sealed = x.Sealed()
+	if s, ok := a.d.Store.(interface{ Sealed() bool }); ok {
+		out.Sealed = s.Sealed()
 	}
 	for _, f := range h.list {
-		out.Flows = append(out.Flows, h.state(ctx, f))
+		out.Flows = append(out.Flows, shown(x, h.state(ctx, f)))
 	}
 	return out, nil
 }
@@ -804,7 +804,11 @@ func (a *App) flowsSave(ctx context.Context, x *rpc.Session, raw json.RawMessage
 	if err != nil {
 		return nil, err
 	}
-	f := p.Flow
+	swap, bad := h.unmask(x)
+	f := eachSecret(p.Flow, swap)
+	if err := bad(); err != nil {
+		return nil, err
+	}
 	fresh := f.ID == ""
 	if fresh {
 		if f.ID, err = newID(); err != nil {
@@ -842,7 +846,7 @@ func (a *App) flowsSave(ctx context.Context, x *rpc.Session, raw json.RawMessage
 		return nil, err
 	}
 	a.flowChanged(ctx, x, f, map[string]any{"on": f.On, "blocks": len(f.Nodes), "sends": a.flowSends(ctx, f)})
-	return h.state(ctx, f), nil
+	return shown(x, h.state(ctx, f)), nil
 }
 
 func (a *App) flowChanged(ctx context.Context, x *rpc.Session, f flows.Flow, d map[string]any) {
@@ -871,7 +875,7 @@ func (a *App) flowsTurn(ctx context.Context, x *rpc.Session, raw json.RawMessage
 		return nil, err
 	}
 	a.flowChanged(ctx, x, l[i], map[string]any{"on": p.On, "sends": a.flowSends(ctx, l[i])})
-	return h.state(ctx, l[i]), nil
+	return shown(x, h.state(ctx, l[i])), nil
 }
 
 func (a *App) flowsRemove(ctx context.Context, x *rpc.Session, raw json.RawMessage) (any, error) {
@@ -929,7 +933,11 @@ func (a *App) flowsRun(ctx context.Context, x *rpc.Session, raw json.RawMessage)
 	if err != nil {
 		return nil, err
 	}
-	f := p.Flow
+	swap, bad := h.unmask(x)
+	f := eachSecret(p.Flow, swap)
+	if err := bad(); err != nil {
+		return nil, err
+	}
 	if f.ID == "" {
 		f.ID = "new"
 	}
@@ -986,7 +994,11 @@ func (a *App) flowsSend(ctx context.Context, x *rpc.Session, raw json.RawMessage
 	if err != nil {
 		return nil, err
 	}
-	c := p.Cfg
+	swap, bad := h.unmask(x)
+	c := cfgSecrets(p.Cfg, swap)
+	if err := bad(); err != nil {
+		return nil, err
+	}
 	if c.CheckAPI() != nil {
 		return nil, invalid("Invalid parameters")
 	}

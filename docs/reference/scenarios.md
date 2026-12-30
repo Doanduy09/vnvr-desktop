@@ -121,7 +121,9 @@ The code defines `run(data)`. `data` holds the `fields` (a value that is one tok
 
 **Internet (`proxy.go`).** The local port is a proxy for that one run, with a password. It lets HTTP and HTTPS through to `hosts` and their subdomains only, and never to a private, loopback or link-local address, judged by the address really connected to. Without `internet` there is no proxy. Code that ignores the proxy settings reaches nothing.
 
-**Consent.** `python.agree` stores a hash of code, packages, `internet`, `hosts`, `picture` and the project (commit and sum); the core compares it before every run and every try. Any change to these asks again. Changing `fields` does not. An imported scenario, or one started over MCP, therefore runs no code nobody here has read. The editor points at suspicious signs (`ui/src/lib/flows/python.ts`): hidden characters, long encoded text, code made at run time, private places, sites not allowed. They help reading and **prove nothing**: code without a sign can still be harmful.
+**Consent.** `python.agree` stores a hash of code, packages, `internet`, `hosts`, `picture` and the project (commit and sum); the core compares it before every run and every try. Any change to these asks again. Changing `fields` does not. An imported scenario, or one started over MCP, therefore runs no code nobody here has read. A restored backup does not bring the consents back (`consents` in `backup/service.go`). The editor points at suspicious signs (`ui/src/lib/flows/python.ts`): hidden characters, long encoded text, code made at run time, private places, sites not allowed. They help reading and **prove nothing**: code without a sign can still be harmful.
+
+**The folder.** The code may write in `files` but not remove or replace that folder: a link in its place would open what it points at to the next run. The core also replaces a link it finds there.
 
 **Installing.** Python comes from python-build-standalone on the user's click, checked against the SHA-256 in `manifest.json`. Packages come from pypi.org by name, ready-made (`--only-binary`), installed by pip inside the sandbox. VNVR does not judge what a package does.
 
@@ -145,7 +147,7 @@ The code defines `run(data)`. `data` holds the `fields` (a value that is one tok
 
 | Method | Params → result |
 |---|---|
-| `flows.list` | → `{flows: FlowState[], paused, sealed}`; `FlowState` is the flow with `problems`, `needs`, `sends`, `lastRun?` |
+| `flows.list` | → `{flows: FlowState[], paused, sealed}`; `FlowState` is the flow with `problems`, `needs`, `sends`, `lastRun?`. The web interface gets a stand-in for `secret` and for headers, parameters and fields named like a key; sent back, it keeps the stored value |
 | `flows.save` | `{flow, accept?}` → `FlowState`; no `id` makes a new one |
 | `flows.turn` | `{id, on, accept?}` |
 | `flows.remove` / `flows.runs` | `{id}` / `{id}` → `{runs}`, newest first |

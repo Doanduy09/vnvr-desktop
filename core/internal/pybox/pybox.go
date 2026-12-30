@@ -356,6 +356,17 @@ func (b *Box) Run(ctx context.Context, j Job) (Result, error) {
 	return b.run(ctx, j)
 }
 
+// ownFolder makes the folder, and one in the place of a link or anything else
+// there: the box opens what the path leads to.
+func ownFolder(dir string) error {
+	if i, err := os.Lstat(dir); err == nil && !i.IsDir() {
+		if err := os.Remove(dir); err != nil {
+			return err
+		}
+	}
+	return os.MkdirAll(dir, 0o700)
+}
+
 func (b *Box) run(ctx context.Context, j Job) (Result, error) {
 	if _, ok := ctx.Deadline(); !ok {
 		var end context.CancelFunc
@@ -363,7 +374,7 @@ func (b *Box) run(ctx context.Context, j Job) (Result, error) {
 		defer end()
 	}
 	files := filepath.Join(b.block(j.Key), "files")
-	if err := os.MkdirAll(files, 0o700); err != nil {
+	if err := ownFolder(files); err != nil {
 		return Result{}, err
 	}
 	env, read, project := "", []string(nil), []string{}
@@ -498,6 +509,7 @@ def run(d):
     t("write", lambda: open(d["file"] + ".x", "w"))
     t("net", lambda: socket.create_connection(("127.0.0.1", d["port"]), 2))
     t("program", lambda: subprocess.run(["/bin/ls"]))
+    t("folder", lambda: os.rmdir(os.getcwd()))
     return out
 `
 

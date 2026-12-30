@@ -504,6 +504,7 @@
               <li>{t('VNVR first saves a backup of the current data in its data folder, so you can go back.')}</li>
               <li>{t('The VNVR service restarts; live view and recording stop for a moment.')}</li>
               <li>{t('Pairing with phones and the Hub stays with this computer and is not restored.')}</li>
+              <li>{t('Programs that use VNVR with a key, and Python code in scenarios, have to be allowed again.')}</li>
             </ul>
           </div></div>
         {/if}

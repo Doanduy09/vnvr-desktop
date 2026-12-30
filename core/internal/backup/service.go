@@ -473,6 +473,9 @@ func ApplyPending(dataDir, dbName, eventDir string, v vault.Vault, now time.Time
 	if err != nil {
 		return fail(fmt.Errorf("restored database: %w", err))
 	}
+	if err := dropConsents(x.DBPath); err != nil {
+		return fail(fmt.Errorf("restored database: %w", err))
+	}
 	prev := filepath.Join(dir, "before-"+now.Format("20060102-150405"))
 	if err := os.MkdirAll(prev, 0o700); err != nil {
 		return fail(err)
@@ -589,6 +592,27 @@ func HasPending(dataDir string) (Pending, bool) {
 func writeJSON(path string, v any) {
 	b, _ := json.Marshal(v)
 	_ = os.WriteFile(path, b, 0o600)
+}
+
+// consents are the settings a backup does not bring back: the Python code
+// somebody agreed to, and the keys of other programs, some of them taken back
+// since. Both are given again on the computer they are for.
+var consents = []string{"flows.python", "mcp.config"}
+
+func dropConsents(path string) error {
+	db, err := sql.Open("sqlite", "file:"+filepath.ToSlash(path))
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	for _, k := range consents {
+		if _, err := db.Exec(`DELETE FROM settings WHERE key = ?`, k); err != nil {
+			return err
+		}
+	}
+	// Nothing may stay behind in a file beside the one that is moved.
+	_, err = db.Exec(`PRAGMA wal_checkpoint(TRUNCATE)`)
+	return err
 }
 
 // auditHead reads "<id> <hash>" of the newest audit entry of a database.

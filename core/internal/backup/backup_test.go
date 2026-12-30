@@ -158,6 +158,11 @@ func TestStageAndApply(t *testing.T) {
 	if _, err := e.svc.Set(ctx, Config{Folder: e.drive, Schedule: "daily", Time: "02:30", Keep: 5, Pictures: true}, &pass); err != nil {
 		t.Fatal(err)
 	}
+	for _, k := range consents {
+		if err := e.st.SetSetting(ctx, k, "given"); err != nil {
+			t.Fatal(err)
+		}
+	}
 	res, err := e.svc.RunNow(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -196,6 +201,11 @@ func TestStageAndApply(t *testing.T) {
 	defer st.Close()
 	if v, _ := st.GetSetting(ctx, "ui.theme"); v != "dark" {
 		t.Fatalf("restored setting %q", v)
+	}
+	for _, k := range consents {
+		if v, _ := st.GetSetting(ctx, k); v != "" {
+			t.Errorf("the backup brought back %s", k)
+		}
 	}
 	if b, _ := e.v.Get("device/d1"); string(b) != "camera-password" {
 		t.Fatalf("restored secret %q", b)

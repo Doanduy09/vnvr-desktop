@@ -44,4 +44,21 @@ The **Cameras** tab shows the **fps** (frames per second) and the time per frame
 
 To detect other things, or use other models per camera and per zone, see [Choose the AI for each camera](ai-models.md).
 
-AI events work everywhere else too: the Events page, [event recording](recording.md) and [Telegram alerts](telegram.md).
+## Rules: told when it matters
+
+A rule reports when people or vehicles do one particular thing, not every time the camera sees them. A camera can have up to 16 rules.
+
+1. Open the camera's AI settings, go to **Zones and counting lines** and draw a zone or a line.
+2. Go to **Rules**, add one, and choose its type, zone, time and schedule.
+3. Click **Save**. To have VNVR do something when a rule happens, use the **Behaviour** block in [Scenarios](scenarios.md).
+
+| Rule | Reports when | Good to know |
+|---|---|---|
+| **Somebody lying down** | Somebody lies in the zone longer than the time set | Draw the zone on the floor, without beds and sofas. It may miss somebody who lies towards the camera. |
+| **Using a phone, standing or sitting still** | Somebody stands or sits still with a phone on them, longer than the time set | The camera also needs a model that finds phones. Walking past with one does not count. |
+| **Vehicle leaves its zone** | A parked vehicle is taken out of the zone | It cannot tell the owner from a stranger. The sample **Watch over a parked motorbike** adds a face check. |
+| **Somebody beside a parked vehicle** | Somebody stays beside a parked vehicle longer than the time set | Whoever parked it is left alone. |
+
+Rules run on this computer and can be wrong or miss cases. Try them on your camera before you rely on them. If the phone rule misses too much, lower the time to 5 to 10 seconds.
+
+AI events work everywhere else too: the Events page, [event recording](recording.md) and [alerts in Telegram or Zalo](telegram.md).

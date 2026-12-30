@@ -34,7 +34,7 @@ A camera id is `<device id>:<channel>`. Without a time, the last 60 minutes; at 
 ## Security
 
 - Closed by default, then only `127.0.0.1`; the user opens it to the private network separately. Addresses that are not private are refused.
-- A key is 256 random bits, shown once; its SHA-256 is kept, in the settings encrypted on the disk (`mcp.config`). `settings.get` and `settings.set` refuse `mcp.*`.
+- A key is 256 random bits, shown once; its SHA-256 is kept, in the settings encrypted on the disk (`mcp.config`). `settings.get` and `settings.set` refuse `mcp.*`. A restored backup brings no keys back and leaves the port closed.
 - Reading is what every key may do; pictures, plates and control are given one by one, and cameras can be limited. What a key may not use does not appear in its list. A scenario is there only when the key sees all its cameras. Events of a whole device need a key for every camera. Cameras of another Hub are never there.
 - No tool reads or changes passwords, settings, keys, device addresses, backups or the audit log, or adds, removes or deletes anything. A new tool is added in `mcpTools` on purpose; nothing is taken over from the RPC methods.
 - Control and pictures are written in the audit log with the key's name (pictures once an hour for each camera).

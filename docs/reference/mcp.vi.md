@@ -34,7 +34,7 @@ Id camera là `<id thiết bị>:<kênh>`. Không ghi thời gian là 60 phút g
 ## Bảo mật
 
 - Mặc định đóng; khi bật chỉ nghe ở `127.0.0.1`, muốn mở cho mạng nội bộ phải bật riêng. Địa chỉ không thuộc mạng riêng bị từ chối.
-- Key là 256 bit ngẫu nhiên, chỉ hiện một lần; máy chỉ lưu SHA-256 trong phần cài đặt được mã hoá trên ổ đĩa (`mcp.config`). `settings.get` và `settings.set` từ chối `mcp.*`.
+- Key là 256 bit ngẫu nhiên, chỉ hiện một lần; máy chỉ lưu SHA-256 trong phần cài đặt được mã hoá trên ổ đĩa (`mcp.config`). `settings.get` và `settings.set` từ chối `mcp.*`. Bản sao lưu khôi phục không mang theo key và để port đóng.
 - Mọi key đều xem được thông tin; ảnh, biển số và điều khiển cấp riêng từng quyền, và có thể giới hạn camera. Thứ key không được dùng thì không xuất hiện. Kịch bản chỉ hiện khi key xem được mọi camera của nó. Sự kiện của cả thiết bị cần key dùng được tất cả camera. Camera của Hub khác không bao giờ xuất hiện.
 - Không công cụ nào đọc hay sửa mật khẩu, cài đặt, key, địa chỉ thiết bị, bản sao lưu, nhật ký, hay thêm, gỡ, xoá bất cứ thứ gì. Công cụ mới phải được thêm có chủ đích vào `mcpTools`; không tự lấy từ các phương thức RPC.
 - Điều khiển và xem ảnh được ghi vào nhật ký kèm tên key (ảnh: mỗi giờ một lần cho từng camera).

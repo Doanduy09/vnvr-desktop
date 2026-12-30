@@ -130,7 +130,11 @@ func (a *App) pythonTry(ctx context.Context, x *rpc.Session, raw json.RawMessage
 	if err != nil {
 		return nil, err
 	}
-	c := p.Cfg
+	swap, bad := h.unmask(x)
+	c := cfgSecrets(p.Cfg, swap)
+	if err := bad(); err != nil {
+		return nil, err
+	}
 	if c.CheckPython() != nil {
 		return nil, invalid("Invalid parameters")
 	}
