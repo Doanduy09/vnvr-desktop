@@ -56,6 +56,8 @@ import {
   type AIOwnModel,
   type AIAddProgress,
   type AICloud,
+  type McpKey,
+  type McpState,
   type AICloudAnswer,
   type AICloudCheck,
   type AICloudServiceParams,
@@ -1019,6 +1021,20 @@ export class CoreClient {
   /** Runs it once now, for real, on or off; accept: the user agreed to what it sends out; assume: a detection counts as seen without looking. The id of the run. */
   async runFlow(flow: Flow, event: string, cam: FlowCam | undefined, plate: string, accept: boolean, assume = false, data = ''): Promise<number> {
     return (await this.call('flows.run', { flow, event, cam, plate, data, accept, assume })).run;
+  }
+  /** Agents and smart homes that may connect. */
+  mcp(): Promise<McpState> {
+    return this.call('mcp.get', {});
+  }
+  setMcp(p: { on: boolean; port: number; lan: boolean; accept?: boolean }): Promise<McpState> {
+    return this.call('mcp.set', p);
+  }
+  /** The key is told this once. */
+  addMcpKey(p: Pick<McpKey, 'name' | 'cams' | 'pictures' | 'plates' | 'control'> & { accept: boolean }): Promise<{ key: string; state: McpState }> {
+    return this.call('mcp.key.add', p);
+  }
+  removeMcpKey(id: string): Promise<McpState> {
+    return this.call('mcp.key.remove', { id });
   }
   /** Where other systems call this computer; tries again when the port was taken. */
   flowCalls(key = ''): Promise<FlowCalls> {

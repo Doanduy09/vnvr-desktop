@@ -66,7 +66,7 @@ type SpeedProxy interface {
 type Deps struct {
 	// SiteDir holds the installer's site book (site.*); empty disables it.
 	SiteDir string
-	// CallDir keeps the certificate for calls that start a scenario.
+	// CallDir keeps the certificate for calls that start a scenario, and for agents.
 	CallDir string
 	Drivers Registry
 	Scan    ScanFunc
@@ -183,6 +183,7 @@ type App struct {
 	gates           atomic.Pointer[gate.Store]         // vehicle log of gates; nil when off
 	people          atomic.Pointer[peopleHost]         // enrolled people; nil when off
 	flows           atomic.Pointer[flowHost]           // scenarios; nil until StartFlows
+	mcp             atomic.Pointer[mcpHost]            // agents; nil until StartMCP
 	raise           atomic.Pointer[func(store.Notice)] // notification centre
 	backup          atomic.Pointer[BackupHost]         // scheduled backups; nil when off
 	storage         storageState                       // what pictures and recordings take
@@ -365,6 +366,7 @@ func (a *App) Register(s *rpc.Server) {
 	s.Handle(rpc.MethodEventsSnapshot, a.eventsSnapshot)
 	a.registerAI(s)
 	a.registerFlows(s)
+	a.registerMCP(s)
 	a.registerScan(s)
 	a.registerLab(s)
 	a.registerStats(s)

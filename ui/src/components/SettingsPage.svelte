@@ -14,6 +14,7 @@
   import Dialog from './Dialog.svelte';
   import NotificationSettings from './NotificationSettings.svelte';
   import InstallerSettings from './InstallerSettings.svelte';
+  import McpSettings from './McpSettings.svelte';
   import AuditLog from './AuditLog.svelte';
   import RecordingFolder from './RecordingFolder.svelte';
   import StorageSettings from './StorageSettings.svelte';
@@ -36,7 +37,7 @@
   import ExternalLink from '@lucide/svelte/icons/external-link';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 
-  const tabs: SettingsTab[] = ['general', 'devices', 'recording', 'storage', 'notifications', 'backup', 'installer', 'audit', 'about'];
+  const tabs: SettingsTab[] = ['general', 'devices', 'recording', 'storage', 'notifications', 'backup', 'mcp', 'installer', 'audit', 'about'];
   const tabLabel = settingsTabLabel;
   const themeLabel = (th: Theme) => (th === 'dark' ? t('Dark') : th === 'light' ? t('Light') : t('System'));
 
@@ -349,6 +350,8 @@
         <NotificationSettings />
       {:else if app.settingsTab === 'backup'}
         <BackupSettings />
+      {:else if app.settingsTab === 'mcp'}
+        <McpSettings />
       {:else if app.settingsTab === 'installer'}
         <InstallerSettings />
       {:else if app.settingsTab === 'audit'}

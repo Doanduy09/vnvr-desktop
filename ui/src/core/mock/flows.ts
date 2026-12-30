@@ -230,7 +230,7 @@ export class MockFlows {
     }
     car!.on = true;
     // The last run of the one that is off could not send its message.
-    const way = walk(stranger!, '', {}), send = way.findIndex((x) => nodeOf(stranger!, x.node)?.type === 'zalo');
+    const way = walk(stranger!, '', Object.fromEntries(stranger!.nodes.flatMap((n) => (n.type === 'face' ? [[n.id, 'stranger']] : n.type === 'ask' ? [[n.id, 'yes']] : [])))), send = way.findIndex((x) => nodeOf(stranger!, x.node)?.type === 'zalo');
     if (send >= 0) way[send] = { ...way[send]!, error: 'The other system could not be reached.' };
     this.runs.set(stranger!.id, [{ id: 20, flow: stranger!.id, at: new Date(Date.now() - 95 * 60_000).toISOString(), cam: { device: 'dip01', channel: 1 }, steps: way, done: true }]);
     const list = car!.nodes.find((n) => n.type === 'list')!;

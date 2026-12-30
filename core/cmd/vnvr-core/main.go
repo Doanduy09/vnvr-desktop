@@ -373,6 +373,7 @@ func run(ctx context.Context, c config, log *slog.Logger) error {
 	a.SetPictures(&pictures.Store{DB: st.DB(), EventDir: eventDir, ObjectDir: filepath.Join(c.DataDir, "ai-objects"),
 		PlateDir: filepath.Join(c.DataDir, "ai-plates"), ViolationDir: filepath.Join(c.DataDir, "violations"), ScanDir: filepath.Join(c.DataDir, "ai-scan")})
 	defer a.StartFlows(ctx, nil)()
+	defer a.StartMCP(ctx)()
 	if c.AI != "off" {
 		bin := c.AI
 		if bin == "" {

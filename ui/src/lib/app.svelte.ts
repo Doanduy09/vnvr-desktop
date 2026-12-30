@@ -28,7 +28,7 @@ export interface GroupDialogTarget {
   oncreated?: (groupId: string) => void;
 }
 export type LiveStatus = 'connecting' | 'playing' | 'reconnecting' | 'offline' | 'login' | 'locked';
-export type SettingsTab = 'general' | 'devices' | 'recording' | 'storage' | 'notifications' | 'backup' | 'installer' | 'audit' | 'about';
+export type SettingsTab = 'general' | 'devices' | 'recording' | 'storage' | 'notifications' | 'backup' | 'mcp' | 'installer' | 'audit' | 'about';
 
 export function settingsTabLabel(tab: SettingsTab): string {
   switch (tab) {
@@ -42,6 +42,8 @@ export function settingsTabLabel(tab: SettingsTab): string {
       return t('Notifications');
     case 'backup':
       return t('Backup');
+    case 'mcp':
+      return 'MCP';
     case 'installer':
       return t('Customer setup');
     case 'audit':

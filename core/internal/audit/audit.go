@@ -206,7 +206,7 @@ func (l *Log) append(ctx context.Context, a rpc.Actor, kind, target string, deta
 	if a.Kind == "" {
 		a.Kind = rpc.ActorLocal
 	}
-	if a.Kind != rpc.ActorRemote && a.Kind != rpc.ActorWeb {
+	if a.Kind != rpc.ActorRemote && a.Kind != rpc.ActorWeb && a.Kind != rpc.ActorAgent {
 		a.ID, a.Name = "", ""
 	}
 	detail = clean(detail)

@@ -21,6 +21,7 @@ vnvr-desktop/
 │   │   ├── recorder/      ghi hình trên máy này
 │   │   ├── ai/            phát hiện, biển số, khuôn mặt, đếm và quy tắc (ONNX Runtime)
 │   │   ├── flows/         kịch bản: sự kiện, kiểm tra, hành động (docs/reference/scenarios.vi.md)
+│   │   ├── mcp/           agent và nhà thông minh: phần giao thức (docs/reference/mcp.vi.md)
 │   │   ├── security/      kiểm tra bảo mật thiết bị
 │   │   ├── installer/     khách hàng, công trình, gói bàn giao
 │   │   └── …              alerts, notify, audit, backup, store và các gói khác

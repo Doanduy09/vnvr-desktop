@@ -54,7 +54,7 @@ Engine.Tick ──────────────────────�
 
 | `type` | `cfg` | Outputs | What it does |
 |---|---|---|---|
-| `start` | `cams` (≤ 64), `rest` s, `busy: skip\|queue\|both`, `from`, `to` | out | The one beginning. `rest` counts per camera; no hours is all day |
+| `start` | `cams` (≤ 64), `rest` s, `busy: skip\|queue\|both`, `from`, `to`, `alarm: tele\|zalo` | out | The one beginning. `rest` counts per camera; no hours is all day. `alarm`: see Running |
 | `see` | `class`, `zone?`, `hold` s | yes, no | Right after Start: the event (only `yes`). Further on: is it in view now? |
 | `behave` | `rule`, `zone?` | yes | Event: an AI rule of the camera: `loiter`, `line_cross`, `crowd`, `parked`, `left_zone`, `near_vehicle`, `lying`. `zone` is the area or line of the rule |
 | `plate` |  | yes | Event: a plate was read |
@@ -115,6 +115,7 @@ An unfinished scenario can be saved but not turned on. `problems` has `{node?, c
 
 - 80 runs at once; more events are dropped. Of all their blocks 16 work at the same time, `wait` not counted. A run lasts at most 15 minutes plus what its blocks are set to take (`wait`, `limit`, `retry`).
 - Turning a scenario off or removing it stops its runs under way, except those started by hand.
+- A block that fails is told under the bell with a sound (`flowfails.go`): at once, then at most once an hour with the number of failures between, and once when it works again. `alarm` also tells every linked chat there, unless that service is what failed; the message names scenario, block and camera, not the reason. Runs by hand are not told.
 - `busy` says what a new event on the same camera does during a run: skip, wait, or run too.
 - Nothing starts while AI is paused, except `flows.run`.
 - Detections come from the camera's own AI settings: a scenario adds no detector. The camera's alerts and the scenario both act on the same detection.

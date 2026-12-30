@@ -15,6 +15,7 @@ const (
 	ActorRemote = "remote"
 	ActorWeb    = "web" // the web interface; ID is the browser's address
 	ActorSystem = "system"
+	ActorAgent  = "agent" // a program with a key (mcp.key.add); ID is the key's
 )
 
 // SetActor marks the session's calls as made by a (remote sessions set it

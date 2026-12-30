@@ -93,6 +93,16 @@ export function auditKindLabel(kind: string): string {
       return t('API request sent by hand');
     case 'flows.port':
       return t('Port for incoming webhooks changed');
+    case 'mcp.set':
+      return t('Access of other programs changed');
+    case 'mcp.add':
+      return t('Key for a program created');
+    case 'mcp.remove':
+      return t('Key of a program taken back');
+    case 'mcp.control':
+      return t('Something done by a program with a key');
+    case 'mcp.picture':
+      return t('Pictures taken by a program with a key');
     case 'flows.change':
       return t('Scenario changed');
     case 'ai.people':
@@ -120,6 +130,7 @@ export function auditKindLabel(kind: string): string {
 
 export function actorLabel(a: AuditActor): string {
   if (a.kind === 'remote') return a.name || a.id || t('Paired device');
+  if (a.kind === 'agent') return a.name || 'MCP';
   if (a.kind === 'system') return t('VNVR service');
   return t('This computer');
 }

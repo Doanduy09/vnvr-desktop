@@ -98,13 +98,14 @@ func init() {
 		ai.people.actions.set ai.people.actions.test
 		flows.list flows.save flows.turn flows.remove flows.runs flows.try flows.speak flows.run flows.send flows.stop flows.picture flows.calls flows.calls.set
 		speech.get speech.set speech.voices
+		mcp.get mcp.key.remove
 	`)
 	classify(confirm, `
 		devices.exportQr
 		hub.pair.start hub.handover.start
 		backup.set backup.restore storage.pictures.clear
 		devices.password.change notify.link.start ai.detectors.addHttp
-		speech.key.set
+		speech.key.set mcp.set mcp.key.add
 		ai.cloud.service.set ai.cloud.checks.set ai.cloud.checks.test
 		hub.clients.update hub.cloud.login handover.receive.apply
 		site.store.backup site.store.restore

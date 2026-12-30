@@ -1173,6 +1173,10 @@ export interface Methods {
   'flows.run': [{ flow: Flow; event?: string; cam?: FlowCam; plate?: string; data?: string; accept?: boolean; assume?: boolean }, { run: number }];
   'flows.send': [{ cfg: FlowCfg; values?: Record<string, string>; cam?: FlowCam; accept?: boolean }, FlowSent];
   'flows.calls': [{ key?: string }, FlowCalls];
+  'mcp.get': [Record<string, never>, McpState];
+  'mcp.set': [{ on: boolean; port: number; lan: boolean; accept?: boolean }, McpState];
+  'mcp.key.add': [Pick<McpKey, 'name' | 'cams' | 'pictures' | 'plates' | 'control'> & { accept: boolean }, { key: string; state: McpState }];
+  'mcp.key.remove': [{ id: string }, McpState];
   'flows.calls.set': [{ port: number }, FlowCalls];
   'flows.stop': [{ run: number }, Record<string, never>];
   'flows.picture': [{ run: number; node: string }, { jpeg?: string }];
@@ -1867,7 +1871,7 @@ export interface Checklist {
 }
 
 export interface AuditActor {
-  kind: 'local' | 'remote' | 'system';
+  kind: 'local' | 'remote' | 'system' | 'agent';
   id?: string;
   name?: string;
 }
@@ -2961,6 +2965,29 @@ export interface FlowCfg {
   left?: 'data' | 'answer' | 'reply' | 'status' | 'person' | 'plate' | 'camera';
   op?: 'is' | 'not' | 'has' | 'hasnot' | 'more' | 'less' | 'empty' | 'filled';
   value?: string;
+}
+/** Lets one program in. cams: "<device>:<channel>"; none: every camera. */
+export interface McpKey {
+  id: string;
+  name: string;
+  cams?: string[];
+  pictures?: boolean;
+  plates?: boolean;
+  control?: boolean;
+  created: string;
+  usedAt?: string;
+  usedBy?: string;
+}
+export interface McpState {
+  on: boolean;
+  port: number;
+  /** Also programs on other computers of the private network. */
+  lan: boolean;
+  open: boolean;
+  /** 'busy': another program has the port. */
+  error?: string;
+  addresses: string[];
+  keys: McpKey[];
 }
 export interface SpeechVoice {
   id: string;

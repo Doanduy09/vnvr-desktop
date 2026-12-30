@@ -54,7 +54,7 @@ Engine.Tick ──────────────────────�
 
 | `type` | `cfg` | Đầu ra | Tác dụng |
 |---|---|---|---|
-| `start` | `cams` (≤ 64), `rest` s, `busy: skip\|queue\|both`, `from`, `to` | out | Điểm bắt đầu duy nhất. `rest` tính riêng từng camera; không có giờ là cả ngày |
+| `start` | `cams` (≤ 64), `rest` s, `busy: skip\|queue\|both`, `from`, `to`, `alarm: tele\|zalo` | out | Điểm bắt đầu duy nhất. `rest` tính riêng từng camera; không có giờ là cả ngày. `alarm`: xem phần Khi chạy |
 | `see` | `class`, `zone?`, `hold` s | yes, no | Ngay sau Bắt đầu: là sự kiện (chỉ `yes`). Ở phía sau: lúc này có thấy không? |
 | `behave` | `rule`, `zone?` | yes | Sự kiện: một quy tắc AI của camera: `loiter`, `line_cross`, `crowd`, `parked`, `left_zone`, `near_vehicle`, `lying`. `zone` là vùng hoặc vạch của quy tắc |
 | `plate` |  | yes | Sự kiện: đọc được biển số |
@@ -115,6 +115,7 @@ Kịch bản chưa xong vẫn lưu được nhưng không bật được. `probl
 
 - Cùng lúc tối đa 80 lượt chạy; sự kiện đến thêm bị bỏ. Trong đó 16 khối làm việc cùng lúc, không tính `wait`. Mỗi lượt tối đa 15 phút cộng thời gian đã đặt cho các khối (`wait`, `limit`, `retry`).
 - Tắt hoặc xoá kịch bản thì các lượt đang chạy dừng lại, trừ lượt chạy thử.
+- Khối bị lỗi được báo ở biểu tượng chuông, có âm thanh (`flowfails.go`): báo ngay, sau đó tối đa mỗi giờ một lần kèm số lần lỗi ở giữa, và một lần khi đã hoạt động lại. `alarm` gửi thêm đến mọi cuộc trò chuyện đã liên kết, trừ khi chính dịch vụ đó bị lỗi; tin nhắn có tên kịch bản, khối và camera, không có lý do. Chạy bằng tay thì không báo.
 - `busy` quyết định sự kiện mới trên cùng camera lúc đang chạy: bỏ qua, chờ, hoặc chạy song song.
 - AI đang tạm dừng thì không kịch bản nào bắt đầu, trừ `flows.run`.
 - Kết quả phát hiện lấy từ cài đặt AI của chính camera, kịch bản không thêm bộ phát hiện riêng. Cảnh báo của camera và kịch bản cùng làm việc trên một lần phát hiện.

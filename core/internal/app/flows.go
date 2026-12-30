@@ -273,13 +273,21 @@ func (d flowDeps) CameraName(ctx context.Context, c flows.Cam) string {
 	if err != nil {
 		return ""
 	}
-	if ch, err := findChannel(dev, c.Channel); err == nil && ch.Name != "" {
+	ch, err := findChannel(dev, c.Channel)
+	if err != nil {
+		return camLabel(dev, model.Channel{Index: c.Channel})
+	}
+	return camLabel(dev, *ch)
+}
+
+func camLabel(d *model.Device, ch model.Channel) string {
+	switch {
+	case ch.Name != "":
 		return ch.Name
+	case len(d.Channels) <= 1:
+		return d.Name
 	}
-	if len(dev.Channels) <= 1 {
-		return dev.Name
-	}
-	return dev.Name + " " + strconv.Itoa(c.Channel)
+	return d.Name + " " + strconv.Itoa(ch.Index)
 }
 
 func (d flowDeps) Picture(ctx context.Context, c flows.Cam) ([]byte, error) {

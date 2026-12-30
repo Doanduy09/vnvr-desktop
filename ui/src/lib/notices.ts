@@ -6,7 +6,7 @@ import { typeLabel } from './flows/blocks.ts';
 import { PAGES, type Page } from './layout.ts';
 import { t } from './i18n.svelte.ts';
 
-export const SETTINGS_TABS = ['general', 'devices', 'recording', 'storage', 'notifications', 'backup', 'installer', 'audit', 'about'] as const;
+export const SETTINGS_TABS = ['general', 'devices', 'recording', 'storage', 'notifications', 'backup', 'mcp', 'installer', 'audit', 'about'] as const;
 export type NoticeTab = (typeof SETTINGS_TABS)[number];
 
 /** Where a notification leads: a page, and a Settings tab for "settings/<tab>". */
@@ -71,6 +71,8 @@ export function noticeText(n: Pick<NoticeItem, 'kind' | 'params'>): NoticeText {
       };
     case 'scenario.well':
       return { title: t('Scenario “{name}” works again: {block}', { name: p.scenario ?? '', block: typeLabel(p.block as FlowNodeType) }), body: p.camera };
+    case 'agent':
+      return { title: p.text ?? '', body: t('From {name}', { name: p.name ?? '' }) };
     case 'person.seen':
       return { title: t('{name} was seen', { name: p.name ?? '' }), body: p.camera };
     case 'vehicle.pass': {
