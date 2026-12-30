@@ -3,15 +3,21 @@ package app
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"image"
 	"image/jpeg"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/vnvr-app/vnvr-desktop/core/internal/ai"
@@ -37,9 +43,10 @@ const (
 
 // flowHost keeps the scenarios and runs them.
 type flowHost struct {
-	a   *App
-	eng *flows.Engine
-	say *speech.Speaker
+	a     *App
+	eng   *flows.Engine
+	say   *speech.Speaker
+	calls *callServer
 
 	mu   sync.Mutex // the list, and runs as stored
 	list []flows.Flow
@@ -80,8 +87,10 @@ func (a *App) StartFlows(ctx context.Context, say *speech.Speaker) (stop func())
 	}})
 	h.eng.Set(h.list)
 	h.eng.Start()
+	h.calls = &callServer{h: h}
+	h.listen(ctx)
 	a.flows.Store(h)
-	return func() { a.flows.Store(nil); h.eng.Close() }
+	return func() { a.flows.Store(nil); h.calls.sync(false, 0); h.eng.Close() }
 }
 
 func (a *App) registerFlows(s *rpc.Server) {
@@ -93,8 +102,11 @@ func (a *App) registerFlows(s *rpc.Server) {
 	s.Handle(rpc.MethodFlowsTry, a.flowsTry)
 	s.Handle(rpc.MethodFlowsSpeak, a.flowsSpeak)
 	s.Handle(rpc.MethodFlowsRun, a.flowsRun)
+	s.Handle(rpc.MethodFlowsSend, a.flowsSend)
 	s.Handle(rpc.MethodFlowsStop, a.flowsStop)
 	s.Handle(rpc.MethodFlowsPicture, a.flowsPicture)
+	s.Handle(rpc.MethodFlowsCalls, a.flowsCalls)
+	s.Handle(rpc.MethodFlowsCallsSet, a.flowsCallsSet)
 	s.Handle(rpc.MethodSpeechGet, a.speechGet)
 	s.Handle(rpc.MethodSpeechSet, a.speechSet)
 	s.Handle(rpc.MethodSpeechKeySet, a.speechKeySet)
@@ -348,7 +360,90 @@ func (d flowDeps) payload(m flows.Message) notify.WebhookPayload {
 }
 
 func (d flowDeps) Hook(ctx context.Context, url string, m flows.Message) error {
+	if m.Limited {
+		ctx = notify.Patient(ctx)
+	}
 	return d.h.a.alerts.Call(ctx, url, d.payload(m))
+}
+
+// Translated in the UI (ai-message-keys.ts).
+var (
+	errAPIAddress = errors.New("The address must start with http:// or https://.")
+	errAPIReach   = errors.New("The other system could not be reached.")
+	errAPICert    = errors.New("The certificate of the other system is not trusted.")
+	errAPIPublic  = errors.New("A certificate can go unchecked only on your own network.")
+)
+
+// API calls an address of the user's. Its errors never hold the address or
+// the headers, which may be secret.
+func (d flowDeps) API(ctx context.Context, q flows.Request) (flows.Reply, error) {
+	if !validFlowURL(q.URL) {
+		return flows.Reply{}, errAPIAddress
+	}
+	req, err := http.NewRequestWithContext(ctx, q.Method, q.URL, bytes.NewReader(q.Body))
+	if err != nil {
+		return flows.Reply{}, errAPIAddress
+	}
+	req.Header = q.Header
+	if h := q.Header.Get("Host"); h != "" {
+		req.Host = h
+	}
+	if q.Header.Get("User-Agent") == "" {
+		req.Header.Set("User-Agent", "VNVR")
+	}
+	cl := http.Client{CheckRedirect: func(next *http.Request, via []*http.Request) error {
+		// Headers with keys in them stay with the host they were written for.
+		if len(via) > 5 || next.URL.Host != via[0].URL.Host || next.URL.Scheme != via[0].URL.Scheme {
+			return http.ErrUseLastResponse
+		}
+		return nil
+	}}
+	if _, ok := ctx.Deadline(); !ok || !q.Limited {
+		cl.Timeout = 20 * time.Second
+	}
+	if q.SelfSigned {
+		cl.Transport = atHome()
+	}
+	resp, err := cl.Do(req)
+	if err != nil {
+		if ctx.Err() != nil {
+			return flows.Reply{}, ctx.Err()
+		}
+		if errors.Is(err, errAPIPublic) {
+			return flows.Reply{}, errAPIPublic
+		}
+		if bad := (*tls.CertificateVerificationError)(nil); errors.As(err, &bad) {
+			return flows.Reply{}, errAPICert
+		}
+		return flows.Reply{}, errAPIReach
+	}
+	defer resp.Body.Close()
+	b, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return flows.Reply{}, errAPIReach
+	}
+	return flows.Reply{Status: resp.StatusCode, Body: b}, nil
+}
+
+// atHome takes any certificate, but connects only to private addresses: on the
+// internet an unchecked one would let anybody in between read the keys.
+func atHome() *http.Transport {
+	d := net.Dialer{Timeout: 15 * time.Second, Control: func(_, address string, _ syscall.RawConn) error {
+		if !nearby(address) {
+			return errAPIPublic
+		}
+		return nil
+	}}
+	return &http.Transport{DialContext: d.DialContext, DisableKeepAlives: true, TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}
+}
+
+// validFlowURL: http(s), and the host is written out, not filled in by a run.
+func validFlowURL(s string) bool {
+	if !notify.ValidWebhookURL(s) {
+		return false
+	}
+	u, err := url.Parse(s)
+	return err == nil && !strings.ContainsAny(u.Host, "{}%")
 }
 
 func (d flowDeps) Mark(ctx context.Context, label string, m flows.Message) error {
@@ -366,6 +461,9 @@ func (d flowDeps) Speak(ctx context.Context, c flows.Cfg, m flows.Message) error
 	if c.Where == flows.OnRemote {
 		p := d.payload(m)
 		p.Scenario.Speak, p.Scenario.Volume = true, c.Volume
+		if m.Limited {
+			ctx = notify.Patient(ctx)
+		}
 		return d.h.a.alerts.Call(ctx, c.URL, p)
 	}
 	instead, err := d.h.say.Say(ctx, d.h.a.sentence(ctx, m.Text, c.Voice, c.Rate, c.Volume))
@@ -428,7 +526,7 @@ func (a *App) needFlows(raw json.RawMessage, p any) (*flowHost, error) {
 	return h, rpc.DecodeParams(raw, p)
 }
 
-// flowSends lists what of f leaves this computer.
+// flowSends lists what of f leaves this computer, or lets others in.
 func (a *App) flowSends(ctx context.Context, f flows.Flow) []string {
 	out := []string{}
 	aloud := func(c flows.Cfg) bool {
@@ -439,7 +537,7 @@ func (a *App) flowSends(ctx context.Context, f flows.Flow) []string {
 		if n.Off {
 			continue
 		}
-		if (t == flows.Ask || t == flows.Zalo || t == flows.Tele || t == flows.Hook || t == flows.Speak && aloud(n.Cfg)) && !slices.Contains(out, t) {
+		if (t == flows.Ask || t == flows.Zalo || t == flows.Tele || t == flows.Hook || t == flows.API || t == flows.Call || t == flows.Speak && aloud(n.Cfg)) && !slices.Contains(out, t) {
 			out = append(out, t)
 		}
 	}
@@ -581,6 +679,7 @@ func (h *flowHost) put(ctx context.Context, l []flows.Flow) error {
 	}
 	h.list = l
 	h.eng.Set(l)
+	h.listen(ctx)
 	return nil
 }
 
@@ -593,7 +692,11 @@ func (a *App) allowFlow(ctx context.Context, x *rpc.Session, method string, f fl
 	if !f.Ready() {
 		return invalid("Finish the scenario before turning it on.")
 	}
-	if len(a.flowSends(ctx, f)) == 0 {
+	sends := a.flowSends(ctx, f)
+	if method == rpc.MethodFlowsRun { // by hand: no port is opened for it
+		sends = slices.DeleteFunc(sends, func(s string) bool { return s == flows.Call })
+	}
+	if len(sends) == 0 {
 		return nil
 	}
 	if !accept {
@@ -620,7 +723,7 @@ func (a *App) flowsSave(ctx context.Context, x *rpc.Session, raw json.RawMessage
 		return nil, invalid("Invalid parameters")
 	}
 	for _, n := range f.Nodes {
-		if n.Cfg.URL != "" && !notify.ValidWebhookURL(n.Cfg.URL) {
+		if n.Cfg.URL != "" && !validFlowURL(n.Cfg.URL) {
 			return nil, invalid("The address must start with http:// or https://.")
 		}
 	}
@@ -772,7 +875,7 @@ func (a *App) flowsRun(ctx context.Context, x *rpc.Session, raw json.RawMessage)
 			return nil, invalid("The AI of this camera does not look for this yet. Turn the scenario on to set the camera up, or run it as if it had been seen.")
 		}
 	}
-	id, err := h.eng.Test(f, p.Event, c, p.Plate, !p.Assume)
+	id, err := h.eng.Test(f, p.Event, c, p.Plate, !p.Assume, []byte(p.Data))
 	if errors.Is(err, flows.ErrBusy) {
 		return nil, invalid("Too many scenarios are running. Try again in a moment.")
 	} else if err != nil {
@@ -780,6 +883,62 @@ func (a *App) flowsRun(ctx context.Context, x *rpc.Session, raw json.RawMessage)
 	}
 	a.audit(ctx, x, "flows.test", f.Name, map[string]any{"sends": a.flowSends(ctx, f)})
 	return rpc.FlowsRunResult{Run: id}, nil
+}
+
+// flowsSend shows the user what the other system answers, before the
+// scenario runs.
+func (a *App) flowsSend(ctx context.Context, x *rpc.Session, raw json.RawMessage) (any, error) {
+	var p rpc.FlowsSendParams
+	h, err := a.needFlows(raw, &p)
+	if err != nil {
+		return nil, err
+	}
+	c := p.Cfg
+	if c.CheckAPI() != nil {
+		return nil, invalid("Invalid parameters")
+	}
+	if !p.Accept {
+		return nil, invalid("Confirm what this scenario sends out of this computer.")
+	}
+	if err := x.Confirm(rpc.MethodFlowsSend); err != nil {
+		return nil, err
+	}
+	if c.Limit > 0 {
+		var end context.CancelFunc
+		ctx, end = context.WithTimeout(ctx, time.Duration(c.Limit)*time.Second)
+		defer end()
+	}
+	d := flowDeps{h}
+	var jpg []byte
+	if c.UsesPicture() && p.Cam != nil {
+		if jpg, err = d.Picture(ctx, *p.Cam); err != nil {
+			return nil, invalid(err.Error())
+		}
+	}
+	q, err := c.Fill(p.Values, jpg)
+	if err != nil {
+		return nil, invalid(err.Error())
+	}
+	at := time.Now()
+	r, err := d.API(ctx, q)
+	host := ""
+	if u, err := url.Parse(q.URL); err == nil {
+		host = u.Host
+	}
+	a.audit(ctx, x, "flows.send", host, map[string]any{"method": q.Method, "status": r.Status})
+	if err != nil {
+		if ctx.Err() != nil {
+			err = flows.ErrSlow
+		}
+		return nil, invalid(err.Error())
+	}
+	const most = 256 << 10
+	out := rpc.FlowsSendResult{Status: r.Status, Ms: time.Since(at).Milliseconds(), SentURL: q.URL, Cut: len(r.Body) > most}
+	out.Body = strings.ToValidUTF8(string(r.Body[:min(len(r.Body), most)]), "")
+	if c.Body != flows.BodyMulti {
+		out.SentBody = strings.ToValidUTF8(string(q.Body[:min(len(q.Body), 16000)]), "")
+	}
+	return out, nil
 }
 
 func (a *App) flowsStop(_ context.Context, _ *rpc.Session, raw json.RawMessage) (any, error) {

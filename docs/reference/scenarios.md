@@ -59,8 +59,9 @@ Engine.Tick ──────────────────────�
 | `behave` | `rule`, `zone?` | yes | Event: an AI rule of the camera: `loiter`, `line_cross`, `crowd`, `parked`, `left_zone`, `near_vehicle`. `zone` is the area or line of the rule |
 | `plate` |  | yes | Event: a plate was read |
 | `device` | `kind: loss\|tamper\|motion` | yes | Event from the camera or recorder |
-| `clock` | `every` s (60–86400) | yes | Event: time has passed |
-| `face` | `people?`, `wait` s (≤ 120) | known, stranger, unsure | Compared on this computer; `unsure` when no clear face came in time |
+| `clock` | `every` s, or `at` "HH:MM" and `days?` (0 is Sunday; none: every day) | yes | Event: time has passed, or it is that time. A time slept through is not made up for |
+| `call` | `key` (24–64 of `A-Za-z0-9_-`), `pick?` | yes | Event: another system called this computer; see Being called |
+| `face` | `people?`, `wait` s | known, stranger, unsure | Compared on this computer; `unsure` when no clear face came in time |
 | `ask` | `service`, `question`, `fail` | yes, no, unsure | Sends the picture to an AI provider; `fail` is the output taken on an error or at the daily limit |
 | `list` | `group?` | yes, no | Is the plate in the vehicle list? |
 | `hours` | `from`, `to` | yes, no | Local time, may pass midnight |
@@ -68,31 +69,57 @@ Engine.Tick ──────────────────────�
 | `zalo`, `tele` | `chats?` (none: every linked chat), `text`, `picture` | out | Message |
 | `notice` | `text`, `loud` | out | In the app |
 | `hook` | `url`, `text?`, `picture` | out | `vnvr.scenario` webhook |
+| `http` | `method`, `url`, `query?`, `headers?`, `auth?: bearer\|basic` with `user`, `secret`, `body?: json\|text` (`raw`) or `form\|multi` (`fields`), `picture?`, `pick?`, `selfSigned?` | yes, no | A request of the user's own making; see Calling an API |
+| `cond` | `left: data\|answer\|reply\|status\|person\|plate\|camera`, `op: is\|not\|has\|hasnot\|more\|less\|empty\|filled`, `value`, `pick?` (which value of `reply` or `data`) | yes, no | Compares what is known so far. Letter case does not count; `more` and `less` need numbers |
 | `mark` | `label` | out | Stores an `other` event with the picture; it never starts a scenario |
 | `speak` | `where: computer\|remote`, `url`, `text`, `volume` %, `voice?`, `rate?` (50–200 %) | out | This computer's speakers, read by the voice chosen (see Voices), or a `vnvr.scenario` webhook with `speak: true` |
-| `once` | `gap` s (10–86400) | yes, no | `yes` once in `gap` on each camera, else `no`. Counted in memory: a restart begins anew. A run by hand always goes on as `yes` and is not counted |
-| `wait` | `secs` (1–3600) | out | The run stands still, then goes on |
+| `once` | `gap` s | yes, no | `yes` once in `gap` on each camera, else `no`. Counted in memory: a restart begins anew. A run by hand always goes on as `yes` and is not counted |
+| `wait` | `secs` | out | The run stands still, then goes on |
 | `end` |  |  | Ends the branch; optional |
 
-Blocks that call something outside (`ask`, `snap`, `zalo`, `tele`, `hook`, `speak` with `remote`) also take `limit`, the seconds one try may last (≤ 120; 0: as long as the service allows), and `retry`, further tries after a failure (≤ 3, 3 s apart). A message whose answer came too late may be sent twice.
+Blocks that call something outside (`ask`, `snap`, `zalo`, `tele`, `hook`, `http`, `speak` with `remote`) also take `limit`, the seconds one try may last (0: as long as the service allows), and `retry`, further tries after a failure (3 s apart).
 
-Texts may hold `{camera}`, `{time}`, `{person}`, `{plate}`, `{answer}`.
+Numbers are the user's choice: the core refuses only what is not a sensible number (below 0, a time of 0 where there must be one, over 366 days or 1000 tries), volume above 100 % and speed outside 50–200 %. A message whose answer came too late may be sent twice.
+
+Texts may hold `{camera}`, `{time}`, `{person}`, `{plate}`, `{answer}`, `{reply}` and `{status}` (of the last `http` block before), `{data}` (what the caller of a `call` block sent). `{reply.data.0.name}` and `{data.door}` are one value inside the whole JSON, whatever `pick` says; empty when it is not there.
 
 When the run did not begin with a `plate` event, `list` and a text with `{plate}` wait for the camera to read a plate: up to 15 s after a vehicle came into view, 5 s after anything else (not after `clock`). The plate of a vehicle parked there before is not taken for one that came. `needs` then includes `plates`. A plate or person nobody knows is written as “plate not read” or “somebody not recognised”. `speak` reads a plate sign by sign.
 
 A node may have `off: true` (not Start and End). An event block then starts nothing. Any other block is passed over: the run goes on along its first output (`face`: `stranger`, `list`: `no`), and the step has `skip: true`. Blocks that are off count in neither `needs` nor `sends`.
 
-An unfinished scenario can be saved but not turned on. `problems` has `{node?, code, field?, port?, warning?}`: `no_camera`, `no_event`, `not_an_event`, `event_inside`, `unreachable`, `empty`, `zone_many_cameras` (a zone needs a single camera), `event_off` (every block that could start it is off), `no_action`, `open_branch` (a warning).
+An unfinished scenario can be saved but not turned on. `problems` has `{node?, code, field?, port?, warning?}`: `no_camera`, `no_event`, `not_an_event`, `event_inside`, `unreachable`, `empty`, `zone_many_cameras` (a zone needs a single camera), `bad_json` (the body of an `http` block), `event_off` (every block that could start it is off), `no_action`, `open_branch` (a warning).
+
+## Calling an API
+
+`core/internal/flows/api.go` builds the request, `API` in `app/flows.go` makes it.
+
+- Tokens go into the address (escaped), parameter, header and field values, and the body. In JSON, `"{reply.id}"` between quotes is escaped text; without quotes, `{reply.id}` keeps its type (number, true, list, object; `null` when not known); `{picture}` is the picture as base64, in JSON only. `multi` sends it as the file `picture`. The host itself cannot hold a token.
+- 2xx goes on as `yes`. Any other status, no connection and too slow an answer go on as `no`, with the reason in the step. The answer is kept either way, so the blocks after `no` can use `{reply.error.message}`. An error told with a 200 is found with `cond` (`left: reply`, `pick: success`).
+- `pick` is a path into a JSON answer (`data.0.name`); a value that is not there is empty. At most 4000 characters are kept as `{reply}`.
+- With no `limit` a call may take 20 s. A redirect to another host is not followed, so keys in headers stay where they were meant for.
+- `GET` sends no body.
+- Over `https` the certificate must be valid. `selfSigned` takes any, but then only a private, loopback or link-local address is connected to: on the internet somebody in between could read the keys.
+
+## Being called
+
+`core/internal/flows/call.go` finds the scenario, `app/flowcalls.go` listens.
+
+- `http(s)://<this computer>:<port>/hook/<key>` with `GET`, `POST` or `PUT`. One port takes HTTP and HTTPS, told apart by the first byte. The certificate is self-signed, in `<data>/calls`.
+- The port (8485, `flows.calls.set`) is open only while a scenario that is on has a `call` block right after Start. Only loopback, private and link-local callers are answered. From the internet: a tunnel or a reverse proxy that ends its own HTTPS and passes requests on to this address.
+- `{data}` is the body, at most 256 KB, 4000 characters kept. A form, or the address's parameters when there is no body, becomes a JSON object. `pick` as for `http`.
+- Answers: `202 {"ok":true,"started":n}` (`n` is 0 outside the hours or during the rest), `404` unknown key or scenario off, `405`, `413`, `503` while AI is paused.
+- It runs once on each camera of the scenario, like `clock`.
+- Turning such a scenario on needs `accept: true`; `sends` then holds `call`. The key is not written into a shared file; an imported or duplicated block gets a new one.
 
 ## Running
 
-- 80 runs at once; more events are dropped. Of all their blocks 16 work at the same time, `wait` not counted. A run lasts at most 15 minutes plus its `wait` blocks.
+- 80 runs at once; more events are dropped. Of all their blocks 16 work at the same time, `wait` not counted. A run lasts at most 15 minutes plus what its blocks are set to take (`wait`, `limit`, `retry`).
 - Turning a scenario off or removing it stops its runs under way, except those started by hand.
 - `busy` says what a new event on the same camera does during a run: skip, wait, or run too.
 - Nothing starts while AI is paused, except `flows.run`.
 - Detections come from the camera's own AI settings: a scenario adds no detector. The camera's alerts and the scenario both act on the same detection.
 - A failed action is written in the history; the blocks after it still run.
-- A step has `from` (the block before it), `data` (`camera`, `time`, `class`, `rule`, `person`, `plate`, `answer`, and `text` for what was sent, each up to 300 characters; never an address) and `picture: true` when it went on with one. Pictures of the last 20 runs stay in memory only, for `flows.picture`.
+- A step has `from` (the block before it), `data` (`camera`, `time`, `class`, `rule`, `person`, `plate`, `answer`, `reply`, `status`, and `text` for what was sent, each up to 300 characters; at an `http` or `call` block also `body`, all that came in, up to 16,000; never an address) and `picture: true` when it went on with one. Pictures of the last 20 runs stay in memory only, for `flows.picture`.
 - `needs` tells what cameras lack: `ai`, `model`, `kind`, `rule`, `plates`, `people`, `camera`, or `module` (switched off for the whole computer, no `cam`).
 
 ## RPC (this computer only)
@@ -104,19 +131,22 @@ An unfinished scenario can be saved but not turned on. `problems` has `{node?, c
 | `flows.turn` | `{id, on, accept?}` |
 | `flows.remove` / `flows.runs` | `{id}` / `{id}` → `{runs}`, newest first |
 | `flows.try` | `{flow, event?, answers?}` → `{steps}`: walks the drawing and does nothing |
-| `flows.run` | `{flow, event?, cam?, plate?, accept?, assume?}` → `{run}`: runs it once now on `cam`, on or off, saved or not. The blocks do their work for real. A `see` right after Start looks through the camera for up to 30 s and ends the run when it does not see the thing; `assume: true` takes it as seen. Any other event counts as having just happened. Refused at once when the camera's AI cannot see the thing |
+| `flows.run` | `{flow, event?, cam?, plate?, data?, accept?, assume?}` → `{run}`: runs it once now on `cam`, on or off, saved or not. The blocks do their work for real. A `see` right after Start looks through the camera for up to 30 s and ends the run when it does not see the thing; `assume: true` takes it as seen. Any other event counts as having just happened. Refused at once when the camera's AI cannot see the thing |
 | `flows.picture` | `{run, node}` → `{jpeg?}`: the picture the block went on with, at most 960 wide; none when no longer kept |
+| `flows.send` | `{cfg, values?, cam?, accept: true}`: sends the request of an `http` block once, for real, with sample values by token (`reply` and `data` as JSON text) → `{status, body, cut?, ms, sentUrl, sentBody?}`, also for a 4xx or 5xx |
+| `flows.calls` | `{key?}` → `{port, addresses, open, wanted, error?: "busy", last?: {at, body}}`, `last` being the last call with this key since the start; tries again when the port was taken |
+| `flows.calls.set` | `{port}` (1024–65535) → the same |
 | `flows.stop` | `{run}`; what was already done stays done |
 | `flows.speak` | `{text, volume, voice?, rate?}`: read it now on this computer. `{instead?}`: why the computer's own voice stood in (`key`, `nokey`, `service`) |
 | `speech.get`, `speech.set` | `{voice, rate}` for the whole app |
 | `speech.key.set` | `{service: azure\|google, key, region?, accept}`: tried, then kept in the vault; an empty key removes it |
 | `speech.voices` | `{service}`: its voices for the app's language |
 
-`accept: true` is required when a scenario that is on sends something out (`sends`: `ask`, `zalo`, `tele`, `hook`, `speak` with `remote` or an online voice), else `1200`. An AI provider a scenario asks cannot be removed. Notifications: `flows.changed {id}`, and `flows.progress {run, flow, cam, test?, node?, step?, end?, done?}` when a block begins (`node`), ends (`node`, `step`) and when the run is over (`end`).
+`accept: true` is required when a scenario that is on sends something out (`sends`: `ask`, `zalo`, `tele`, `hook`, `http`, `speak` with `remote` or an online voice), else `1200`. An AI provider a scenario asks cannot be removed. Notifications: `flows.changed {id}`, and `flows.progress {run, flow, cam, test?, node?, step?, end?, done?}` when a block begins (`node`), ends (`node`, `step`) and when the run is over (`end`).
 
 ## Sharing
 
-A scenario is passed on as JSON: `{vnvr: "scenario", version: 1, name, icon, nodes, edges}`. Written and read by `ui/src/lib/flows/share.ts`, which knows for each block what a file may hold. Cameras, areas, people, vehicle groups, AI providers, chats and addresses belong to one computer: they are neither written nor read, so a file from a stranger cannot make a scenario send anything to an address of theirs. An imported scenario is off and not saved. A block of a newer VNVR is refused with that reason.
+A scenario is passed on as JSON: `{vnvr: "scenario", version: 1, name, icon, nodes, edges}`. Written and read by `ui/src/lib/flows/share.ts`, which knows for each block what a file may hold. Cameras, areas, people, vehicle groups, AI providers, chats, addresses and the rest of an API request (which may hold keys) belong to one computer: they are neither written nor read, so a file from a stranger cannot make a scenario send anything to an address of theirs. An imported scenario is off and not saved. A block of a newer VNVR is refused with that reason.
 
 ## Encryption
 

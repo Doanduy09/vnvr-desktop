@@ -16,6 +16,8 @@ type fake struct {
 	did    []string
 	answer string
 	askErr error
+	status int
+	reply  string
 	hold   time.Duration // an action takes this long
 }
 
@@ -47,7 +49,11 @@ func (f *fake) Notice(_ context.Context, m Message, _ bool) error {
 	f.log("notice:" + m.Text)
 	return nil
 }
-func (f *fake) Hook(context.Context, string, Message) error       { f.log("hook"); return nil }
+func (f *fake) Hook(context.Context, string, Message) error { f.log("hook"); return nil }
+func (f *fake) API(_ context.Context, q Request) (Reply, error) {
+	f.log(q.Method + " " + q.URL + " " + q.Header.Get("X-Key") + " " + string(q.Body))
+	return Reply{Status: f.status, Body: []byte(f.reply)}, nil
+}
 func (f *fake) Mark(_ context.Context, l string, _ Message) error { f.log("mark:" + l); return nil }
 func (f *fake) Speak(_ context.Context, c Cfg, m Message) error {
 	f.log("speak:" + c.Where + ":" + m.Text)
@@ -341,13 +347,13 @@ func TestTest(t *testing.T) {
 		if err := f.Normalize(); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := e.Test(f, "k", cam, "", false); err == nil {
+		if _, err := e.Test(f, "k", cam, "", false, nil); err == nil {
 			t.Error("began at a block that is no event")
 		}
-		if _, err := e.Test(f, "p", Cam{"other", 1}, "", false); err == nil {
+		if _, err := e.Test(f, "p", Cam{"other", 1}, "", false, nil); err == nil {
 			t.Error("ran on a camera it does not have")
 		}
-		if _, err := e.Test(f, "p", cam, "", false); err != nil {
+		if _, err := e.Test(f, "p", cam, "", false, nil); err != nil {
 			t.Fatal(err)
 		}
 		synctest.Wait()
@@ -359,7 +365,7 @@ func TestTest(t *testing.T) {
 		}
 		f.Nodes[2] = n("k", Face, Cfg{Wait: 100})
 		f.Edges = wires("s.out>p p.yes>k")
-		id, _ := e.Test(f, "p", cam, "", false)
+		id, _ := e.Test(f, "p", cam, "", false, nil)
 		synctest.Wait()
 		e.Stop(id)
 		synctest.Wait()
@@ -395,7 +401,7 @@ func TestTestLooks(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			d := &fake{}
 			run(t, f, d, func(e *Engine, runs func() []Run) {
-				if _, err := e.Test(f, "p", cam, "", true); err != nil {
+				if _, err := e.Test(f, "p", cam, "", true, nil); err != nil {
 					t.Fatal(err)
 				}
 				synctest.Wait()
@@ -480,7 +486,7 @@ func TestLimitAndRetry(t *testing.T) {
 			e.Observe(Event{Type: Plate, Cam: cam, At: time.Now(), Picture: []byte("p")})
 			time.Sleep(time.Minute)
 			synctest.Wait()
-			if got := strings.Join(d.list(), " "); got != c.want || d.tries != 3 || (r.Steps[1].Error == errSlow.Error()) != c.err {
+			if got := strings.Join(d.list(), " "); got != c.want || d.tries != 3 || (r.Steps[1].Error == ErrSlow.Error()) != c.err {
 				t.Errorf("%d: %q after %d tries, %+v", c.n, got, d.tries, r.Steps)
 			}
 		})

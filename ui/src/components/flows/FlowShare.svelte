@@ -46,7 +46,7 @@
 
 <Dialog open={!!flow} title={t('Share {name}', { name: flow?.name ?? '' })} {onclose}>
   <p>{t('The blocks, how they are joined and their settings go along. Whoever gets it opens it with “Import” on their Scenarios page.')}</p>
-  <p><b>{t('Not in the file')}</b><br />{t('Cameras and zones, saved people, vehicle groups, AI providers, chats and web addresses. They choose their own.')}</p>
+  <p><b>{t('Not in the file')}</b><br />{t('Cameras and zones, saved people, vehicle groups, AI providers, chats, and web addresses with their headers and content. They choose their own.')}</p>
   {#if words.length}
     <div><b>{t('In the file: what you wrote')}</b>
       <ul>{#each words as w (w)}<li>{w}</li>{/each}</ul>

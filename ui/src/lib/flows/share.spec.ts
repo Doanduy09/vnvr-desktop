@@ -42,7 +42,14 @@ describe('sharing', () => {
     const back = readShared(shareText(f)) as Flow;
     expect(back.nodes.find((n) => n.type === 'once')!.cfg.gap).toBe(600);
     expect(back.nodes.find((n) => n.type === 'ask')!.cfg).toMatchObject({ limit: 20, retry: 1 });
-    expect(readShared(file((x) => (x.nodes.find((n: any) => n.type === 'once').cfg.gap = 1), f))).toBe('broken');
+    expect(readShared(file((x) => (x.nodes.find((n: any) => n.type === 'once').cfg.gap = 'soon'), f))).toBe('broken');
+  });
+  it('keeps the kind of an API call, never what may hold a key', () => {
+    const f = templates()[2]!.make();
+    Object.assign(f.nodes[3]!, { type: 'http', cfg: { method: 'PUT', url: 'https://secret/', query: [{ name: 'secret', value: 'secret' }], headers: [{ name: 'X', value: 'secret' }], auth: 'basic', user: 'secret', secret: 'secret', body: 'json', raw: '"secret"', pick: 'a.b' } });
+    f.edges = f.edges.filter((e) => e.from !== f.nodes[3]!.id);
+    expect(shareText(f)).not.toContain('secret');
+    expect((readShared(shareText(f)) as Flow).nodes[3]!.cfg).toEqual({ method: 'PUT', body: 'json', pick: 'a.b' });
   });
   it('reads it from between other words', () => {
     expect(typeof readShared('Try mine:\n```json\n' + shareText(templates()[5]!.make()) + '```\n')).toBe('object');

@@ -7,6 +7,8 @@
   import { isFirst, nodeOf, portsOf } from '../../lib/flows/graph.ts';
   import { dataRows, portText, titleOf } from '../../lib/flows/blocks.ts';
 
+  import JsonTree from './JsonTree.svelte';
+
   interface Props {
     node: FlowNode;
     step: FlowStep;
@@ -33,14 +35,15 @@
     <h4>{title}</h4>
     {#if from}<p>{from}</p>{/if}
     {#if s}
-      {@const rows = dataRows(s.data)}
+      {@const rows = dataRows(s.data, !!nodeOf(f, s.node)?.cfg.pick)}
       {#if rows.length}<dl>{#each rows as [k, v] (k)}<dt>{k}</dt><dd>{v}</dd>{/each}</dl>{/if}
+      {#if s.data?.body}<p>{nodeOf(f, s.node)?.type === 'call' ? t('Data received') : 'Response'}</p><JsonTree text={s.data.body} label={title} />{/if}
       {#if s.picture}
         {#if s === step && before && pictures[s.node] && pictures[s.node] === pictures[before.node]}<p>{t('The same picture.')}</p>
         {:else if pictures[s.node]}<img src="data:image/jpeg;base64,{pictures[s.node]}" alt={t('Picture in this run')} />
         {:else if pictures[s.node] === ''}<p>{t('The picture is no longer kept. Only those of the last runs are, until VNVR is closed.')}</p>{/if}
       {/if}
-      {#if !rows.length && !s.picture}<p>{t('No data was kept for this run.')}</p>{/if}
+      {#if !rows.length && !s.picture && !s.data?.body}<p>{t('No data was kept for this run.')}</p>{/if}
     {/if}
   </section>
 {/snippet}

@@ -1,8 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { AIChannelConfig, Flow, FlowNeed } from '../../core/types.ts';
 import { defaultsOf, noData, shown, stored, story, thingsOf, type FlowData } from './blocks.ts';
+import { callUrl } from './call.ts';
 import { flows } from './flows.svelte.ts';
-import { closeBranches, connect, insertInto, isFirst, newId, nodeOf, portsOf, problems, ranEdges, removeNode, sendsOf, spread, startOf, tidy, widthOf } from './graph.ts';
+import { build, badJson, usesPlate, closeBranches, connect, insertInto, isFirst, newId, nodeOf, portsOf, problems, ranEdges, removeNode, sendsOf, spread, startOf, tidy, widthOf } from './graph.ts';
+import { readNumber, unitOf } from './numbers.ts';
+import { readShared, shareText } from './share.ts';
 import { patchFor } from './needs.ts';
 import { blankFlow, templates } from './templates.ts';
 
@@ -75,6 +78,45 @@ describe('drawing', () => {
   it('knows what leaves the computer', () => {
     expect(sendsOf(templates()[0]!.make()).map((n) => n.type).sort()).toEqual(['ask', 'zalo']);
     expect(sendsOf(templates()[5]!.make())).toEqual([]);
+  });
+});
+
+describe('numbers', () => {
+  it('takes any, and only numbers', () => {
+    expect([readNumber('7'), readNumber('1,5', 60), readNumber(' 2.5 ', 3600), readNumber('0', 60)]).toEqual([7, 90, 9000, 0]);
+    expect([readNumber(''), readNumber('-1'), readNumber('ten'), readNumber('0', 60, 1), readNumber('300', 1, 1, 100)]).toEqual([null, null, null, null, null]);
+    expect([0, 45, 90, 120, 7200, 172800].map(unitOf)).toEqual([1, 1, 1, 60, 3600, 86400]);
+  });
+});
+
+describe('calling an API', () => {
+  const node = (cfg: Flow['nodes'][number]['cfg']) => ({ id: 'n', type: 'http' as const, x: 0, y: 0, cfg });
+  it('checks the JSON, with values still to fill in', () => {
+    expect(badJson(node(defaultsOf('http')))).toBe(false);
+    expect(badJson(node({ method: 'POST', body: 'json', raw: '{"a": {status}, "b": "{plate}"}' }))).toBe(false);
+    expect(badJson(node({ method: 'POST', body: 'json', raw: '{"a": }' }))).toBe(true);
+    expect(badJson(node({ method: 'GET', body: 'json', raw: '{' }))).toBe(false);
+  });
+  it('knows when it needs the number plate, and that it sends', () => {
+    expect(usesPlate(node({ method: 'GET', url: 'https://a/', query: [{ name: 'p', value: '{plate}' }] }))).toBe(true);
+    expect(usesPlate(node({ method: 'GET', url: 'https://a/', body: 'json', raw: '"{plate}"' }))).toBe(false);
+    expect(sendsOf({ nodes: [node({})], edges: [] })).toHaveLength(1);
+  });
+});
+
+describe('receiving a webhook', () => {
+  it('makes a key of its own each time, in the form the core takes', () => {
+    const keys = Array.from({ length: 50 }, () => defaultsOf('call').key!);
+    expect(new Set(keys).size).toBe(50);
+    expect(keys.every((k) => /^[A-Za-z0-9]{32}$/.test(k))).toBe(true);
+    expect(callUrl(true, '10.0.0.2', 8485, 'k')).toBe('https://10.0.0.2:8485/hook/k');
+  });
+  it('is never shared with its key', () => {
+    const f = build('Door', 'workflow', {}, ['call', { pick: 'door' }, ['notice', { text: 'x' }]], defaultsOf);
+    const key = f.nodes.find((n) => n.type === 'call')!.cfg.key!, file = shareText(f), g = readShared(file) as Flow;
+    expect(file).not.toContain(key);
+    const got = g.nodes.find((n) => n.type === 'call')!.cfg;
+    expect([got.pick, got.key !== key, got.key!.length]).toEqual(['door', true, 32]);
   });
 });
 

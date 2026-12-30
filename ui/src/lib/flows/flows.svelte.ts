@@ -6,7 +6,7 @@ import { errorText } from '../errors.ts';
 import { aiErrorText } from '../ai-text.ts';
 import { classesOf } from '../ai-models.ts';
 import { camKey, defaultsOf, noData, type FlowData } from './blocks.ts';
-import { MAX_NODES, SHAPES, insertInto, newId, nodeOf, prune, startOf, type Spot } from './graph.ts';
+import { MAX_NODES, SHAPES, insertInto, newId, nodeOf, prune, sourceOf, startOf, type Spot } from './graph.ts';
 
 export const CHAT_NAMES = 'ui.chatNames';
 
@@ -53,6 +53,24 @@ class Flows {
   live = $state.raw<Live | null>(null);
   /** The AI of the cameras of the scenario, by camKey. */
   ai = $state.raw<Record<string, CamAI>>({});
+
+  /** What blocks last got from outside, by block, to choose values from. Until VNVR is closed. */
+  private samples = $state.raw<Record<string, string>>({});
+  sample(id: string, text: string): void {
+    if (this.samples[id] !== text) this.samples = { ...this.samples, [id]: text };
+  }
+  sampleOf(id: string): string {
+    return this.samples[id] ?? '';
+  }
+  /** What the block before id gave last; source is that block. */
+  sampleFor(id: string, kind: 'reply' | 'data'): { source?: string; text: string } {
+    const source = this.flow ? sourceOf(this.flow, id, kind) : undefined;
+    return { source, text: source ? this.sampleOf(source) : '' };
+  }
+  /** Keeps what the steps of a run, the newest first, got; over: also in place of what is known. */
+  learn(steps: readonly FlowStep[], over: boolean): void {
+    for (const s of steps) if (s.data?.body && (over || !this.samples[s.node])) this.sample(s.node, s.data.body);
+  }
 
   readonly dirty = $derived(!!this.flow && this.key() !== this.saved);
 
@@ -143,7 +161,7 @@ class Flows {
     return ++this.turn;
   }
   /** Runs what is on the drawing once, for real. */
-  async run(event: string, cam: FlowCam | undefined, plate: string, accept: boolean, assume: boolean): Promise<void> {
+  async run(event: string, cam: FlowCam | undefined, plate: string, accept: boolean, assume: boolean, data = ''): Promise<void> {
     const core = app.core, f = this.flow;
     if (!core || !f) return;
     const me = this.begin('real'), id = f.id || 'new', at = Date.now();
@@ -154,6 +172,7 @@ class Flows {
       let { now } = this.live;
       if (p.step) {
         this.steps = [...(this.steps ?? []), p.step];
+        this.learn([p.step], true);
         now = now.filter((x) => x !== p.node);
       } else if (p.node) now = [...now, p.node];
       this.live = { ...this.live, run: p.run, now, ms: Date.now() - at };
@@ -162,7 +181,7 @@ class Flows {
       this.live = { ...this.live, now: [], state: !p.done ? 'stopped' : this.steps?.some((s) => s.error) ? 'failed' : 'ok' };
     });
     try {
-      const run = await core.runFlow($state.snapshot({ ...f, name: f.name.trim() || 'Test' }) as Flow, event, cam, plate, accept, assume);
+      const run = await core.runFlow($state.snapshot({ ...f, name: f.name.trim() || 'Test' }) as Flow, event, cam, plate, accept, assume, data);
       if (this.turn === me && this.live && !this.live.run) this.live = { ...this.live, run };
       else if (this.turn !== me) void core.stopFlow(run).catch(() => {});
     } catch (e) {
@@ -206,11 +225,14 @@ class Flows {
     this.flow = structuredClone($state.snapshot({ id, name, icon, on, nodes, edges })) as Flow;
     this.saved = id ? this.key() : '';
     this.past = this.future = [];
+    this.samples = {};
     this.sel = this.wire = null;
     this.tab = 'block';
     this.auto = tidyFirst || nodes.every((n) => !n.x && !n.y);
     this.clearRun();
     void this.loadZones();
+    // What came back in past runs can be chosen from at once.
+    if (id && nodes.some((n) => n.type === 'http' || n.type === 'call')) void app.core?.flowRuns(id).then((l) => this.flow?.id === id && l.forEach((r) => this.learn(r.steps, false)), () => {});
   }
   close(): void {
     this.flow = null;

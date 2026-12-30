@@ -3,6 +3,9 @@
 
 import {
   type Flow,
+  type FlowCalls,
+  type FlowCfg,
+  type FlowSent,
   type FlowCam,
   type FlowProgress,
   type FlowRun,
@@ -1014,8 +1017,19 @@ export class CoreClient {
     return (await this.call('speech.voices', { service })).voices ?? [];
   }
   /** Runs it once now, for real, on or off; accept: the user agreed to what it sends out; assume: a detection counts as seen without looking. The id of the run. */
-  async runFlow(flow: Flow, event: string, cam: FlowCam | undefined, plate: string, accept: boolean, assume = false): Promise<number> {
-    return (await this.call('flows.run', { flow, event, cam, plate, accept, assume })).run;
+  async runFlow(flow: Flow, event: string, cam: FlowCam | undefined, plate: string, accept: boolean, assume = false, data = ''): Promise<number> {
+    return (await this.call('flows.run', { flow, event, cam, plate, data, accept, assume })).run;
+  }
+  /** Where other systems call this computer; tries again when the port was taken. */
+  flowCalls(key = ''): Promise<FlowCalls> {
+    return this.call('flows.calls', { key });
+  }
+  setFlowCallPort(port: number): Promise<FlowCalls> {
+    return this.call('flows.calls.set', { port });
+  }
+  /** Sends the request of an API block once, for real, with these values in it. */
+  sendFlowRequest(cfg: FlowCfg, values: Record<string, string>, cam?: FlowCam): Promise<FlowSent> {
+    return this.call('flows.send', { cfg, values, cam, accept: true });
   }
   async stopFlow(run: number): Promise<void> {
     await this.call('flows.stop', { run });

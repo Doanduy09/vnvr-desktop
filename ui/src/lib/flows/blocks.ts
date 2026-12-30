@@ -1,7 +1,8 @@
 // The words, pictures and settings of each scenario block.
 import type { Component } from 'svelte';
 import type { AIDetector, AIModule, AICloudService, Device, FlowCam, FlowCfg, FlowNeed, FlowNode, FlowNodeType, FlowProblem, SpeechSettings, SpeechVoice, Zone } from '../../core/types.ts';
-import { t } from '../i18n.svelte.ts';
+import { newKey } from './call.ts';
+import { t, currentLanguage } from '../i18n.svelte.ts';
 import { moduleLabel } from '../modules.ts';
 import { classLabel, ruleTypeLabel } from '../event-labels.ts';
 import { mainPort, SHAPES, isFirst, nodeOf, portsOf, startOf, type Graph } from './graph.ts';
@@ -19,6 +20,7 @@ import Footprints from '@lucide/svelte/icons/footprints';
 import RectangleEllipsis from '@lucide/svelte/icons/rectangle-ellipsis';
 import Cctv from '@lucide/svelte/icons/cctv';
 import AlarmClock from '@lucide/svelte/icons/alarm-clock';
+import RadioReceiver from '@lucide/svelte/icons/radio-receiver';
 import ScanFace from '@lucide/svelte/icons/scan-face';
 import Sparkles from '@lucide/svelte/icons/sparkles';
 import ListChecks from '@lucide/svelte/icons/list-checks';
@@ -31,6 +33,8 @@ import Volume2 from '@lucide/svelte/icons/volume-2';
 import Webhook from '@lucide/svelte/icons/webhook';
 import Bookmark from '@lucide/svelte/icons/bookmark';
 import Hourglass from '@lucide/svelte/icons/hourglass';
+import Globe from '@lucide/svelte/icons/globe';
+import Split from '@lucide/svelte/icons/split';
 import BellMinus from '@lucide/svelte/icons/bell-minus';
 import Flag from '@lucide/svelte/icons/flag';
 
@@ -105,7 +109,7 @@ export function groupHint(g: Group): string {
 }
 
 const GROUP_OF: Record<FlowNodeType, Group> = {
-  start: 'flow', see: 'see', behave: 'event', plate: 'event', device: 'event', clock: 'event', face: 'check', ask: 'check', list: 'check', hours: 'check',
+  start: 'flow', see: 'see', behave: 'event', plate: 'event', device: 'event', clock: 'event', call: 'event', http: 'act', cond: 'check', face: 'check', ask: 'check', list: 'check', hours: 'check',
   snap: 'data', zalo: 'act', tele: 'act', notice: 'act', hook: 'act', mark: 'act', speak: 'act', wait: 'flow', once: 'check', end: 'flow',
 };
 export const groupOf = (type: FlowNodeType) => GROUP_OF[type];
@@ -114,8 +118,8 @@ const TONES: Record<Group, Tone> = { see: 'indigo', event: 'indigo', check: 'amb
 export const toneOf = (type: FlowNodeType): Tone => (type === 'start' ? 'brand' : TONES[GROUP_OF[type]]);
 
 const ICONS: Record<FlowNodeType, Component<any>> = {
-  start: Play, see: ScanEye, behave: Footprints, plate: RectangleEllipsis, device: Cctv, clock: AlarmClock, face: ScanFace, ask: Sparkles, list: ListChecks, hours: Clock,
-  snap: Camera, zalo: MessageCircle, tele: Send, notice: BellRing, hook: Webhook, mark: Bookmark, speak: Volume2, wait: Hourglass, once: BellMinus, end: Flag,
+  start: Play, see: ScanEye, behave: Footprints, plate: RectangleEllipsis, device: Cctv, clock: AlarmClock, call: RadioReceiver, face: ScanFace, ask: Sparkles, list: ListChecks, hours: Clock,
+  snap: Camera, zalo: MessageCircle, tele: Send, notice: BellRing, hook: Webhook, mark: Bookmark, speak: Volume2, http: Globe, cond: Split, wait: Hourglass, once: BellMinus, end: Flag,
 };
 const CLASS_ICONS: Record<string, Component<any>> = {
   person: User, vehicle: Car, dog: Dog, cat: Cat, fire: Flame, smoke: Flame, phone: Smartphone, helmet: HardHat, 'no-helmet': HardHat, bag: Backpack, suitcase: Backpack,
@@ -153,6 +157,12 @@ export function defaultsOf(type: FlowNodeType): FlowCfg {
       return { kind: 'loss' };
     case 'clock':
       return { every: 300 };
+    case 'call':
+      return { key: newKey() };
+    case 'http':
+      return { method: 'POST', body: 'json', raw: `{\n  "text": "${text}"\n}` };
+    case 'cond':
+      return { left: 'answer', op: 'has', value: '' };
     case 'face':
       return { wait: 15 };
     case 'ask':
@@ -192,6 +202,8 @@ export function typeLabel(type: FlowNodeType): string {
       return t('Camera reports');
     case 'clock':
       return t('On a timer');
+    case 'call':
+      return t('Receive a webhook');
     case 'face':
       return t('Recognise a person');
     case 'ask':
@@ -209,7 +221,11 @@ export function typeLabel(type: FlowNodeType): string {
     case 'notice':
       return t('Notify in the app');
     case 'hook':
-      return t('Call another system');
+      return t('Send to a webhook');
+    case 'http':
+      return t('Call an API');
+    case 'cond':
+      return t('Compare a value');
     case 'mark':
       return t('Save to Events');
     case 'speak':
@@ -226,16 +242,40 @@ export function typeLabel(type: FlowNodeType): string {
 export function deviceKindLabel(k: string | undefined): string {
   return k === 'tamper' ? t('Camera covered') : k === 'motion' ? t('Motion') : t('No picture from the camera');
 }
-export function everyText(s: number): string {
-  if (s === 60) return t('Every minute');
-  if (s === 3600) return t('Every hour');
-  return t('Every {n} minutes', { n: Math.round(s / 60) });
-}
 /** A length of time in the largest whole unit. */
 export function spanText(s: number): string {
+  if (s >= 172800 && s % 86400 === 0) return t('{n} days', { n: s / 86400 });
   if (s >= 3600 && s % 3600 === 0) return s === 3600 ? t('1 hour') : t('{n} hours', { n: s / 3600 });
   if (s >= 60 && s % 60 === 0) return t('{n} min', { n: s / 60 });
   return t('{n} seconds', { n: s });
+}
+export const everyText = (s: number) => (s === 60 ? t('Every minute') : s === 3600 ? t('Every hour') : t('Every {time}', { time: spanText(s) }));
+/** Monday first; 0 is Sunday. */
+export const WEEK = [1, 2, 3, 4, 5, 6, 0];
+export const dayName = (d: number) => new Intl.DateTimeFormat(currentLanguage(), { weekday: 'short' }).format(new Date(2026, 0, 4 + d));
+export function daysText(l: readonly number[] | undefined): string {
+  return !l?.length || l.length === 7 ? t('Every day') : WEEK.filter((d) => l.includes(d)).map(dayName).join(', ');
+}
+/** "has", between two values. */
+export function opLabel(op: FlowCfg['op']): string {
+  switch (op) {
+    case 'not':
+      return t('is not', { context: 'compare' });
+    case 'has':
+      return t('contains', { context: 'compare' });
+    case 'hasnot':
+      return t('does not contain', { context: 'compare' });
+    case 'more':
+      return t('is greater than', { context: 'compare' });
+    case 'less':
+      return t('is less than', { context: 'compare' });
+    case 'empty':
+      return t('is empty', { context: 'compare' });
+    case 'filled':
+      return t('is not empty', { context: 'compare' });
+    default:
+      return t('is', { context: 'compare' });
+  }
 }
 export const camKey = (c: FlowCam) => `${c.device}:${c.channel}`;
 export function camName(d: FlowData, c: FlowCam): string {
@@ -260,7 +300,7 @@ export function titleOf(n: Pick<FlowNode, 'type' | 'cfg'>, first: boolean, d: Fl
     case 'device':
       return deviceKindLabel(c.kind);
     case 'clock':
-      return everyText(c.every ?? 300);
+      return c.at ? t('At {time}', { time: c.at }) : everyText(c.every ?? 300);
     case 'face':
       return t('Somebody you know?');
     case 'ask': {
@@ -271,6 +311,10 @@ export function titleOf(n: Pick<FlowNode, 'type' | 'cfg'>, first: boolean, d: Fl
       return t('Is the plate on the list?');
     case 'hours':
       return t('Is it between these hours?');
+    case 'cond': {
+      const what = `${tokenLabel(c.left ?? 'answer')}${c.pick && DEEP.includes(c.left ?? '') ? ` (${c.pick})` : ''} ${opLabel(c.op)}`;
+      return c.op === 'empty' || c.op === 'filled' ? `${what}?` : `${what} ${quote(c.value || '…')}?`;
+    }
     case 'wait':
       return t('Wait {time}', { time: spanText(c.secs ?? 30) });
     case 'once':
@@ -282,10 +326,16 @@ export function titleOf(n: Pick<FlowNode, 'type' | 'cfg'>, first: boolean, d: Fl
 
 /** The words of {camera} and the others, as the user sees them. */
 export function tokens(): [key: string, label: string][] {
-  return [['camera', t('Camera')], ['time', t('Time')], ['person', t('Name of the person')], ['plate', t('Licence plate')], ['answer', t('AI answer')]];
+  return [['camera', t('Camera')], ['time', t('Time')], ['person', t('Name of the person')], ['plate', t('Licence plate')], ['answer', t('AI answer')], ['reply', 'API response'], ['status', 'API status'], ['data', 'Webhook data'], ['picture', t('Picture (base64)')]];
 }
-export const shown = (s = '') => tokens().reduce((x, [k, l]) => x.replaceAll(`{${k}}`, `{${l}}`), s);
-export const stored = (s = '') => tokens().reduce((x, [k, l]) => x.replaceAll(`{${l}}`, `{${k}}`), s);
+export const tokenLabel = (k: string) => tokens().find(([x]) => x === k)?.[1] ?? k;
+/** Whose values can be taken one by one: {reply.data.0.name}. */
+const DEEP = ['reply', 'data'];
+const swap = (s: string, k: string, from: string, to: string) => (DEEP.includes(k) ? s.replaceAll(`{${from}.`, `{${to}.`) : s).replaceAll(`{${from}}`, `{${to}}`);
+export const shown = (s = '') => tokens().reduce((x, [k, l]) => swap(x, k, k, l), s);
+export const stored = (s = '') => tokens().reduce((x, [k, l]) => swap(x, k, l, k), s);
+/** Whether {inside} is a value to fill in, as shown. */
+export const isToken = (inside: string) => tokens().some(([k, l]) => inside === l || inside === k || (DEEP.includes(k) && (inside.startsWith(`${l}.`) || inside.startsWith(`${k}.`))));
 
 /** The line under a block's name. */
 export function detailOf(n: Pick<FlowNode, 'type' | 'cfg'>, d: FlowData, cams: FlowCam[] = []): string {
@@ -296,7 +346,7 @@ export function detailOf(n: Pick<FlowNode, 'type' | 'cfg'>, d: FlowData, cams: F
     case 'start':
       return join((c.cams ?? []).map((x) => camName(d, x)).join(', ') || t('No camera chosen'), c.from && c.to ? t('{from} to {to}', { from: c.from, to: c.to }) : t('all day'));
     case 'see':
-      return join(thingsOf(d).find((x) => x.cls === c.class)?.model.name ?? t('No model here finds this'), zone(), c.hold ? t('{n} seconds in view', { n: c.hold }) : '');
+      return join(thingsOf(d).find((x) => x.cls === c.class)?.model.name ?? t('No model here finds this'), zone(), c.hold ? t('in view for {time}', { time: spanText(c.hold) }) : '');
     case 'behave':
       return zone() || t('As set on the camera');
     case 'plate':
@@ -304,7 +354,9 @@ export function detailOf(n: Pick<FlowNode, 'type' | 'cfg'>, d: FlowData, cams: F
     case 'device':
       return t('From the camera or recorder');
     case 'clock':
-      return t('While the scenario is active');
+      return c.at ? daysText(c.days) : t('While the scenario is active');
+    case 'call':
+      return t('When another system calls VNVR');
     case 'face':
       return c.people?.length ? c.people.map((id) => d.people.find((p) => p.id === id)?.name ?? t('Removed person')).join(', ') : t('Everybody saved');
     case 'ask':
@@ -323,6 +375,10 @@ export function detailOf(n: Pick<FlowNode, 'type' | 'cfg'>, d: FlowData, cams: F
       return c.loud ? t('Shown, with a sound') : t('Shown under the bell');
     case 'hook':
       return host(c.url) || t('No address yet');
+    case 'http':
+      return `${c.method ?? 'GET'} · ${host(c.url) || t('No address yet')}`;
+    case 'cond':
+      return t('On what earlier blocks found out');
     case 'mark':
       return t('Label: {label}', { label: c.label ?? '' });
     case 'speak':
@@ -367,7 +423,7 @@ export function portLabel(p: string): string {
   }
 }
 /** "Not sure" of a face is one that was not seen well. */
-export const portText = (n: Pick<FlowNode, 'type'>, p: string) => (n.type === 'face' && p === 'unsure' ? t('Face not clear') : portLabel(p));
+export const portText = (n: Pick<FlowNode, 'type'>, p: string) => (n.type === 'face' && p === 'unsure' ? t('Face not clear') : n.type === 'http' ? (p === 'yes' ? t('Succeeded') : t('Failed', { context: 'request' })) : portLabel(p));
 
 /** A step in words, for the summary: "send to Zalo". */
 export function phrase(n: FlowNode, d: FlowData): string {
@@ -381,6 +437,7 @@ export function phrase(n: FlowNode, d: FlowData): string {
     case 'notice':
       return t('notify in the app');
     case 'hook':
+    case 'http':
       return t('call {host}', { host: host(c.url) || t('another system') });
     case 'mark':
       return t('save to Events as {label}', { label: c.label ?? '' });
@@ -419,6 +476,8 @@ export function problemText(g: Graph, p: FlowProblem, d: FlowData): string {
       return t('{name}: not joined to the scenario', { name });
     case 'zone_many_cameras':
       return t('{name}: a zone belongs to one camera. Choose one camera, or the whole picture', { name });
+    case 'bad_json':
+      return t('{name}: the JSON to send is not valid', { name });
     case 'event_off':
       return t('{name}: switched off, so nothing can start the scenario', { name });
     case 'no_action':
@@ -432,7 +491,7 @@ export function problemText(g: Graph, p: FlowProblem, d: FlowData): string {
 export function fieldLabel(f: string): string {
   switch (f) {
     case 'class':
-      return t('What to detect');
+      return t('What to detect', { context: 'scenario' });
     case 'rule':
       return t('Behaviour');
     case 'service':
@@ -442,9 +501,13 @@ export function fieldLabel(f: string): string {
     case 'from':
       return t('Hours');
     case 'url':
-      return t('Address');
+      return 'URL';
     case 'label':
       return t('Label');
+    case 'value':
+      return t('Value to compare with');
+    case 'key':
+      return t('Key');
     default:
       return t('Words');
   }
@@ -474,10 +537,12 @@ export function needText(x: FlowNeed): string {
 }
 
 /** What a block took in or passed on, as [name, value]. */
-export function dataRows(x: Record<string, string> | undefined): [label: string, value: string][] {
+/** picked: the answer row holds one value of the whole one in body, so both are told. */
+export function dataRows(x: Record<string, string> | undefined, picked = true): [label: string, value: string][] {
   const names: Record<string, string> = { ...Object.fromEntries(tokens()), class: t('Detected'), rule: t('Behaviour'), text: t('Words sent') };
-  return ['camera', 'time', 'class', 'rule', 'person', 'plate', 'answer', 'text'].flatMap((k): [string, string][] => {
+  return ['camera', 'time', 'class', 'rule', 'person', 'plate', 'answer', 'status', 'reply', 'data', 'text'].flatMap((k): [string, string][] => {
     const v = x?.[k];
+    if (x?.body && !picked && (k === 'reply' || k === 'data') && x.body.startsWith(v?.replace(/…$/, '') ?? '')) return [];
     return v ? [[names[k]!, k === 'class' ? thingLabel(v) : k === 'rule' ? ruleTypeLabel(v) : v]] : [];
   });
 }

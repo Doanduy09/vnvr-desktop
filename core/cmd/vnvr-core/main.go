@@ -220,6 +220,7 @@ func run(ctx context.Context, c config, log *slog.Logger) error {
 	var media stream.MSESource                      // remote access reads go2rtc's MSE output
 	deps := app.Deps{Vault: v, Store: st, Logger: log, MediaDir: c.MediaDir, EventDir: eventDir, Version: version}
 	deps.SiteDir = filepath.Join(c.DataDir, "site")
+	deps.CallDir = filepath.Join(c.DataDir, "calls")
 	setDebug := func(on bool) {
 		if on {
 			logLevel.Set(min(slog.LevelDebug, c.LogLevel))

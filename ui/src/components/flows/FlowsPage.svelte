@@ -115,7 +115,7 @@
       <div class="top">
         <div><h1>{t('Scenarios')}</h1><p>{t('When a camera sees what you choose, VNVR does the next steps by itself.')}</p></div>
         <div class="top__do"><button class="vn-btn" disabled={full} onclick={() => (importing = true)}><FileUp />{t('Import')}</button>
-          <button class="vn-btn vn-btn--primary" disabled={full} onclick={() => start(blankFlow())}><Plus />{t('New scenario')}</button></div>
+          <button class="vn-btn vn-btn--primary" disabled={full} onclick={() => start(blankFlow())}><Plus />{t('Create a scenario')}</button></div>
       </div>
       {#if flows.error || error}<div class="vn-banner vn-banner--danger" role="alert"><TriangleAlert /><div>{error || flows.error}</div></div>{/if}
       {#if flows.paused && flows.list.some((f) => f.on)}
@@ -158,7 +158,7 @@
             </button>
           {/each}
           <button class="vn-card card card--btn card--blank" disabled={full} onclick={() => start(blankFlow())}>
-            <span class="card__top"><FlowIcon icon={Plus} tone="plain" /><span><b>{t('Draw it yourself')}</b><small>{t('Only Start is there, the rest is yours')}</small></span></span>
+            <span class="card__top"><FlowIcon icon={Plus} tone="plain" /><span><b>{t('Blank scenario')}</b><small>{t('Only Start is there, the rest is yours')}</small></span></span>
           </button>
         </div>
       </section>

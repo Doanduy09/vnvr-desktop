@@ -1170,7 +1170,10 @@ export interface Methods {
   'speech.set': [{ voice: string; rate: number }, SpeechSettings];
   'speech.key.set': [{ service: SpeechService; key: string; region?: string; accept?: boolean }, SpeechSettings];
   'speech.voices': [{ service: SpeechService }, { voices: SpeechVoice[] }];
-  'flows.run': [{ flow: Flow; event?: string; cam?: FlowCam; plate?: string; accept?: boolean; assume?: boolean }, { run: number }];
+  'flows.run': [{ flow: Flow; event?: string; cam?: FlowCam; plate?: string; data?: string; accept?: boolean; assume?: boolean }, { run: number }];
+  'flows.send': [{ cfg: FlowCfg; values?: Record<string, string>; cam?: FlowCam; accept?: boolean }, FlowSent];
+  'flows.calls': [{ key?: string }, FlowCalls];
+  'flows.calls.set': [{ port: number }, FlowCalls];
   'flows.stop': [{ run: number }, Record<string, never>];
   'flows.picture': [{ run: number; node: string }, { jpeg?: string }];
   'ai.vehicles.list': [{ query?: string }, { vehicles: FleetVehicle[] }];
@@ -2874,7 +2877,15 @@ export type FlowNodeType =
   | 'start' | 'see' | 'behave' | 'plate' | 'device' | 'clock' | 'face' | 'ask' | 'list' | 'hours'
   | 'snap' | 'zalo' | 'tele' | 'notice' | 'hook' | 'mark' | 'speak' | 'end'
   | 'wait'
-  | 'once';
+  | 'once'
+  | 'http'
+  | 'cond'
+  | 'call';
+/** A parameter, a header or a form field. */
+export interface FlowPair {
+  name: string;
+  value: string;
+}
 export interface FlowCam {
   device: string;
   channel: number;
@@ -2895,6 +2906,9 @@ export interface FlowCfg {
   rule?: string;
   kind?: 'loss' | 'tamper' | 'motion';
   every?: number;
+  /** Clock: "HH:MM" instead of every, on days (0 is Sunday; none: every day). */
+  at?: string;
+  days?: number[];
   /** Ids of saved people; empty: everybody saved. */
   people?: string[];
   wait?: number;
@@ -2906,7 +2920,7 @@ export interface FlowCfg {
   object?: boolean;
   /** Empty: every linked chat. */
   chats?: string[];
-  /** May hold {camera} {time} {person} {plate} {answer}. */
+  /** May hold {camera} {time} {person} {plate} {answer} {reply} {status} {data}. */
   text?: string;
   picture?: boolean;
   loud?: boolean;
@@ -2925,6 +2939,26 @@ export interface FlowCfg {
   /** Blocks that call something outside: seconds one try may take (0: as the service allows), and further tries. */
   limit?: number;
   retry?: number;
+  /** http: the request; url, values and raw may hold tokens. */
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+  query?: FlowPair[];
+  headers?: FlowPair[];
+  auth?: 'bearer' | 'basic';
+  user?: string;
+  secret?: string;
+  body?: 'json' | 'form' | 'multi' | 'text';
+  raw?: string;
+  fields?: FlowPair[];
+  /** The part of a JSON answer to keep: "data.0.name". */
+  pick?: string;
+  /** http: an address at home may have a self-signed certificate. */
+  selfSigned?: boolean;
+  /** call: the secret part of the address others call. */
+  key?: string;
+  /** cond: the value of token left against value. */
+  left?: 'data' | 'answer' | 'reply' | 'status' | 'person' | 'plate' | 'camera';
+  op?: 'is' | 'not' | 'has' | 'hasnot' | 'more' | 'less' | 'empty' | 'filled';
+  value?: string;
 }
 export interface SpeechVoice {
   id: string;
@@ -2973,7 +3007,7 @@ export interface Flow {
 }
 export interface FlowProblem {
   node?: string;
-  code: 'no_camera' | 'no_event' | 'not_an_event' | 'event_inside' | 'unreachable' | 'empty' | 'zone_many_cameras' | 'event_off' | 'no_action' | 'open_branch';
+  code: 'no_camera' | 'no_event' | 'not_an_event' | 'event_inside' | 'unreachable' | 'empty' | 'zone_many_cameras' | 'event_off' | 'bad_json' | 'no_action' | 'open_branch';
   field?: string;
   port?: string;
   warning?: boolean;
@@ -2997,7 +3031,7 @@ export interface FlowStep {
   ms: number;
   /** The block before it; none: the event started this one. */
   from?: string;
-  /** What was known after it: camera, time, class, rule, person, plate, answer, and text for what it sent. */
+  /** What was known after it: camera, time, class, rule, person, plate, answer, reply, status, data, and text for what it sent. */
   data?: Record<string, string>;
   /** It went on with a picture (flows.picture). */
   picture?: boolean;
@@ -3026,8 +3060,31 @@ export interface FlowProgress {
 export interface FlowState extends Flow {
   problems: FlowProblem[];
   needs: FlowNeed[];
-  sends: ('ask' | 'zalo' | 'tele' | 'hook' | 'speak')[];
+  sends: ('ask' | 'zalo' | 'tele' | 'hook' | 'http' | 'speak' | 'call')[];
   lastRun?: FlowRun;
+}
+/** Where other systems call this computer to start a scenario. */
+export interface FlowCalls {
+  port: number;
+  /** Private ones of this computer. */
+  addresses: string[];
+  open: boolean;
+  /** A scenario that is on waits for calls. */
+  wanted: boolean;
+  /** 'busy': another program has the port. */
+  error?: string;
+  /** What the last call with the key asked about held. */
+  last?: { at: string; body: string };
+}
+/** What an API block sent once by hand got back, whatever the status. */
+export interface FlowSent {
+  status: number;
+  body: string;
+  /** Only the beginning is in body. */
+  cut?: boolean;
+  ms: number;
+  sentUrl: string;
+  sentBody?: string;
 }
 export interface FlowsList {
   flows: FlowState[];

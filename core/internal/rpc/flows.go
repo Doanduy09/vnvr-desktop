@@ -1,26 +1,31 @@
 package rpc
 
 import (
+	"time"
+
 	"github.com/vnvr-app/vnvr-desktop/core/internal/flows"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/speech"
 )
 
 // Scenarios (docs/reference/scenarios.md). Local only.
 const (
-	MethodFlowsList    = "flows.list"
-	MethodFlowsSave    = "flows.save"
-	MethodFlowsTurn    = "flows.turn"
-	MethodFlowsRemove  = "flows.remove"
-	MethodFlowsRuns    = "flows.runs"
-	MethodFlowsTry     = "flows.try"
-	MethodFlowsSpeak   = "flows.speak"
-	MethodSpeechGet    = "speech.get"
-	MethodSpeechSet    = "speech.set"
-	MethodSpeechKeySet = "speech.key.set"
-	MethodSpeechVoices = "speech.voices"
-	MethodFlowsRun     = "flows.run"
-	MethodFlowsStop    = "flows.stop"
-	MethodFlowsPicture = "flows.picture"
+	MethodFlowsList     = "flows.list"
+	MethodFlowsSave     = "flows.save"
+	MethodFlowsTurn     = "flows.turn"
+	MethodFlowsRemove   = "flows.remove"
+	MethodFlowsRuns     = "flows.runs"
+	MethodFlowsTry      = "flows.try"
+	MethodFlowsSpeak    = "flows.speak"
+	MethodSpeechGet     = "speech.get"
+	MethodSpeechSet     = "speech.set"
+	MethodSpeechKeySet  = "speech.key.set"
+	MethodSpeechVoices  = "speech.voices"
+	MethodFlowsRun      = "flows.run"
+	MethodFlowsSend     = "flows.send"
+	MethodFlowsStop     = "flows.stop"
+	MethodFlowsPicture  = "flows.picture"
+	MethodFlowsCalls    = "flows.calls"
+	MethodFlowsCallsSet = "flows.calls.set"
 
 	// NotifyFlows carries FlowsChanged after a run or a change.
 	NotifyFlows = "flows.changed"
@@ -48,7 +53,7 @@ type FlowState struct {
 	Problems []flows.Problem `json:"problems"`
 	Needs    []FlowNeed      `json:"needs"`
 	// Sends lists where pictures or messages leave this computer to:
-	// "ask", "zalo", "tele", "hook", "speak".
+	// "ask", "zalo", "tele", "hook", "http", "speak"; "call" where others may start it from outside.
 	Sends   []string   `json:"sends"`
 	LastRun *flows.Run `json:"lastRun,omitempty"`
 }
@@ -155,12 +160,33 @@ type FlowsRunParams struct {
 	Event  string     `json:"event,omitempty"`
 	Cam    *flows.Cam `json:"cam,omitempty"`
 	Plate  string     `json:"plate,omitempty"`
+	Data   string     `json:"data,omitempty"` // what the caller sent, for a call block
 	Assume bool       `json:"assume,omitempty"`
 	Accept bool       `json:"accept,omitempty"`
 }
 
 type FlowsRunResult struct {
 	Run int64 `json:"run"`
+}
+
+// FlowsSendParams makes the request of an API block once, now, with sample
+// values for its tokens; Accept: the user agreed to send it. Cam gives the
+// picture, when the request carries one.
+type FlowsSendParams struct {
+	Cfg    flows.Cfg         `json:"cfg"`
+	Values map[string]string `json:"values,omitempty"`
+	Cam    *flows.Cam        `json:"cam,omitempty"`
+	Accept bool              `json:"accept,omitempty"`
+}
+
+// FlowsSendResult is the answer, whatever its status. SentBody is what went out.
+type FlowsSendResult struct {
+	Status   int    `json:"status"`
+	Body     string `json:"body"`
+	Cut      bool   `json:"cut,omitempty"`
+	Ms       int64  `json:"ms"`
+	SentURL  string `json:"sentUrl"`
+	SentBody string `json:"sentBody,omitempty"`
 }
 
 type FlowsStopParams struct {
@@ -178,6 +204,32 @@ type FlowsPictureResult struct {
 	JPEG []byte `json:"jpeg,omitempty"` // none: no longer kept
 }
 
+// FlowsCallsResult is where other systems call this computer to start a
+// scenario: http(s)://address:port/hook/<key of the block>.
+type FlowsCallsResult struct {
+	Port      int      `json:"port"`
+	Addresses []string `json:"addresses"` // private ones of this computer
+	Open      bool     `json:"open"`
+	Wanted    bool     `json:"wanted"`          // a scenario that is on waits for calls
+	Error     string   `json:"error,omitempty"` // "busy": another program has the port
+	// Last is what the last call with the key asked about held, until VNVR is closed.
+	Last *FlowsCall `json:"last,omitempty"`
+}
+
+type FlowsCallsParams struct {
+	Port int `json:"port"`
+}
+
 type FlowsChanged struct {
 	ID string `json:"id"`
+}
+
+// FlowsCallsGet may ask for the last call with a key.
+type FlowsCallsGet struct {
+	Key string `json:"key,omitempty"`
+}
+
+type FlowsCall struct {
+	At   time.Time `json:"at"`
+	Body string    `json:"body"`
 }

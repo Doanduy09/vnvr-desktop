@@ -8,10 +8,11 @@
   import { toast } from '../../lib/toast.svelte.ts';
   import { flows } from '../../lib/flows/flows.svelte.ts';
   import { applyNeeds, fixable } from '../../lib/flows/needs.ts';
-  import { SHAPES, sendsOf, startOf } from '../../lib/flows/graph.ts';
-  import { camKey, camName, chatName, host, needText, noChat, phrase, serviceName, usedVoice } from '../../lib/flows/blocks.ts';
+  import { SHAPES, callsIn, sendsOf, startOf } from '../../lib/flows/graph.ts';
+  import { camKey, camName, chatName, host, needText, noChat, phrase, serviceName, typeLabel, usedVoice } from '../../lib/flows/blocks.ts';
   import Dialog from '../Dialog.svelte';
   import CloudUpload from '@lucide/svelte/icons/cloud-upload';
+  import RadioReceiver from '@lucide/svelte/icons/radio-receiver';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 
   interface Props {
@@ -48,6 +49,8 @@
           return c.picture ? t('A message with the picture to Zalo: {to}', { to }) : t('A message to Zalo: {to}', { to });
         case 'tele':
           return c.picture ? t('A message with the picture to Telegram: {to}', { to }) : t('A message to Telegram: {to}', { to });
+        case 'http':
+          return t('What the request holds, to {host}', { host: host(c.url) });
         case 'speak':
           if (c.where !== 'remote') return t('The words to say to {name}', { name: (c.voice || usedVoice(d)).startsWith('google:') ? 'Google Cloud' : 'Microsoft Azure' });
           return t('The words to {host}', { host: host(c.url) });
@@ -57,6 +60,7 @@
     });
     return [...new Set(l)];
   });
+  const open = $derived(!!f && go?.mode !== 'run' && callsIn(f).length > 0);
   const auto = $derived((f?.needs ?? []).filter((x) => fixable(x, d)));
   const byHand = $derived((f?.needs ?? []).filter((x) => !fixable(x, d)));
   /** One line per camera, so ten cameras stay readable. */
@@ -88,6 +92,7 @@
       }
       const s = mode === 'on' ? await core.turnFlow(flow.id, true, true) : mode === 'save' ? await core.saveFlow($state.snapshot(flow) as FlowState, true) : (await core.flows()).flows.find((x) => x.id === flow.id)!;
       toast(mode === 'on' ? t('{name} is on.', { name: flow.name }) : mode === 'save' ? t('Saved.') : t('The cameras are set.'));
+      if (s.on && callsIn(s).length && (await core.flowCalls()).error) toast(t('The port for incoming webhooks is used by another program. Open the “{name}” block and choose another one.', { name: typeLabel('call') }), { kind: 'danger' });
       ondone(s);
     } catch (e) {
       error = aiErrorText(e);
@@ -111,6 +116,12 @@
             <h4><CloudUpload />{t('This leaves the computer')}</h4>
             <ul>{#each out as a (a)}<li>{a}</li>{/each}</ul>
             <p>{t('People may be in these pictures. You are responsible for telling them and for whom you send to.')}{#if asks}{' '}{t('An AI can answer wrongly, and the provider may charge for each picture.')}{/if}</p>
+          </section>
+        {/if}
+        {#if open}
+          <section class="go__out">
+            <h4><RadioReceiver />{t('Others can start it from outside')}</h4>
+            <p>{t('VNVR opens a port on this computer while the scenario is on. Any device on your own network that has the secret address can start the scenario. Nothing on the internet can, unless you put a tunnel in front of it.')}</p>
           </section>
         {/if}
       {/if}

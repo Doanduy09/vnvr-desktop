@@ -59,8 +59,9 @@ Engine.Tick ──────────────────────�
 | `behave` | `rule`, `zone?` | yes | Sự kiện: một quy tắc AI của camera: `loiter`, `line_cross`, `crowd`, `parked`, `left_zone`, `near_vehicle`. `zone` là vùng hoặc vạch của quy tắc |
 | `plate` |  | yes | Sự kiện: đọc được biển số |
 | `device` | `kind: loss\|tamper\|motion` | yes | Sự kiện do camera hoặc đầu ghi báo |
-| `clock` | `every` s (60–86400) | yes | Sự kiện: theo chu kỳ |
-| `face` | `people?`, `wait` s (≤ 120) | known, stranger, unsure | So sánh trên máy này; `unsure` khi hết giờ mà chưa thấy rõ mặt |
+| `clock` | `every` s, hoặc `at` "HH:MM" và `days?` (0 là Chủ nhật; không có: mỗi ngày) | yes | Sự kiện: theo chu kỳ hoặc đúng giờ đó. Máy ngủ qua giờ thì không chạy bù |
+| `call` | `key` (24–64 ký tự `A-Za-z0-9_-`), `pick?` | yes | Sự kiện: hệ thống khác gọi tới máy này; xem mục Nhận webhook |
+| `face` | `people?`, `wait` s | known, stranger, unsure | So sánh trên máy này; `unsure` khi hết giờ mà chưa thấy rõ mặt |
 | `ask` | `service`, `question`, `fail` | yes, no, unsure | Gửi ảnh tới nhà cung cấp AI; `fail` là nhánh đi khi lỗi hoặc hết lượt trong ngày |
 | `list` | `group?` | yes, no | Biển số có trong danh sách xe không? |
 | `hours` | `from`, `to` | yes, no | Giờ địa phương, có thể qua nửa đêm |
@@ -68,31 +69,57 @@ Engine.Tick ──────────────────────�
 | `zalo`, `tele` | `chats?` (none: every linked chat), `text`, `picture` | out | Gửi tin nhắn |
 | `notice` | `text`, `loud` | out | Báo trong app |
 | `hook` | `url`, `text?`, `picture` | out | Webhook `vnvr.scenario` |
+| `http` | `method`, `url`, `query?`, `headers?`, `auth?: bearer\|basic` với `user`, `secret`, `body?: json\|text` (`raw`) hoặc `form\|multi` (`fields`), `picture?`, `pick?`, `selfSigned?` | yes, no | Yêu cầu do người dùng tự đặt; xem mục Gọi API |
+| `cond` | `left: data\|answer\|reply\|status\|person\|plate\|camera`, `op: is\|not\|has\|hasnot\|more\|less\|empty\|filled`, `value`, `pick?` (giá trị nào trong `reply` hoặc `data`) | yes, no | So sánh dữ liệu đã có. Không phân biệt hoa thường; `more` và `less` cần số |
 | `mark` | `label` | out | Lưu sự kiện `other` kèm ảnh; sự kiện này không làm kịch bản nào chạy |
 | `speak` | `where: computer\|remote`, `url`, `text`, `volume` %, `voice?`, `rate?` (50–200 %) | out | Loa của máy này, đọc bằng giọng đã chọn (xem mục Giọng đọc), hoặc webhook `vnvr.scenario` có `speak: true` |
-| `once` | `gap` s (10–86400) | yes, no | Mỗi camera chỉ đi `yes` một lần trong `gap`, còn lại đi `no`. Đếm trong bộ nhớ: khởi động lại thì đếm lại từ đầu. Chạy thử luôn đi `yes` và không tính |
-| `wait` | `secs` (1–3600) | out | Lượt chạy đứng chờ rồi đi tiếp |
+| `once` | `gap` s | yes, no | Mỗi camera chỉ đi `yes` một lần trong `gap`, còn lại đi `no`. Đếm trong bộ nhớ: khởi động lại thì đếm lại từ đầu. Chạy thử luôn đi `yes` và không tính |
+| `wait` | `secs` | out | Lượt chạy đứng chờ rồi đi tiếp |
 | `end` |  |  | Kết thúc nhánh; không bắt buộc |
 
-Khối gọi ra ngoài (`ask`, `snap`, `zalo`, `tele`, `hook`, `speak` với `remote`) có thêm `limit`, số giây tối đa cho một lần thử (≤ 120; 0: theo giới hạn của dịch vụ), và `retry`, số lần thử lại khi lỗi (≤ 3, cách nhau 3 giây). Tin nhắn có phản hồi quá chậm có thể bị gửi hai lần.
+Khối gọi ra ngoài (`ask`, `snap`, `zalo`, `tele`, `hook`, `http`, `speak` với `remote`) có thêm `limit`, số giây tối đa cho một lần thử (0: theo giới hạn của dịch vụ), và `retry`, số lần thử lại khi lỗi (cách nhau 3 giây).
 
-Câu chữ dùng được `{camera}`, `{time}`, `{person}`, `{plate}`, `{answer}`.
+Các con số do người dùng tự chọn: core chỉ từ chối số vô lý (âm, bằng 0 ở chỗ bắt buộc có thời gian, quá 366 ngày hoặc 1000 lần thử), âm lượng trên 100 % và tốc độ ngoài 50–200 %. Tin nhắn có phản hồi quá chậm có thể bị gửi hai lần.
+
+Câu chữ dùng được `{camera}`, `{time}`, `{person}`, `{plate}`, `{answer}`, `{reply}` và `{status}` (của khối `http` gần nhất phía trước), `{data}` (dữ liệu bên gọi gửi tới khối `call`). `{reply.data.0.name}` và `{data.door}` là một giá trị trong toàn bộ JSON, không phụ thuộc `pick`; không có thì để trống.
 
 Khi luồng không bắt đầu bằng sự kiện `plate`, khối `list` và câu có `{plate}` sẽ chờ camera đọc biển số: tối đa 15 giây sau khi xe vào hình, 5 giây với sự kiện khác (không chờ với `clock`). Biển của xe đỗ sẵn không bị nhận nhầm là xe vừa đến. Khi đó `needs` có thêm `plates`. Biển số hoặc người không rõ được ghi là “chưa đọc được biển số” hoặc “người chưa nhận ra”. `speak` đọc biển số từng ký tự.
 
 Khối có thể có `off: true` (trừ Bắt đầu và Kết thúc). Khối sự kiện đang tắt thì không kích hoạt gì. Khối khác bị bỏ qua: luồng đi tiếp theo đầu ra thứ nhất (`face`: `stranger`, `list`: `no`), và bước đó có `skip: true`. Khối đang tắt không tính vào `needs` và `sends`.
 
-Kịch bản chưa xong vẫn lưu được nhưng không bật được. `problems` có `{node?, code, field?, port?, warning?}`: `no_camera`, `no_event`, `not_an_event`, `event_inside`, `unreachable`, `empty`, `zone_many_cameras` (chọn vùng thì chỉ được một camera), `event_off` (mọi khối có thể kích hoạt đều đang tắt), `no_action`, `open_branch` (chỉ cảnh báo).
+Kịch bản chưa xong vẫn lưu được nhưng không bật được. `problems` có `{node?, code, field?, port?, warning?}`: `no_camera`, `no_event`, `not_an_event`, `event_inside`, `unreachable`, `empty`, `zone_many_cameras` (chọn vùng thì chỉ được một camera), `bad_json` (nội dung của khối `http`), `event_off` (mọi khối có thể kích hoạt đều đang tắt), `no_action`, `open_branch` (chỉ cảnh báo).
+
+## Gọi API
+
+`core/internal/flows/api.go` dựng yêu cầu, `API` trong `app/flows.go` gửi đi.
+
+- Dữ liệu tự động chèn được vào địa chỉ (đã mã hoá ký tự), giá trị query parameter, header, form field và body. Trong JSON, `"{reply.id}"` có ngoặc kép là chữ; `{reply.id}` không ngoặc kép thì giữ nguyên kiểu (số, true, danh sách, đối tượng; `null` khi chưa biết); `{picture}` là ảnh dạng base64, chỉ dùng trong JSON. `multi` gửi ảnh thành tệp `picture`. Tên máy chủ không được chứa dữ liệu tự động.
+- Mã 2xx đi theo `yes`. Mã khác, không kết nối được hoặc phản hồi quá chậm đi theo `no`, lý do ghi trong bước chạy. Kết quả luôn được giữ, nên các khối sau `no` vẫn dùng được `{reply.error.message}`. Lỗi được báo kèm mã 200 thì xét bằng `cond` (`left: reply`, `pick: success`).
+- `pick` là đường dẫn trong kết quả JSON (`data.0.name`); không có giá trị đó thì để trống. `{reply}` giữ tối đa 4000 ký tự.
+- Không đặt `limit` thì mỗi lần gọi tối đa 20 giây. Không đi theo chuyển hướng sang máy chủ khác, để khoá trong header không bị gửi nhầm nơi.
+- `GET` không gửi body.
+- Với `https`, chứng chỉ phải hợp lệ. `selfSigned` chấp nhận mọi chứng chỉ, nhưng khi đó chỉ kết nối tới địa chỉ nội bộ: trên internet, kẻ đứng giữa có thể đọc được khoá.
+
+## Nhận webhook
+
+`core/internal/flows/call.go` tìm kịch bản, `app/flowcalls.go` mở cổng nhận.
+
+- `http(s)://<máy này>:<cổng>/hook/<key>` với `GET`, `POST` hoặc `PUT`. Một cổng nhận cả HTTP và HTTPS, phân biệt bằng byte đầu tiên. Chứng chỉ tự ký, lưu ở `<data>/calls`.
+- Cổng (8485, đổi bằng `flows.calls.set`) chỉ mở khi có kịch bản đang bật có khối `call` ngay sau Bắt đầu. Chỉ trả lời chính máy này và mạng nội bộ. Từ internet thì dùng tunnel hoặc reverse proxy có HTTPS riêng, chuyển tiếp về địa chỉ này.
+- `{data}` là nội dung gửi tới, tối đa 256 KB, giữ 4000 ký tự. Form, hoặc query parameter khi không có body, được đổi thành JSON. `pick` giống khối `http`.
+- Trả lời: `202 {"ok":true,"started":n}` (`n` bằng 0 khi ngoài giờ hoặc đang nghỉ), `404` sai khoá hoặc kịch bản đang tắt, `405`, `413`, `503` khi AI tạm dừng.
+- Chạy một lần cho mỗi camera của kịch bản, giống `clock`.
+- Bật kịch bản này cần `accept: true`; `sends` có thêm `call`. Khoá không được ghi vào tệp chia sẻ; khối nhập vào hoặc nhân đôi có khoá mới.
 
 ## Khi chạy
 
-- Cùng lúc tối đa 80 lượt chạy; sự kiện đến thêm bị bỏ. Trong đó 16 khối làm việc cùng lúc, không tính `wait`. Mỗi lượt tối đa 15 phút cộng thời gian của các khối `wait`.
+- Cùng lúc tối đa 80 lượt chạy; sự kiện đến thêm bị bỏ. Trong đó 16 khối làm việc cùng lúc, không tính `wait`. Mỗi lượt tối đa 15 phút cộng thời gian đã đặt cho các khối (`wait`, `limit`, `retry`).
 - Tắt hoặc xoá kịch bản thì các lượt đang chạy dừng lại, trừ lượt chạy thử.
 - `busy` quyết định sự kiện mới trên cùng camera lúc đang chạy: bỏ qua, chờ, hoặc chạy song song.
 - AI đang tạm dừng thì không kịch bản nào bắt đầu, trừ `flows.run`.
 - Kết quả phát hiện lấy từ cài đặt AI của chính camera, kịch bản không thêm bộ phát hiện riêng. Cảnh báo của camera và kịch bản cùng làm việc trên một lần phát hiện.
 - Hành động lỗi được ghi vào lịch sử; các khối sau vẫn chạy.
-- Mỗi bước có `from` (khối trước nó), `data` (`camera`, `time`, `class`, `rule`, `person`, `plate`, `answer`, và `text` là nội dung đã gửi, mỗi mục tối đa 300 ký tự; không bao giờ có địa chỉ) và `picture: true` khi có ảnh. Ảnh của 20 lượt gần nhất chỉ giữ trong bộ nhớ, lấy bằng `flows.picture`.
+- Mỗi bước có `from` (khối trước nó), `data` (`camera`, `time`, `class`, `rule`, `person`, `plate`, `answer`, `reply`, `status`, và `text` là nội dung đã gửi, mỗi mục tối đa 300 ký tự; khối `http` và `call` có thêm `body` là toàn bộ dữ liệu nhận được, tối đa 16.000 ký tự; không bao giờ có địa chỉ) và `picture: true` khi có ảnh. Ảnh của 20 lượt gần nhất chỉ giữ trong bộ nhớ, lấy bằng `flows.picture`.
 - `needs` cho biết camera còn thiếu gì: `ai`, `model`, `kind`, `rule`, `plates`, `people`, `camera`, hoặc `module` (đang tắt cho cả máy, không có `cam`).
 
 ## RPC (chỉ trong máy này)
@@ -104,19 +131,22 @@ Kịch bản chưa xong vẫn lưu được nhưng không bật được. `probl
 | `flows.turn` | `{id, on, accept?}` |
 | `flows.remove` / `flows.runs` | `{id}` / `{id}` → `{runs}`, mới nhất trước |
 | `flows.try` | `{flow, event?, answers?}` → `{steps}`: đi thử theo bản vẽ, không làm gì thật |
-| `flows.run` | `{flow, event?, cam?, plate?, accept?, assume?}` → `{run}`: chạy một lần ngay trên `cam`, dù kịch bản bật hay tắt, đã lưu hay chưa. Các khối làm việc thật. Khối `see` ngay sau Bắt đầu sẽ nhìn qua camera tối đa 30 giây và dừng lượt chạy nếu không thấy; `assume: true` là coi như đã thấy. Sự kiện khác coi như vừa xảy ra. Bị từ chối ngay nếu AI của camera chưa thể phát hiện thứ đó |
+| `flows.run` | `{flow, event?, cam?, plate?, data?, accept?, assume?}` → `{run}`: chạy một lần ngay trên `cam`, dù kịch bản bật hay tắt, đã lưu hay chưa. Các khối làm việc thật. Khối `see` ngay sau Bắt đầu sẽ nhìn qua camera tối đa 30 giây và dừng lượt chạy nếu không thấy; `assume: true` là coi như đã thấy. Sự kiện khác coi như vừa xảy ra. Bị từ chối ngay nếu AI của camera chưa thể phát hiện thứ đó |
 | `flows.picture` | `{run, node}` → `{jpeg?}`: ảnh mà khối dùng để đi tiếp, rộng tối đa 960; không có khi không còn giữ |
+| `flows.send` | `{cfg, values?, cam?, accept: true}`: gửi thật một lần yêu cầu của khối `http` với dữ liệu mẫu (`reply` và `data` là chuỗi JSON) → `{status, body, cut?, ms, sentUrl, sentBody?}`, kể cả khi trả về 4xx, 5xx |
+| `flows.calls` | `{key?}` → `{port, addresses, open, wanted, error?: "busy", last?: {at, body}}`, `last` là lần gọi gần nhất bằng khoá này từ khi mở; thử mở lại nếu cổng từng bị chiếm |
+| `flows.calls.set` | `{port}` (1024–65535) → như trên |
 | `flows.stop` | `{run}`; việc đã làm thì không hoàn lại |
 | `flows.speak` | `{text, volume, voice?, rate?}`: đọc ngay trên máy này. `{instead?}`: lý do giọng của máy đọc thay (`key`, `nokey`, `service`) |
 | `speech.get`, `speech.set` | `{voice, rate}` dùng chung cho cả app |
 | `speech.key.set` | `{service: azure\|google, key, region?, accept}`: thử trước rồi cất vào vault; khoá rỗng là gỡ |
 | `speech.voices` | `{service}`: các giọng cho ngôn ngữ của app |
 
-Kịch bản đang bật mà gửi gì ra ngoài (`sends`: `ask`, `zalo`, `tele`, `hook`, `speak` với `remote` hoặc giọng trực tuyến) thì phải có `accept: true`, nếu không trả `1200`. Nhà cung cấp AI đang được kịch bản dùng thì không xoá được. Thông báo: `flows.changed {id}`, và `flows.progress {run, flow, cam, test?, node?, step?, end?, done?}` khi một khối bắt đầu (`node`), xong (`node`, `step`) và khi cả lượt kết thúc (`end`).
+Kịch bản đang bật mà gửi gì ra ngoài (`sends`: `ask`, `zalo`, `tele`, `hook`, `http`, `speak` với `remote` hoặc giọng trực tuyến) thì phải có `accept: true`, nếu không trả `1200`. Nhà cung cấp AI đang được kịch bản dùng thì không xoá được. Thông báo: `flows.changed {id}`, và `flows.progress {run, flow, cam, test?, node?, step?, end?, done?}` khi một khối bắt đầu (`node`), xong (`node`, `step`) và khi cả lượt kết thúc (`end`).
 
 ## Chia sẻ
 
-Kịch bản được chuyển cho nhau dưới dạng JSON: `{vnvr: "scenario", version: 1, name, icon, nodes, edges}`. `ui/src/lib/flows/share.ts` ghi và đọc tệp này, và biết mỗi khối được phép có gì trong tệp. Camera, vùng, người, nhóm xe, nhà cung cấp AI, cuộc trò chuyện và địa chỉ thuộc về từng máy: không ghi ra và cũng không đọc vào, nên tệp của người lạ không thể khiến kịch bản gửi gì tới địa chỉ của họ. Kịch bản nhập vào ở trạng thái tắt và chưa lưu. Khối của phiên bản VNVR mới hơn bị từ chối kèm lý do đó.
+Kịch bản được chuyển cho nhau dưới dạng JSON: `{vnvr: "scenario", version: 1, name, icon, nodes, edges}`. `ui/src/lib/flows/share.ts` ghi và đọc tệp này, và biết mỗi khối được phép có gì trong tệp. Camera, vùng, người, nhóm xe, nhà cung cấp AI, cuộc trò chuyện, địa chỉ và phần còn lại của yêu cầu API (có thể chứa khoá) thuộc về từng máy: không ghi ra và cũng không đọc vào, nên tệp của người lạ không thể khiến kịch bản gửi gì tới địa chỉ của họ. Kịch bản nhập vào ở trạng thái tắt và chưa lưu. Khối của phiên bản VNVR mới hơn bị từ chối kèm lý do đó.
 
 ## Mã hoá
 

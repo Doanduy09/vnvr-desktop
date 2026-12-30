@@ -7,6 +7,7 @@
   import { aiErrorText } from '../../lib/ai-text.ts';
   import { toast } from '../../lib/toast.svelte.ts';
   import { flows } from '../../lib/flows/flows.svelte.ts';
+  import { readNumber } from '../../lib/flows/numbers.ts';
   import { insteadText } from '../../lib/flows/voice.ts';
   import AIAccept from '../AIAccept.svelte';
   import Dialog from '../Dialog.svelte';
@@ -59,6 +60,12 @@
     }
   }
   const change = (voice: string, rate: number) => run('set', async () => void (flows.data = { ...flows.data, speech: await app.core!.setSpeech(voice, rate) }));
+  let badRate = $state(false);
+  function typedRate(el: HTMLInputElement) {
+    const v = readNumber(el.value, 1, 50, 200);
+    badRate = v === null;
+    if (v !== null) void change(s?.voice ?? '', v);
+  }
   const hear = () => run('hear', async () => void (heard = insteadText(await app.core!.speakTest(t('Hello, this is how the scenarios will sound.'), 70))));
   const save = () => run('key', async () => {
     await flows.loadVoices(await app.core!.setSpeechKey(service, key.trim(), service === 'azure' ? region.trim() : undefined, accept));
@@ -81,8 +88,10 @@
         <VoiceSelect id="vs-voice" value={s?.voice ?? ''} disabled={!!busy} onchange={(v) => void change(v, s?.rate ?? 100)} />
       </div>
       <div class="vn-field">
-        <label for="vs-rate">{t('Reading speed')} <span class="vs-muted">{s?.rate ?? 100}%</span></label>
-        <input id="vs-rate" class="vs-range" type="range" min="50" max="200" step="10" value={s?.rate ?? 100} disabled={!!busy} onchange={(e) => void change(s?.voice ?? '', Number(e.currentTarget.value))} />
+        <label for="vs-rate">{t('Reading speed')}</label>
+        <div class="vs-speed"><input class="vs-range" aria-label={t('Reading speed')} type="range" min="50" max="200" step="10" value={s?.rate ?? 100} disabled={!!busy} onchange={(e) => void change(s?.voice ?? '', Number(e.currentTarget.value))} />
+          <input id="vs-rate" class="vn-input" inputmode="numeric" autocomplete="off" value={s?.rate ?? 100} disabled={!!busy} onchange={(e) => typedRate(e.currentTarget)} /><span>%</span></div>
+        {#if badRate}<span class="vn-field__help vs-bad" role="alert">{t('Enter a number from {min} to {max}.', { min: 50, max: 200 })}</span>{/if}
       </div>
     </div>
     <div class="app-inline">
@@ -140,7 +149,10 @@
   .vs p { margin: 0; }
   .vs-two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4); align-items: start; }
   .vs-one { grid-template-columns: 1fr; }
-  .vs-range { width: 100%; height: 40px; margin: 0; accent-color: var(--brand-fill); }
+  .vs-speed { display: flex; align-items: center; gap: var(--space-2); }
+  .vs-speed .vn-input { flex: 0 0 64px; width: 64px; }
+  .vs-bad { color: var(--danger); }
+  .vs-range { flex: 1; min-width: 0; height: 40px; margin: 0; accent-color: var(--brand-fill); }
   .vs-start, .vs .vn-seg { align-self: flex-start; }
   .vs-has { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
   .vs-has :global(svg) { color: var(--ok); }

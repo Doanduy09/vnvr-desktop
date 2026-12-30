@@ -175,6 +175,49 @@ func TestFlows(t *testing.T) {
 	eventually(t, "a run by hand", func() bool {
 		return call(c, rpc.MethodFlowsRuns, rpc.FlowID{ID: st.ID}, &runs) == nil && len(runs.Runs) == 2 && runs.Runs[0].Test && len(runs.Runs[0].Steps) == 2
 	})
+	// An API block: its answer goes on, and a redirect does not take the key
+	// to another host.
+	leaked := make(chan string, 1)
+	other := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, q *http.Request) { leaked <- q.Header.Get("X-Key") }))
+	defer other.Close()
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		if q.URL.Path == "/away" {
+			http.Redirect(w, q, other.URL, http.StatusTemporaryRedirect)
+			return
+		}
+		b, _ := io.ReadAll(q.Body)
+		io.WriteString(w, q.Method+" "+q.URL.RawQuery+" "+q.Header.Get("X-Key")+" "+string(b))
+	}))
+	defer api.Close()
+	req := flows.Cfg{Method: "POST", URL: api.URL + "/in", Query: []flows.Pair{{Name: "a", Value: "1 2"}}, Headers: []flows.Pair{{Name: "X-Key", Value: "k"}}, Body: flows.BodyText, Raw: "hi"}
+	quiet.Nodes[2] = flows.Node{ID: "m", Type: flows.API, Cfg: req}
+	wantCode(t, call(c, rpc.MethodFlowsRun, rpc.FlowsRunParams{Flow: quiet, Assume: true}, nil), rpc.CodeInvalid) // not accepted
+	for i, want := range []string{"POST a=1+2 k hi", "307", "The other system could not be reached."} {
+		if err := call(c, rpc.MethodFlowsRun, rpc.FlowsRunParams{Flow: quiet, Assume: true, Accept: true}, nil); err != nil {
+			t.Fatal(err)
+		}
+		eventually(t, "an API run", func() bool {
+			return call(c, rpc.MethodFlowsRuns, rpc.FlowID{ID: st.ID}, &runs) == nil && len(runs.Runs) == 3+i
+		})
+		s := runs.Runs[0].Steps[1]
+		if got := []string{s.Data["reply"], s.Data["status"], s.Error}[i]; got != want {
+			t.Errorf("%d: %+v", i, s)
+		}
+		req.URL = api.URL + "/away"
+		if i == 1 {
+			req.URL = "http://127.0.0.1:1/"
+		}
+		quiet.Nodes[2].Cfg = req
+	}
+	select {
+	case k := <-leaked:
+		t.Errorf("sent on with key %q", k)
+	default:
+	}
+	req.URL = "https://{reply}/x"
+	quiet.Nodes[2].Cfg = req
+	wantCode(t, call(c, rpc.MethodFlowsSave, rpc.FlowsSaveParams{Flow: quiet}, nil), rpc.CodeInvalid)
+
 	wantCode(t, call(c, rpc.MethodFlowsSpeak, rpc.FlowsSpeakParams{Text: "x", Volume: 50}, nil), rpc.CodeUnsupported)
 	if err := call(c, rpc.MethodFlowsRemove, rpc.FlowID{ID: st.ID}, nil); err != nil {
 		t.Fatal(err)

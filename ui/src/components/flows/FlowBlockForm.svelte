@@ -8,8 +8,12 @@
   import { ruleTypeHint } from '../../lib/ai-rules.ts';
   import { flows } from '../../lib/flows/flows.svelte.ts';
   import { calls, startOf } from '../../lib/flows/graph.ts';
-  import { camKey, chatName, deviceKindLabel, everyText, fieldLabel, portLabel, shown, spanText, stored, thingLabel, thingsOf, tokens, zoneName } from '../../lib/flows/blocks.ts';
+  import { WEEK, camKey, chatName, dayName, deviceKindLabel, opLabel, tokenLabel, fieldLabel, portLabel, shown, spanText, stored, thingLabel, thingsOf, tokens, zoneName } from '../../lib/flows/blocks.ts';
   import { insteadText } from '../../lib/flows/voice.ts';
+  import FlowNumber from './FlowNumber.svelte';
+  import FlowCallForm from './FlowCallForm.svelte';
+  import FlowValues from './FlowValues.svelte';
+  import FlowApiForm from './FlowApiForm.svelte';
   import VoiceSelect from './VoiceSelect.svelte';
   import VoiceSetup from './VoiceSetup.svelte';
   import Check from '@lucide/svelte/icons/check';
@@ -58,14 +62,19 @@
   const chats = $derived(node.type === 'zalo' ? d.zalo : d.tele);
   let naming = $state('');
   let area = $state<HTMLTextAreaElement>();
-  function addToken(k: string, label: string) {
+  function addToken(k: string, path = '') {
+    const label = tokenLabel(k) + (path && `.${path}`);
     const v = area?.value ?? shown(c.text), at = area?.selectionStart ?? v.length;
     set({ text: stored(`${v.slice(0, at)}{${label}}${v.slice(at)}`) });
-    void k;
   }
 
-  /** The usual lengths, and the one that is set when a file brought another. */
-  const spans = (l: number[], now: number): [string, string][] => [...new Set([...l, now])].sort((a, b) => a - b).map((s) => [String(s), spanText(s)]);
+  /** The usual lengths, to click. */
+  const spans = (l: number[], none = ''): [number, string][] => l.map((s) => [s, s ? spanText(s) : none]);
+  /** Values only a call to another system gives. */
+  const called = $derived(flows.flow!.nodes.some((n) => n.type === 'http'));
+  const received = $derived(flows.flow!.nodes.some((n) => n.type === 'call'));
+  const LEFTS = ['data', 'answer', 'reply', 'status', 'person', 'plate', 'camera'];
+  const OPS = ['is', 'not', 'has', 'hasnot', 'more', 'less', 'empty', 'filled'] as const;
 
   let speaking = $state(false);
   let speakError = $state('');
@@ -94,6 +103,9 @@
     {#if hint}{@render help(hint)}{/if}
   </div>
 {/snippet}
+{#snippet span(k: string, label: string, value: number, min: number, usual: [number, string][], change: (v: number) => void, hint = '')}
+  <FlowNumber id={id(k)} time {label} {value} {min} {usual} {hint} onchange={change} />
+{/snippet}
 {#snippet hours()}
   <div class="ff-two">
     <div class="vn-field"><label for={id('from')}>{t('From')}</label><input id={id('from')} type="time" class="vn-input" value={c.from ?? ''} onchange={(e) => set({ from: e.currentTarget.value })} /></div>
@@ -105,8 +117,10 @@
     <label for={id('text')}>{label}</label>
     <textarea id={id('text')} class="vn-input ff-area" rows="3" maxlength="1000" {placeholder} bind:this={area} value={shown(c.text)} oninput={(e) => set({ text: stored(e.currentTarget.value) }, 'text')} onblur={() => flows.stopTyping()}></textarea>
     <div class="ff-chips" role="group" aria-label={t('Fill in when it runs')}>
-      {#each tokens() as [k, l] (k)}<button type="button" class="ff-chip" onclick={() => addToken(k, l)}><Plus />{l}</button>{/each}
+      {#each tokens().filter(([k]) => k !== 'picture' && (called || (k !== 'reply' && k !== 'status')) && (received || k !== 'data')) as [k, l] (k)}<button type="button" class="ff-chip" onclick={() => addToken(k)}><Plus />{l}</button>{/each}
     </div>
+    <FlowValues {node} kind="data" onpick={(p) => addToken('data', p)} />
+    <FlowValues {node} kind="reply" onpick={(p) => addToken('reply', p)} />
     {#if c.text?.includes('{plate}')}{@render help(t('The camera must read plates. This block waits up to 15 seconds for the plate of the vehicle; when none is read, the message says so.'))}{/if}
   </div>
 {/snippet}
@@ -117,7 +131,7 @@
 {/snippet}
 {#snippet address()}
   <div class="vn-field">
-    <label for={id('url')}>{t('Address')}</label>
+    <label for={id('url')}>URL</label>
     <input id={id('url')} class="vn-input vn-input--mono" inputmode="url" autocomplete="off" spellcheck="false" maxlength="2048" placeholder="https://" value={c.url ?? ''} oninput={(e) => set({ url: e.currentTarget.value.trim() }, 'url')} onblur={() => flows.stopTyping()} />
     {@render help(node.type === 'speak' ? t('VNVR posts the words as JSON; the speaker’s system reads them aloud. The address is kept encrypted.') : t('n8n, Home Assistant or your own software gets the words and the picture as JSON. The address is kept encrypted.'))}
   </div>
@@ -159,19 +173,40 @@
       </div>
     </div>
     {#if c.from}{@render hours()}{/if}
-    {@render select('rest', t('Rest between two runs'), String(c.rest ?? 0), [['0', t('No rest')], ['60', t('{n} min', { n: 1 })], ['300', t('{n} min', { n: 5 })], ['1800', t('{n} min', { n: 30 })]], (v) => set({ rest: Number(v) }), t('On each camera. Keeps somebody who stands there for long from sending message after message.'))}
+    {@render span('rest', t('Rest between two runs'), c.rest ?? 0, 0, spans([0, 60, 300, 1800], t('No rest')), (rest) => set({ rest }), t('On each camera. Keeps somebody who stands there for long from sending message after message.'))}
     {@render select('busy', t('Something new while it runs'), c.busy ?? 'skip', [['skip', t('Ignore it')], ['queue', t('Wait, then run')], ['both', t('Run side by side')]], (v) => set({ busy: v as 'skip' }))}
   {:else if node.type === 'see'}
-    {@render select('class', t('What to detect'), c.class ?? '', [...(things.some((x) => x.cls === c.class) || !c.class ? [] : [[c.class, thingLabel(c.class)] as [string, string]]), ...things.map((x): [string, string] => [x.cls, `${thingLabel(x.cls)} (${x.model.name})`])], (v) => set({ class: v }), t('This list grows when you add a model on the AI page.'))}
+    {@render select('class', t('What to detect', { context: 'scenario' }), c.class ?? '', [...(things.some((x) => x.cls === c.class) || !c.class ? [] : [[c.class, thingLabel(c.class)] as [string, string]]), ...things.map((x): [string, string] => [x.cls, `${thingLabel(x.cls)} (${x.model.name})`])], (v) => set({ class: v }), t('This list grows when you add a model on the AI page.'))}
     {@render zone()}
-    {@render select('hold', t('How long in view'), String(c.hold ?? 0), [['0', t('At once')], ['3', t('{n} seconds', { n: 3 })], ['10', t('{n} seconds', { n: 10 })], ['30', t('{n} seconds', { n: 30 })], ['120', t('{n} min', { n: 2 })]], (v) => set({ hold: Number(v) }))}
+    {@render span('hold', t('How long in view'), c.hold ?? 0, 0, spans([0, 3, 10, 30, 120], t('At once')), (hold) => set({ hold }))}
   {:else if node.type === 'behave'}
     {@render select('rule', t('Behaviour'), c.rule ?? '', RULES.map((r) => [r, ruleTypeLabel(r)]), (v) => set({ rule: v, zone: undefined }), `${ruleTypeHint(c.rule ?? '')} ${t('The zone and the time come from the rule set on the camera.')}`)}
     {@render zone()}
   {:else if node.type === 'device'}
     {@render select('kind', t('What it reports'), c.kind ?? 'loss', [['loss', deviceKindLabel('loss')], ['tamper', deviceKindLabel('tamper')], ['motion', deviceKindLabel('motion')]], (v) => set({ kind: v as 'loss' }))}
   {:else if node.type === 'clock'}
-    {@render select('every', t('Run again after'), String(c.every ?? 300), [60, 300, 900, 1800, 3600].map((n) => [String(n), everyText(n)]), (v) => set({ every: Number(v) }), t('Only in the hours set on Start.'))}
+    <div class="vn-field">
+      <span class="ff-label">{t('When')}</span>
+      <div class="vn-seg" role="group" aria-label={t('When')}>
+        <button type="button" aria-pressed={!c.at} onclick={() => c.at && set({ at: undefined, days: undefined, every: c.every || 300 })}>{t('Again and again')}</button>
+        <button type="button" aria-pressed={!!c.at} onclick={() => c.at || set({ at: '07:00' })}>{t('At a set time')}</button>
+      </div>
+    </div>
+    {#if c.at}
+      <div class="vn-field"><label for={id('at')}>{t('Time')}</label><input id={id('at')} type="time" class="vn-input" value={c.at} onchange={(e) => e.currentTarget.value && set({ at: e.currentTarget.value })} /></div>
+      <div class="vn-field">
+        <span class="ff-label">{t('Days')}</span>
+        <div class="ff-chips">
+          <button type="button" class="ff-chip" aria-pressed={!c.days?.length} onclick={() => set({ days: undefined })}>{t('Every day')}</button>
+          {#each WEEK as x (x)}<button type="button" class="ff-chip" aria-pressed={!!c.days?.includes(x)} onclick={() => { const l = c.days?.includes(x) ? c.days.filter((y) => y !== x) : [...(c.days ?? []), x]; set({ days: l.length ? l : undefined }); }}>{dayName(x)}</button>{/each}
+        </div>
+        {@render help(t('Only in the hours set on Start. For several times a day, add one of these blocks for each.'))}
+      </div>
+    {:else}
+      {@render span('every', t('Run again after'), c.every ?? 300, 1, spans([60, 300, 900, 1800, 3600]), (every) => set({ every }), t('Only in the hours set on Start.'))}
+    {/if}
+  {:else if node.type === 'call'}
+    <FlowCallForm {node} />
   {:else if node.type === 'plate'}
     <p class="ff-note">{t('Runs each time a plate is read on the chosen cameras.')}</p>
   {:else if node.type === 'face'}
@@ -191,7 +226,7 @@
         <button type="button" class="vn-btn vn-btn--soft" onclick={() => app.follow(() => { app.aiPeopleTab = 'people'; app.openAI('people'); })}><Plus />{t('Add people')}</button>
       {/if}
     </div>
-    {@render select('wait', t('Wait for a clear face'), String(c.wait ?? 15), [5, 15, 30, 60].map((n) => [String(n), t('{n} seconds', { n })]), (v) => set({ wait: Number(v) }), t('Then it goes on as “Face not clear”.'))}
+    {@render span('wait', t('Wait for a clear face'), c.wait ?? 15, 1, spans([5, 15, 30, 60]), (wait) => set({ wait }), t('Then it goes on as “Face not clear”.'))}
     <p class="ff-note"><ShieldCheck />{t('Faces are compared on this computer only.')}</p>
   {:else if node.type === 'ask'}
     {#if d.services.length}
@@ -267,13 +302,13 @@
       </div>
       <button type="button" class="vn-btn vn-btn--soft ff-start" onclick={() => (voices = true)}><Settings2 />{t('Voices of Microsoft and Google')}</button>
       <div class="vn-field">
-        <label for={id('rate')}>{t('Reading speed')} <span class="ff-count">{c.rate ?? d.speech?.rate ?? 100}%</span></label>
-        <input id={id('rate')} type="range" min="50" max="200" step="10" value={c.rate ?? d.speech?.rate ?? 100} oninput={(e) => set({ rate: Number(e.currentTarget.value) }, 'rate')} onchange={() => flows.stopTyping()} />
+        <FlowNumber id={id('rate')} label={t('Reading speed')} suffix="%" min={50} max={200} value={c.rate ?? d.speech?.rate ?? 100} onchange={(rate) => set({ rate }, 'rate')} />
+        <input aria-label={t('Reading speed')} type="range" min="50" max="200" step="1" value={c.rate ?? d.speech?.rate ?? 100} oninput={(e) => set({ rate: Number(e.currentTarget.value) }, 'rate')} onchange={() => flows.stopTyping()} />
       </div>
     {/if}
     <div class="vn-field">
-      <label for={id('volume')}>{t('Volume')} <span class="ff-count">{c.volume ?? 70}%</span></label>
-      <input id={id('volume')} type="range" min="10" max="100" step="10" value={c.volume ?? 70} oninput={(e) => set({ volume: Number(e.currentTarget.value) }, 'volume')} onchange={() => flows.stopTyping()} />
+      <FlowNumber id={id('volume')} label={t('Volume')} suffix="%" min={1} max={100} value={c.volume ?? 70} onchange={(volume) => set({ volume }, 'volume')} />
+      <input aria-label={t('Volume')} type="range" min="1" max="100" step="1" value={c.volume ?? 70} oninput={(e) => set({ volume: Number(e.currentTarget.value) }, 'volume')} onchange={() => flows.stopTyping()} />
     </div>
     {#if c.where !== 'remote'}
       <button type="button" class="vn-btn vn-btn--soft ff-start" disabled={speaking || !c.text?.trim()} onclick={() => void hear()}>{#if speaking}<LoaderCircle class="app-spin" />{:else}<Volume2 />{/if}{t('Play it now')}</button>
@@ -283,6 +318,22 @@
     {@render address()}
     {@render words(t('Message'))}
     <label class="ff-check"><input type="checkbox" checked={!!c.picture} onchange={(e) => set({ picture: e.currentTarget.checked || undefined })} /><span>{t('Send the picture with it')}</span></label>
+  {:else if node.type === 'http'}
+    <FlowApiForm {node} />
+  {:else if node.type === 'cond'}
+    {@render select('left', t('Value'), c.left ?? 'answer', LEFTS.map((k) => [k, tokenLabel(k)]), (v) => set({ left: v as 'reply', pick: undefined }))}
+    {#if c.left === 'reply' || c.left === 'data'}
+      <div class="vn-field">
+        <label for={id('pick')}>Field</label>
+        <input id={id('pick')} class="vn-input vn-input--mono" maxlength="200" autocomplete="off" spellcheck="false" placeholder={t('Optional, for example data.0.name')} value={c.pick ?? ''} oninput={(e) => set({ pick: e.currentTarget.value.trim() || undefined }, 'pick')} onblur={() => flows.stopTyping()} />
+        <FlowValues {node} kind={c.left} picked={c.pick ?? ''} onpick={(p) => set({ pick: c.pick === p ? undefined : p })} />
+      </div>
+    {/if}
+    {@render select('op', t('Condition'), c.op ?? 'has', OPS.map((k) => [k, opLabel(k)]), (v) => set({ op: v as 'is' }))}
+    {#if c.op !== 'empty' && c.op !== 'filled'}
+      <div class="vn-field"><label for={id('value')}>{fieldLabel('value')}</label><input id={id('value')} class="vn-input" maxlength="1000" autocomplete="off" inputmode={c.op === 'more' || c.op === 'less' ? 'decimal' : undefined} value={c.value ?? ''} oninput={(e) => set({ value: e.currentTarget.value }, 'value')} onblur={() => flows.stopTyping()} /></div>
+    {/if}
+    {@render help(c.op === 'more' || c.op === 'less' ? t('Both have to be numbers, else it goes on as “No”.') : t('Capital and small letters count as the same. Spaces, dots and dashes in a number plate do not matter.'))}
   {:else if node.type === 'mark'}
     <div class="vn-field">
       <label for={id('label')}>{fieldLabel('label')}</label>
@@ -290,18 +341,16 @@
       {@render help(t('Shown on the Events page, with the picture.'))}
     </div>
   {:else if node.type === 'wait'}
-    {@render select('secs', t('How long'), String(c.secs ?? 30), spans([5, 10, 30, 60, 120, 300, 600, 1800, 3600], c.secs ?? 30), (v) => set({ secs: Number(v) }), t('Then the next block does its work. Put “Take a picture” after it to see how things are by then.'))}
+    {@render span('secs', t('How long'), c.secs ?? 30, 1, spans([10, 30, 60, 300, 1800, 3600]), (secs) => set({ secs }), t('Then the next block does its work. Put “Take a picture” after it to see how things are by then.'))}
   {:else if node.type === 'once'}
-    {@render select('gap', t('Yes only once in'), String(c.gap ?? 600), spans([60, 300, 600, 1800, 3600, 10800, 43200, 86400], c.gap ?? 600), (v) => set({ gap: Number(v) }), t('On each camera. Goes on as “Yes” the first time and as “No” until this time is over, so the same thing is not reported again and again. A test run always goes on as “Yes”.'))}
+    {@render span('gap', t('Yes only once in'), c.gap ?? 600, 1, spans([60, 300, 600, 3600, 86400]), (gap) => set({ gap }), t('On each camera. Goes on as “Yes” the first time and as “No” until this time is over, so the same thing is not reported again and again. A test run always goes on as “Yes”.'))}
   {:else}
     <p class="ff-note">{t('This way ends here.')}</p>
   {/if}
   {#if calls(node)}
-    <div class="ff-two">
-      {@render select('limit', t('Wait at most'), String(c.limit ?? 0), [['0', t('No limit of its own')], ...spans([10, 20, 30, 60, 120], c.limit || 10)], (v) => set({ limit: Number(v) || undefined }))}
-      {@render select('retry', t('If it fails'), String(c.retry ?? 0), [['0', t('Do not try again')], ...[1, 2, 3].map((n): [string, string] => [String(n), t('{count, plural, one {Try # more time} other {Try # more times}}', { count: n })])], (v) => set({ retry: Number(v) || undefined }))}
-    </div>
-    {#if c.retry && ['zalo', 'tele', 'hook', 'speak'].includes(node.type)}{@render help(t('When the other side got it but answered too late, the same thing may arrive twice.'))}{/if}
+    {@render span('limit', t('Wait at most'), c.limit ?? 0, 0, spans([0, 10, 30, 60, 120], t('No limit of its own')), (v) => set({ limit: v || undefined }))}
+    <FlowNumber id={id('retry')} label={t('Tries again when it fails')} suffix={t('times', { context: 'unit' })} max={1000} value={c.retry ?? 0} usual={[[0, t('Do not try again')], [1, '1'], [2, '2'], [3, '3']]} onchange={(v) => set({ retry: v || undefined })} />
+    {#if c.retry && ['zalo', 'tele', 'hook', 'http', 'speak'].includes(node.type)}{@render help(t('When the other side got it but answered too late, the same thing may arrive twice.'))}{/if}
   {/if}
 </div>
 

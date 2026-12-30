@@ -21,6 +21,7 @@ export const SHAPES: Record<FlowNodeType, Shape> = {
   plate: { ports: yes, event: true },
   device: { ports: yes, event: true },
   clock: { ports: yes, event: true },
+  call: { ports: yes, event: true },
   face: { ports: ['known', 'stranger', 'unsure'], check: true, main: 'stranger' },
   ask: { ports: ['yes', 'no', 'unsure'], check: true },
   list: { ports: yn, check: true, main: 'no' },
@@ -33,6 +34,8 @@ export const SHAPES: Record<FlowNodeType, Shape> = {
   hook: { ports: out, action: true },
   mark: { ports: out, action: true },
   speak: { ports: out, action: true },
+  http: { ports: yn, check: true, action: true },
+  cond: { ports: yn, check: true },
   wait: { ports: out },
   end: { ports: [] },
 };
@@ -315,9 +318,46 @@ export function missingField(n: FlowNode): string {
   if (t === 'ask' && blank(c.question)) return 'question';
   if (t === 'hours' && (!c.from || !c.to)) return 'from';
   if ((t === 'zalo' || t === 'tele' || t === 'notice' || t === 'speak') && blank(c.text)) return 'text';
-  if ((t === 'hook' || (t === 'speak' && c.where === 'remote')) && blank(c.url)) return 'url';
+  if ((t === 'hook' || t === 'http' || (t === 'speak' && c.where === 'remote')) && blank(c.url)) return 'url';
+  if (t === 'call' && blank(c.key)) return 'key';
   if (t === 'mark' && blank(c.label)) return 'label';
+  if (t === 'cond' && blank(c.value) && c.op !== 'empty' && c.op !== 'filled') return 'value';
   return '';
+}
+/** As tokenRE of the core: {reply.data.0.name} is one value inside an answer. */
+const TOKEN = /\{(camera|time|person|plate|answer|status|picture|(?:reply|data)(?:\.[^{}"\\\r\n]{1,200})?)\}/g;
+/** The names of the values a text holds, each once. */
+export const tokensIn = (s: string): string[] => [...new Set([...s.matchAll(TOKEN)].map((m) => m[1]!.split('.')[0]!))];
+/** The body of an API block cannot be JSON, whatever is filled in. */
+export function badJson(n: Pick<FlowNode, 'type' | 'cfg'>): boolean {
+  const c = n.cfg;
+  if (n.type !== 'http' || c.body !== 'json' || (c.method ?? 'GET') === 'GET') return false;
+  try {
+    JSON.parse((c.raw ?? '').replace(TOKEN, '0'));
+    return false;
+  } catch {
+    return true;
+  }
+}
+/** The parts of a block that may hold {plate} and the others. */
+function texts(n: Pick<FlowNode, 'type' | 'cfg'>): string {
+  const c = n.cfg;
+  if (n.type === 'cond') return `{${c.left ?? ''}}`;
+  if (n.type !== 'http') return SHAPES[n.type].action ? (c.text ?? '') : '';
+  const sends = (c.method ?? 'GET') !== 'GET', form = c.body === 'form' || c.body === 'multi';
+  return [c.url, ...[...(c.query ?? []), ...(c.headers ?? []), ...(sends && form ? (c.fields ?? []) : [])].map((p) => p.value), sends && c.body && !form ? c.raw : ''].join('\n');
+}
+export const requestText = texts;
+/** The nearest block before id that gives this value. */
+export function sourceOf(g: Graph, id: string, kind: 'reply' | 'data'): string | undefined {
+  const type = kind === 'reply' ? 'http' : 'call', seen = new Set([id]);
+  for (let level = [id]; level.length; ) {
+    level = [...new Set(g.edges.filter((e) => level.includes(e.to)).map((e) => e.from))].filter((x) => !seen.has(x));
+    level.forEach((x) => seen.add(x));
+    const hit = level.find((x) => nodeOf(g, x)?.type === type && !nodeOf(g, x)!.off);
+    if (hit) return hit;
+  }
+  return undefined;
 }
 export function problems(g: Graph): FlowProblem[] {
   const res: FlowProblem[] = [], s = startOf(g), reach = new Set<string>();
@@ -347,6 +387,7 @@ export function problems(g: Graph): FlowProblem[] {
     if (b.event && (!b.check || first) && g.edges.some((e) => e.to === n.id && e.from !== s.id)) res.push({ node: n.id, code: 'event_inside' });
     const k = missingField(n);
     if (k && !n.off) res.push({ node: n.id, code: 'empty', field: k });
+    if (!n.off && badJson(n)) res.push({ node: n.id, code: 'bad_json', field: 'raw' });
     if (!n.off && n.cfg.zone && cams > 1 && (n.type === 'see' || n.type === 'behave')) res.push({ node: n.id, code: 'zone_many_cameras', field: 'zone' });
     for (const p of portsOf(g, n)) if (!from(g, n.id, p).length) res.push({ node: n.id, code: 'open_branch', port: p, warning: true });
   }
@@ -362,13 +403,15 @@ export function outsideHours(c: FlowCfg, now: Date): boolean {
 }
 
 /** The block works with the licence plate. */
-export const usesPlate = (n: FlowNode) => !n.off && (n.type === 'plate' || n.type === 'list' || (!!SHAPES[n.type].action && !!n.cfg.text?.includes('{plate}')));
+export const usesPlate = (n: FlowNode) => !n.off && (n.type === 'plate' || n.type === 'list' || texts(n).includes('{plate}'));
 
 /** The block asks something outside VNVR, which may be slow or fail. */
-export const calls = (n: Pick<FlowNode, 'type' | 'cfg'>) => ['ask', 'snap', 'zalo', 'tele', 'hook'].includes(n.type) || (n.type === 'speak' && n.cfg.where === 'remote');
+export const calls = (n: Pick<FlowNode, 'type' | 'cfg'>) => ['ask', 'snap', 'zalo', 'tele', 'hook', 'http'].includes(n.type) || (n.type === 'speak' && n.cfg.where === 'remote');
 
 /** Blocks that send things outside this computer; voice is the one that reads where a block names none. */
-export const sendsOf = (g: Graph, voice = 'computer') => g.nodes.filter((n) => !n.off && (n.type === 'ask' || n.type === 'zalo' || n.type === 'tele' || n.type === 'hook' || (n.type === 'speak' && (n.cfg.where === 'remote' || (n.cfg.voice || voice) !== 'computer'))));
+/** Blocks others may start the scenario with, from outside. */
+export const callsIn = (g: Graph) => g.nodes.filter((n) => !n.off && n.type === 'call');
+export const sendsOf = (g: Graph, voice = 'computer') => g.nodes.filter((n) => !n.off && (n.type === 'ask' || n.type === 'zalo' || n.type === 'tele' || n.type === 'hook' || n.type === 'http' || (n.type === 'speak' && (n.cfg.where === 'remote' || (n.cfg.voice || voice) !== 'computer'))));
 
 /** A scenario written as a tree: [type, cfg, what follows]. */
 export type Tree = [FlowNodeType, FlowCfg?, (Tree | Tree[] | Record<string, Tree | Tree[]>)?];

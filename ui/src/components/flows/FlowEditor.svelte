@@ -8,7 +8,8 @@
   import { clockLabel, dayLabel } from '../../lib/dates.ts';
   import { toast } from '../../lib/toast.svelte.ts';
   import { flows, didActions } from '../../lib/flows/flows.svelte.ts';
-  import { isFirst, nextSpot, nodeOf, portsOf, problems, sendsOf, startOf, usesPlate, type Spot } from '../../lib/flows/graph.ts';
+  import { newKey } from '../../lib/flows/call.ts';
+  import { callsIn, isFirst, nextSpot, nodeOf, portsOf, problems, sendsOf, startOf, usesPlate, type Spot } from '../../lib/flows/graph.ts';
   import { answered, camKey, camName, iconOf, phrase, portText, problemText, story, titleOf, toneOf, usedVoice, type Line } from '../../lib/flows/blocks.ts';
   import Dialog from '../Dialog.svelte';
   import AIChannelDialog from '../AIChannelDialog.svelte';
@@ -64,7 +65,8 @@
     spot = null;
   }
   function duplicate(n: FlowNode) {
-    flows.add(n.type, $state.snapshot(n.cfg), nextSpot(f, n.id));
+    // Each address starts one block only.
+    flows.add(n.type, { ...$state.snapshot(n.cfg), ...(n.type === 'call' ? { key: newKey() } : {}) }, nextSpot(f, n.id));
   }
 
   // ---- saving ----
@@ -95,7 +97,7 @@
   }
   async function save() {
     if (f.on && errors.length) return void (stopping = true);
-    if (f.on && sendsOf(f, usedVoice(flows.data)).length) return void (go = { flow: { ...copy(true), problems: [], needs: [], sends: [] }, mode: 'save' });
+    if (f.on && (sendsOf(f, usedVoice(flows.data)).length || callsIn(f).length)) return void (go = { flow: { ...copy(true), problems: [], needs: [], sends: [] }, mode: 'save' });
     const s = await store(f.on);
     if (!s) return;
     toast(t('Saved.'));
@@ -194,7 +196,7 @@
     flows.clearRun();
     mode = k;
     flows.tab = 'try';
-    if (k === 'real') return flows.run(from, runCam, f.nodes.some(usesPlate) ? plate.trim() : '', accept, assume);
+    if (k === 'real') return flows.run(from, runCam, f.nodes.some(usesPlate) ? plate.trim() : '', accept, assume, nodeOf(f, from)?.type === 'call' ? flows.sampleOf(from) : '');
     try {
       await flows.simulate(await app.core.tryFlow($state.snapshot(f), from, $state.snapshot(answers)));
     } catch (e) {
@@ -228,6 +230,7 @@
     return core.onFlows((x) => x === id && void load());
   });
   function show(r: FlowRun) {
+    flows.learn(r.steps, false);
     const off = flows.runId === r.id;
     flows.clearRun();
     if (off) return;
@@ -311,7 +314,7 @@
           </div>
           <p class="muted">{mode === 'real' ? looks && !assume ? t('VNVR looks through the camera now and goes on only when it sees this. Every block then does its work once: the speaker plays, messages are sent. Hours, time in view and rest do not count here.') : t('As if it had just happened: every block does its work once, the speaker plays and messages are sent. The scenario need not be on.') : t('Choose what each block finds and see which way it goes. Nothing is sent, played or saved.')}</p>
           {#if firsts.length > 1}
-            <div class="vn-field"><label for="flow-try">{t('Starts with')}</label>
+            <div class="vn-field"><label for="flow-try">{t('Started by')}</label>
               <select id="flow-try" class="vn-input" value={from} onchange={(e) => (event = e.currentTarget.value)}>{#each firsts as n (n.id)}<option value={n.id}>{titleOf(n, true, d)}</option>{/each}</select></div>
           {/if}
           {#if tryError}<div class="vn-banner vn-banner--danger" role="alert"><div>{tryError}</div></div>{/if}
@@ -323,6 +326,7 @@
             {#if looks}
               <label class="vn-switch use"><span><b>{t('Take it as seen')}</b><small>{t('Goes on without looking, to try the blocks that follow')}</small></span><input type="checkbox" role="switch" aria-label={t('Take it as seen')} bind:checked={assume} /><span class="vn-switch__track"></span></label>
             {/if}
+            {#if nodeOf(f, from)?.type === 'call'}<p class="muted">{flows.sampleOf(from) ? t('Runs with the data last received or pasted in “{name}”.', { name: titleOf(nodeOf(f, from)!, true, d) }) : t('Runs without data. To try it with some, get or paste a sample in “{name}” first.', { name: titleOf(nodeOf(f, from)!, true, d) })}</p>{/if}
             {#if f.nodes.some(usesPlate)}
               <div class="vn-field"><label for="flow-try-plate">{t('Plate')}</label><input id="flow-try-plate" class="vn-input" maxlength="20" bind:value={plate} /><span class="vn-field__help">{t('Stands for the plate the camera would read.')}</span></div>
             {/if}

@@ -66,6 +66,8 @@ type SpeedProxy interface {
 type Deps struct {
 	// SiteDir holds the installer's site book (site.*); empty disables it.
 	SiteDir string
+	// CallDir keeps the certificate for calls that start a scenario.
+	CallDir string
 	Drivers Registry
 	Scan    ScanFunc
 	// Activate gives a factory-new device its password (Tools page); nil

@@ -1,13 +1,13 @@
 // Scenarios of the mock core (docs/reference/scenarios.md): kept in memory,
 // with the checks and answers of the core.
 
-import { build, isFirst, mainPort, nodeOf, portsOf, problems, sendsOf, startOf, tidy, usesPlate } from '../../lib/flows/graph.ts';
+import { build, callsIn, isFirst, mainPort, nodeOf, portsOf, problems, sendsOf, startOf, tidy, usesPlate } from '../../lib/flows/graph.ts';
 import { defaultsOf } from '../../lib/flows/blocks.ts';
 import { templates } from '../../lib/flows/templates.ts';
 import { t } from '../../lib/i18n.svelte.ts';
 import { RpcError } from '../client.ts';
 import { drawScene } from './plates.ts';
-import { ErrorCode, type AIChannelConfig, type AICloudService, type AIDetector, type Flow, type FlowNeed, type FlowRun, type FlowState, type FlowStep, type FlowsList, type Notification, type SpeechSettings, type SpeechVoice } from '../types.ts';
+import { ErrorCode, type AIChannelConfig, type AICloudService, type AIDetector, type Flow, type FlowCalls, type FlowCfg, type FlowSent, type FlowNeed, type FlowRun, type FlowState, type FlowStep, type FlowsList, type Notification, type SpeechSettings, type SpeechVoice } from '../types.ts';
 
 export interface MockFlowsDeps {
   emit: (n: Notification) => void;
@@ -22,6 +22,10 @@ export interface MockFlowsDeps {
 
 const bad = (msg: string) => new RpcError(ErrorCode.Invalid, msg);
 const VEHICLES = ['bicycle', 'car', 'motorbike', 'motorcycle', 'bus', 'truck'];
+
+const ANSWERED = '{"success":true,"data":{"id":1042,"name":"An","allowed":true,"items":[{"code":"A1","left":3},{"code":"B7","left":0}]},"message":"OK"}';
+const REFUSED = '{"success":false,"error":{"code":"PLATE_UNKNOWN","message":"This vehicle is not registered."}}';
+const CALLED = '{"door":"back","user":{"id":7,"name":"An"}}';
 
 const VOICES: SpeechVoice[] = [
   { id: 'azure:vi-VN-HoaiMyNeural', name: 'Hoài My', lang: 'vi-VN', gender: 'female' },
@@ -72,12 +76,12 @@ export class MockFlows {
       },
       'flows.runs': (p: { id: string }) => ({ runs: structuredClone(this.runs.get(p.id) ?? []) }),
       'flows.try': (p: { flow: Flow; event: string; answers: Record<string, string> }) => ({ steps: walk(p.flow, p.event, p.answers ?? {}) }),
-      'flows.run': (p: { flow: Flow; event: string; cam?: FlowRun['cam']; accept?: boolean; assume?: boolean; plate?: string }) => {
+      'flows.run': (p: { flow: Flow; event: string; cam?: FlowRun['cam']; accept?: boolean; assume?: boolean; plate?: string; data?: string }) => {
         const f = structuredClone(p.flow), run = ++this.runSeq, cam = p.cam ?? startOf(f).cfg.cams![0]!;
         this.allow({ ...f, on: true }, p.accept);
         const first = nodeOf(f, p.event) ?? nodeOf(f, f.edges.find((e) => e.from === startOf(f).id)!.to)!;
         if (first.type === 'see' && !p.assume && this.needs(f).some((x) => x.node === first.id)) throw bad('The AI of this camera does not look for this yet. Turn the scenario on to set the camera up, or run it as if it had been seen.');
-        void this.play(f, run, cam, this.fill(f, cam, walk(f, p.event, {}), p.plate));
+        void this.play(f, run, cam, this.fill(f, cam, walk(f, p.event, {}), p.plate, p.data));
         return { run };
       },
       'flows.picture': (p: { run: number; node: string }) => {
@@ -85,6 +89,18 @@ export class MockFlows {
         // Kept for a while only, as in the core.
         return i > 1 ? {} : { jpeg: drawScene(true, [0.42, 0.3, 0.56, 0.8]) };
       },
+      'flows.calls': (p: { key?: string }) => ({ ...this.calls(), ...(p.key && this.calls().open ? { last: { at: new Date().toISOString(), body: CALLED } } : {}) }),
+      'flows.send': async (p: { cfg: FlowCfg; values?: Record<string, string>; accept?: boolean }): Promise<FlowSent> => {
+        if (!p.accept) throw bad('Confirm what this scenario sends out of this computer.');
+        await d.slow(700);
+        const url = p.cfg.url ?? '', v = p.values ?? {};
+        if (!/^https?:\/\/./.test(url)) throw bad('The address must start with http:// or https://.');
+        if (url.includes('offline')) throw bad('The other system could not be reached.');
+        const put = (s: string) => s.replace(/\{(\w+)\}/g, (x, k: string) => v[k] ?? (x === '{picture}' ? '' : x));
+        const failed = url.includes('fail');
+        return { status: failed ? 422 : 200, body: failed ? REFUSED : ANSWERED, ms: 700, sentUrl: put(url), ...((p.cfg.method ?? 'GET') !== 'GET' && p.cfg.raw ? { sentBody: put(p.cfg.raw) } : {}) };
+      },
+      'flows.calls.set': (p: { port: number }) => ((this.port = p.port), this.calls()),
       'flows.stop': (p: { run: number }) => {
         this.stopped.add(p.run);
         return {};
@@ -116,6 +132,12 @@ export class MockFlows {
   private speech(): SpeechSettings {
     return { ...this.said, used: this.said.voice || (this.keys.azure ? 'azure:vi-VN-HoaiMyNeural' : 'computer'), lang: 'vi', hasAzure: !!this.keys.azure, hasGoogle: !!this.keys.google };
   }
+  private port = 8485;
+  private calls(): FlowCalls {
+    const wanted = this.list.some((f) => f.on && callsIn(f).length > 0);
+    // 8080 plays a port another program has.
+    return { port: this.port, addresses: ['192.168.1.20'], wanted, open: wanted && this.port !== 8080, ...(wanted && this.port === 8080 ? { error: 'busy' } : {}) };
+  }
   private runSeq = 100;
   private stopped = new Set<number>();
   private async play(f: Flow, run: number, cam: FlowRun['cam'], way: FlowStep[]): Promise<void> {
@@ -136,14 +158,15 @@ export class MockFlows {
   }
 
   /** Made-up data for each step, as the core gives it. */
-  private fill(f: Flow, cam: FlowRun['cam'], way: FlowStep[], plate = ''): FlowStep[] {
+  private fill(f: Flow, cam: FlowRun['cam'], way: FlowStep[], plate = '', sent = ''): FlowStep[] {
     const data: Record<string, Record<string, string>> = {};
     const plated = f.nodes.some(usesPlate) ? plate || '51F-123.45' : '';
     return way.map((s) => {
       const n = nodeOf(f, s.node)!, before = f.edges.find((e) => e.to === n.id && way.some((w) => w.node === e.from && w.port === e.port))?.from;
-      const { text: _, ...known } = (before && data[before]) || { camera: this.d.camera(cam.device, cam.channel), time: new Date().toLocaleTimeString('en-GB'), ...(n.type === 'see' ? { class: n.cfg.class ?? '' } : {}), ...(plated ? { plate: plated } : {}) } as Record<string, string>;
+      const { text: _, body: __, ...known } = (before && data[before]) || { camera: this.d.camera(cam.device, cam.channel), time: new Date().toLocaleTimeString('en-GB'), ...(n.type === 'see' ? { class: n.cfg.class ?? '' } : {}), ...(n.type === 'call' ? { data: n.cfg.pick ? '' : (sent || CALLED), body: sent || CALLED } : {}), ...(plated ? { plate: plated } : {}) } as Record<string, string>;
       const d: Record<string, string> = { ...known };
       if (n.type === 'ask') d.answer = t('Somebody is standing by the gate.');
+      if (n.type === 'http') Object.assign(d, { status: s.port === 'no' ? '422' : '200', reply: s.port === 'no' ? REFUSED : ANSWERED, body: s.port === 'no' ? REFUSED : ANSWERED });
       if (n.type === 'mark') d.text = n.cfg.label ?? '';
       else if (n.cfg.text) d.text = n.cfg.text.replace(/\{(\w+)\}/g, (_, k: string) => (k === 'time' ? d.time!.slice(0, 5) : (d[k] ?? '')));
       data[n.id] = d;
@@ -158,10 +181,10 @@ export class MockFlows {
   private allow(f: Flow, accept?: boolean): void {
     if (!f.on) return;
     if (problems(f).some((p) => !p.warning)) throw bad('Finish the scenario before turning it on.');
-    if (sendsOf(f, this.speech().used).length && !accept) throw bad('Confirm what this scenario sends out of this computer.');
+    if ((sendsOf(f, this.speech().used).length || callsIn(f).length) && !accept) throw bad('Confirm what this scenario sends out of this computer.');
   }
   private state(f: Flow): FlowState {
-    return structuredClone({ ...f, problems: problems(f), needs: this.needs(f), sends: [...new Set(sendsOf(f, this.speech().used).map((n) => n.type))] as FlowState['sends'], lastRun: this.runs.get(f.id)?.[0] });
+    return structuredClone({ ...f, problems: problems(f), needs: this.needs(f), sends: [...new Set([...sendsOf(f, this.speech().used), ...callsIn(f)].map((n) => n.type))] as FlowState['sends'], lastRun: this.runs.get(f.id)?.[0] });
   }
   private needs(f: Flow): FlowNeed[] {
     const res: FlowNeed[] = [];

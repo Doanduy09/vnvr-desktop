@@ -15,10 +15,11 @@ import (
 const (
 	maxBlocks  = 16               // blocks at work at once, all runs together
 	maxRuns    = 80               // more than this and new events are dropped
-	runTimeout = 15 * time.Minute // besides what its Wait blocks take
+	runTimeout = 15 * time.Minute // besides what its blocks are set to take
 	retryAfter = 3 * time.Second
-	keepSeen   = 20  // runs whose pictures stay in memory
-	maxValue   = 300 // characters of a value kept in Step.Data
+	keepSeen   = 20    // runs whose pictures stay in memory
+	maxValue   = 300   // characters of a value kept in Step.Data
+	maxBody    = 16000 // of an answer or a call, to look into
 	keepFaces  = 10 * time.Minute
 	// faceBefore: a face told apart this long before a run still counts (the
 	// face may be known a moment before the event arrives).
@@ -37,7 +38,7 @@ const (
 
 // Event starts runs.
 type Event struct {
-	Type  string // See, Behave, Plate, Device or Clock
+	Type  string // See, Behave, Plate, Device, Clock or Call
 	Cam   Cam
 	At    time.Time
 	Class string   // See
@@ -45,6 +46,8 @@ type Event struct {
 	Rule  string   // Behave
 	Kind  string   // Device
 	Plate string   // Plate
+	Data  string   // Call: what the caller sent
+	Body  []byte   // Call: all of it
 	// Picture is the moment, when there is one; Object what was seen, cut out.
 	Picture []byte
 	Object  func() []byte
@@ -84,6 +87,8 @@ type Message struct {
 	At      time.Time
 	Text    string
 	Picture []byte
+	// Limited: ctx ends when the user's time for the block is up.
+	Limited bool
 }
 
 // Deps do the work of the blocks.
@@ -101,6 +106,8 @@ type Deps interface {
 	Notice(ctx context.Context, m Message, loud bool) error
 	Hook(ctx context.Context, url string, m Message) error
 	Mark(ctx context.Context, label string, m Message) error
+	// API makes one request; an answer of any status is no error.
+	API(ctx context.Context, q Request) (Reply, error)
 	// Speak reads m.Text aloud on this computer or by calling
 	// the address in c.
 	Speak(ctx context.Context, c Cfg, m Message) error
@@ -114,8 +121,8 @@ type Step struct {
 	Error string `json:"error,omitempty"`
 	Skip  bool   `json:"skip,omitempty"` // the block is switched off
 	// From is the block before it. Data is what is known after this one:
-	// camera, time, class, rule, person, plate, answer, and text for what it
-	// sent. Picture: there is one, given by Engine.Picture for a while.
+	// camera, time, class, rule, person, plate, answer, reply and status of
+	// another system, data another system called with, and text for what it sent. Picture: there is one, given by Engine.Picture for a while.
 	From    string            `json:"from,omitempty"`
 	Data    map[string]string `json:"data,omitempty"`
 	Picture bool              `json:"picture,omitempty"`
@@ -458,7 +465,13 @@ func (e *Engine) Tick() {
 				continue
 			}
 			k := f.ID + "/" + n.ID
-			if last, ok := e.clocks[k]; !ok {
+			if n.Cfg.At != "" {
+				last, ok := e.clocks[k]
+				e.clocks[k] = now
+				if !ok || !n.Cfg.due(last, now) {
+					continue
+				}
+			} else if last, ok := e.clocks[k]; !ok {
 				e.clocks[k] = now // first after one interval, not at once
 				continue
 			} else if now.Sub(last) < time.Duration(n.Cfg.Every)*time.Second {
@@ -470,6 +483,15 @@ func (e *Engine) Tick() {
 			}
 		}
 	}
+}
+
+// due reports whether the time of a Clock block came after last. A computer
+// that slept through it does not make up for it.
+func (c *Cfg) due(last, now time.Time) bool {
+	now = now.Local()
+	m, _ := minutes(c.At)
+	t := time.Date(now.Year(), now.Month(), now.Day(), m/60, m%60, 0, 0, now.Location())
+	return last.Before(t) && !now.Before(t) && now.Sub(t) < time.Minute && (len(c.Days) == 0 || slices.Contains(c.Days, int(now.Weekday())))
 }
 
 // appeared starts the See blocks a has now been in view long enough for.
@@ -510,10 +532,11 @@ func (n *Node) starts(ev Event) bool {
 	return true
 }
 
-// observe starts at most one run per flow: the first block that fits.
-func (e *Engine) observe(ev Event) {
+// observe starts at most one run per flow: the first block that fits. It
+// returns how many began or wait their turn.
+func (e *Engine) observe(ev Event) (started int) {
 	if e.ctx.Err() != nil || e.o.Paused() {
-		return
+		return 0
 	}
 	now := e.o.Now()
 	for i := range e.flows {
@@ -535,19 +558,23 @@ func (e *Engine) observe(ev Event) {
 					x := ev
 					x.flow, x.node = f.ID, n.ID
 					e.queued[k] = &x // the latest one waits
+					started++
 				}
 				break
 			}
-			e.launch(*f, n.ID, ev)
+			if e.launch(*f, n.ID, ev) {
+				started++
+			}
 			break
 		}
 	}
+	return started
 }
 
-func (e *Engine) launch(f Flow, node string, ev Event) {
+func (e *Engine) launch(f Flow, node string, ev Event) bool {
 	if e.running >= maxRuns {
 		e.o.Logger.Warn("flows: too many runs, event dropped", "flow", f.ID)
-		return
+		return false
 	}
 	k := runKey{f.ID, ev.Cam}
 	e.last[k] = e.o.Now()
@@ -561,6 +588,7 @@ func (e *Engine) launch(f Flow, node string, ev Event) {
 			}
 		}
 	})
+	return true
 }
 
 // begin runs f from node. It needs e.mu, and calls after with e.mu held.
@@ -572,12 +600,7 @@ func (e *Engine) begin(f Flow, node string, ev Event, test bool, after func()) i
 		run: Run{ID: now.UnixMilli()*1000 + e.nextID%1000, Flow: f.ID, At: now, Cam: ev.Cam, Steps: []Step{}, Test: test}}
 	ctx, cancel := context.WithCancel(e.ctx)
 	e.stops[r.run.ID] = underWay{cancel, f.ID, test}
-	limit := runTimeout
-	for i := range f.Nodes {
-		if n := &f.Nodes[i]; n.Type == Wait && !n.Off {
-			limit += time.Duration(n.Cfg.Secs) * time.Second
-		}
-	}
+	limit := f.timeout()
 	e.wg.Add(1)
 	go func() {
 		defer e.wg.Done()
@@ -604,6 +627,24 @@ func (e *Engine) begin(f Flow, node string, ev Event, test bool, after func()) i
 	return r.run.ID
 }
 
+// timeout is how long a run may take, with all its blocks one after another.
+func (f *Flow) timeout() time.Duration {
+	secs := 0.0
+	for i := range f.Nodes {
+		switch n := &f.Nodes[i]; {
+		case n.Off:
+		case n.Type == Wait:
+			secs += float64(n.Cfg.Secs)
+		case n.Type == Face:
+			secs += float64(n.Cfg.Wait)
+		case n.Calls():
+			secs += float64(n.Cfg.Limit) + float64(n.Cfg.Retry)*(max(float64(n.Cfg.Limit), 60)+retryAfter.Seconds())
+		}
+	}
+	const most = 50 * 365 * 86400
+	return runTimeout + time.Duration(min(secs, most))*time.Second
+}
+
 // ErrBusy: too many runs at once.
 var ErrBusy = errors.New("too many scenarios are running")
 
@@ -614,17 +655,23 @@ var errNotSeen = errors.New("The camera did not see this within 30 seconds, so t
 // blocks do is real. With look, a See block is not taken for granted: the
 // camera has to see it, however short, or the run ends there. Any other event
 // counts as having just happened.
-func (e *Engine) Test(f Flow, node string, c Cam, plate string, look bool) (int64, error) {
+func (e *Engine) Test(f Flow, node string, c Cam, plate string, look bool, body []byte) (int64, error) {
 	n := f.node(node)
 	if n == nil || n.Off || !f.first(node) || !slices.Contains(f.start().Cfg.Cams, c) {
 		return 0, bad("test")
+	}
+	data := ""
+	if n.Type == Call {
+		data = picked(body, n.Cfg.Pick)
+	} else {
+		body = nil
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.running >= maxRuns || e.ctx.Err() != nil {
 		return 0, ErrBusy
 	}
-	return e.begin(f, node, Event{Type: n.Type, Cam: c, At: e.o.Now(), Class: n.Cfg.Class, Rule: n.Cfg.Rule, Kind: n.Cfg.Kind, Plate: plate, look: look && n.Type == See}, true, func() {}), nil
+	return e.begin(f, node, Event{Type: n.Type, Cam: c, At: e.o.Now(), Class: n.Cfg.Class, Rule: n.Cfg.Rule, Kind: n.Cfg.Kind, Plate: plate, Data: data, Body: body, look: look && n.Type == See}, true, func() {}), nil
 }
 
 // Stop ends a run under way; what it already did stays done.
@@ -671,7 +718,7 @@ type runner struct {
 func (r *runner) plate(ctx context.Context) string {
 	r.plateOnce.Do(func() {
 		r.plateText = r.ev.Plate
-		if r.plateText == "" && r.ev.Type != Clock && r.e.o.Deps.ReadsPlates(ctx, r.ev.Cam) {
+		if r.plateText == "" && r.ev.Type != Clock && r.ev.Type != Call && r.e.o.Deps.ReadsPlates(ctx, r.ev.Cam) {
 			r.plateText = r.e.waitPlate(ctx, r.ev)
 		}
 	})
@@ -684,12 +731,15 @@ type state struct {
 	answer, person string
 	plate          string
 	text           string // what the block sent
+	reply, status  string // of the last system called
+	body           string // all it answered
+	data           string // of the system that called
 }
 
 func (r *runner) do(ctx context.Context, first string) {
 	r.wg.Add(1)
 	r.camera = r.e.o.Deps.CameraName(ctx, r.ev.Cam)
-	r.walk(ctx, r.f.node(first), "", state{plate: r.ev.Plate}, true)
+	r.walk(ctx, r.f.node(first), "", state{plate: r.ev.Plate, data: r.ev.Data}, true)
 	r.wg.Wait()
 	r.run.Done = ctx.Err() == nil
 }
@@ -735,6 +785,9 @@ func (r *runner) walk(ctx context.Context, n *Node, from string, st state, first
 	}
 	step.Ms = r.e.o.Now().Sub(r.began).Milliseconds()
 	step.Data = r.data(&st)
+	if body := map[string]string{API: st.body, Call: string(r.ev.Body)}[n.Type]; body != "" && !step.Skip {
+		step.Data["body"] = cut(body, maxBody)
+	}
 	shot := st.picture
 	if len(shot) == 0 {
 		shot = r.ev.Picture
@@ -751,15 +804,19 @@ func (r *runner) walk(ctx context.Context, n *Node, from string, st state, first
 	}
 }
 
+func cut(s string, n int) string {
+	if u := []rune(strings.ToValidUTF8(s, "")); len(u) > n {
+		return string(u[:n]) + "…"
+	}
+	return s
+}
+
 // data is what the run knows, for the user to look into.
 func (r *runner) data(st *state) map[string]string {
 	out := map[string]string{}
 	for k, v := range map[string]string{"camera": r.camera, "time": r.ev.At.Local().Format("15:04:05"), "class": r.ev.Class, "rule": r.ev.Rule,
-		"person": st.person, "plate": st.plate, "answer": st.answer, "text": st.text} {
-		if u := []rune(v); len(u) > maxValue {
-			v = string(u[:maxValue]) + "…"
-		}
-		if v != "" {
+		"person": st.person, "plate": st.plate, "answer": st.answer, "reply": st.reply, "status": st.status, "data": st.data, "text": st.text} {
+		if v = cut(v, maxValue); v != "" {
 			out[k] = v
 		}
 	}
@@ -778,8 +835,8 @@ func pause(ctx context.Context, d time.Duration) bool {
 	}
 }
 
-// errSlow is translated in the UI (ai-message-keys.ts).
-var errSlow = errors.New("No answer within the time set on this block.")
+// ErrSlow is translated in the UI (ai-message-keys.ts).
+var ErrSlow = errors.New("No answer within the time set on this block.")
 
 // try does a block within its time limit, again when it failed and is set to.
 func (r *runner) try(ctx context.Context, n *Node, st *state) (port, note string, err error) {
@@ -822,7 +879,7 @@ func (r *runner) once(ctx context.Context, n *Node, st *state, limit time.Durati
 	}
 	port, note, err = r.block(bctx, n, st)
 	if err != nil && ctx.Err() == nil && bctx.Err() != nil {
-		err = errSlow
+		err = ErrSlow
 	}
 	return port, note, err
 }
@@ -883,6 +940,15 @@ func (r *runner) block(ctx context.Context, n *Node, st *state) (port, note stri
 		return yn(ok), "", nil
 	case Once:
 		return yn(r.again(n)), "", nil
+	case Cond:
+		k := c.Left
+		if c.Pick != "" && oneOf(k, "reply", "data") {
+			k += "." + c.Pick
+		}
+		v := valueOf(r.values(st), k)
+		return yn(n.Cfg.holds(v)), cut(v, maxValue), nil
+	case API:
+		return r.api(ctx, n, st)
 	case Hours:
 		return yn(within(c.From, c.To, r.e.o.Now())), "", nil
 	case List:
@@ -951,8 +1017,9 @@ func (r *runner) act(ctx context.Context, n *Node, st *state, plate string) erro
 	if person == "" && strings.Contains(c.Text, "{person}") {
 		person = d.Word(ctx, Face)
 	}
-	m.Text = strings.TrimSpace(strings.NewReplacer("{camera}", m.Camera, "{time}", r.ev.At.Local().Format("15:04"),
-		"{person}", person, "{plate}", plate, "{answer}", st.answer).Replace(c.Text))
+	vals := r.values(st)
+	vals["person"], vals["plate"] = person, plate
+	m.Text = strings.TrimSpace(fill(c.Text, vals, plain))
 	st.text = m.Text
 	if n.Type == Mark {
 		st.text = c.Label

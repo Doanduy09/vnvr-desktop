@@ -89,6 +89,10 @@ export function auditKindLabel(kind: string): string {
       return t('Recordings searched with AI');
     case 'flows.test':
       return t('Scenario run by hand');
+    case 'flows.send':
+      return t('API request sent by hand');
+    case 'flows.port':
+      return t('Port for incoming webhooks changed');
     case 'flows.change':
       return t('Scenario changed');
     case 'ai.people':
