@@ -4,6 +4,7 @@ import type { Flow } from '../../core/types.ts';
 import { t } from '../i18n.svelte.ts';
 import { build, emptyFlow, newId, type Tree } from './graph.ts';
 import { defaultsOf } from './blocks.ts';
+import Armchair from '@lucide/svelte/icons/armchair';
 import Moon from '@lucide/svelte/icons/moon';
 import School from '@lucide/svelte/icons/school';
 import Smartphone from '@lucide/svelte/icons/smartphone';
@@ -14,7 +15,7 @@ import Dog from '@lucide/svelte/icons/dog';
 import HeartPulse from '@lucide/svelte/icons/heart-pulse';
 import Workflow from '@lucide/svelte/icons/workflow';
 
-export const FLOW_ICONS: Record<string, Component<any>> = { moon: Moon, school: School, phone: Smartphone, car: Car, bike: Bike, flame: Flame, dog: Dog, fall: HeartPulse, workflow: Workflow };
+export const FLOW_ICONS: Record<string, Component<any>> = { moon: Moon, school: School, phone: Smartphone, car: Car, bike: Bike, flame: Flame, dog: Dog, fall: HeartPulse, seat: Armchair, workflow: Workflow };
 export const flowIcon = (f: Pick<Flow, 'icon'>) => FLOW_ICONS[f.icon ?? ''] ?? Workflow;
 
 export interface Template {
@@ -85,6 +86,12 @@ export function templates(): Template[] {
         known: ['mark', { label: t('Motorbike taken by somebody you know') }, END],
         stranger: [['speak', { text: t('Stop! You are on camera and the owner has been told.'), volume: 100 }, END], ['zalo', { text: t('A stranger is taking a motorbike at {camera}, {time}!', K), retry: 2 }, END]],
         unsure: [['notice', { text: t('A motorbike left its place at {camera}, {time}. Please check now.', K), loud: true }, END], ['zalo', { text: t('A motorbike left its place at {camera}, {time}. The face was not clear.', K), retry: 2 }, END]],
+      }]]]),
+    T('post', 'seat', t('Nobody at the post'), t('Counters, reception, guard posts'), { from: '08:00', to: '17:30', rest: 900 },
+      ['clock', { every: 300 }, ['snap', {}, ['ask', { question: t('Is the work place in the picture empty, with nobody at it?') }, {
+        yes: [['tele', { text: t('Nobody at {camera}, {time}. {answer}', K) }, END], ['mark', { label: t('Nobody at the post') }, END]],
+        no: END,
+        unsure: ['mark', { label: t('Look at whether somebody is there') }, END],
       }]]]),
   ];
 }

@@ -5079,5 +5079,10 @@
   "{count, plural, one {# scenario on} other {# scenarios on}}": "{count, plural, other {# kịch bản đang bật}}",
   "{count, plural, one {# scenario on, paused with Monitoring} other {# scenarios on, paused with Monitoring}}": "{count, plural, other {# kịch bản đang bật, tạm dừng cùng Giám sát}}",
   "Programs that use VNVR with a key, and Python code in scenarios, have to be allowed again.": "Phần mềm dùng VNVR bằng key và code Python trong kịch bản phải được cho phép lại.",
-  "A saved password or key in this scenario is no longer known here. Type it again.": "VNVR không còn nhận ra mật khẩu hoặc khoá đã lưu trong kịch bản này. Hãy nhập lại."
+  "A saved password or key in this scenario is no longer known here. Type it again.": "VNVR không còn nhận ra mật khẩu hoặc khoá đã lưu trong kịch bản này. Hãy nhập lại.",
+  "Nobody at the post": "Rời vị trí làm việc",
+  "Counters, reception, guard posts": "Quầy hàng, lễ tân, chốt bảo vệ",
+  "Is the work place in the picture empty, with nobody at it?": "Vị trí làm việc trong ảnh có đang trống, không có ai không?",
+  "Nobody at {camera}, {time}. {answer}": "Không có ai ở {camera}, {time}. {answer}",
+  "Look at whether somebody is there": "Cần xem lại có người hay không"
 }

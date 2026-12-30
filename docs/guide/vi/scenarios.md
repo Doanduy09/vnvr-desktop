@@ -9,7 +9,7 @@ Máy chạy VNVR phải đang bật thì kịch bản mới chạy.
 Mở **Kịch bản** ở cột bên trái.
 
 1. **Kịch bản của tôi.** Công tắc ở góc thẻ bật hoặc tắt cả kịch bản. Số ở mục **Kịch bản** của cột trái là số kịch bản đang bật.
-2. **Kịch bản mẫu**: người lạ ban đêm, lớp học, dùng điện thoại trong giờ làm, xe lạ ở cổng, khói hoặc lửa, chó nhảy lên sofa, có người bị ngã, trông xe máy. **Kịch bản trống** chỉ có khối Bắt đầu.
+2. **Kịch bản mẫu**: người lạ ban đêm, lớp học, dùng điện thoại trong giờ làm, xe lạ ở cổng, khói hoặc lửa, chó nhảy lên sofa, có người bị ngã, trông xe máy, rời vị trí làm việc. **Kịch bản trống** chỉ có khối Bắt đầu.
 3. **Kịch bản mới** cũng mở một bản vẽ trống.
 
 Dùng mẫu thì bạn cần làm thêm ba việc:

@@ -9,7 +9,7 @@ The computer running VNVR must be on for scenarios to run.
 Open **Scenarios** in the left column.
 
 1. **Your scenarios.** The switch on a card turns the whole scenario on or off. The number on **Scenarios** in the left column says how many are on.
-2. **Samples**: stranger at night, classroom, phone during working hours, unknown vehicle at the gate, smoke or fire, dog on the sofa, somebody has fallen, watch over a parked motorbike. **Blank scenario** has only the Start block.
+2. **Samples**: stranger at night, classroom, phone during working hours, unknown vehicle at the gate, smoke or fire, dog on the sofa, somebody has fallen, watch over a parked motorbike, nobody at the post. **Blank scenario** has only the Start block.
 3. **New scenario** also opens an empty drawing.
 
 A sample needs three more things from you:
