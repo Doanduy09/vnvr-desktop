@@ -91,6 +91,8 @@ export function ruleTypeLabel(type: string): string {
       return t('Vehicle leaves its zone');
     case 'near_vehicle':
       return t('Somebody beside a parked vehicle');
+    case 'lying':
+      return t('Somebody lying down');
     case 'unknown_vehicle':
       return t('Vehicle not on the list');
     case 'no_stopping':

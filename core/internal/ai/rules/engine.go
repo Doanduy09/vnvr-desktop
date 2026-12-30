@@ -14,7 +14,8 @@ type Obs struct {
 	Vehicle bool
 	// Box is normalised to the frame (x1, y1, x2, y2 in 0..1).
 	Box  [4]float64
-	Lost bool // the box is only predicted
+	Wide float64 // width over height, in pixels
+	Lost bool    // the box is only predicted
 	// Out: the camera's filter leaves it out (outside the areas, or a kind
 	// it does not report). Only Frame.Outside has it.
 	Out bool

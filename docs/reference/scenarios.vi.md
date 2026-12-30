@@ -56,7 +56,7 @@ Engine.Tick ──────────────────────�
 |---|---|---|---|
 | `start` | `cams` (≤ 64), `rest` s, `busy: skip\|queue\|both`, `from`, `to` | out | Điểm bắt đầu duy nhất. `rest` tính riêng từng camera; không có giờ là cả ngày |
 | `see` | `class`, `zone?`, `hold` s | yes, no | Ngay sau Bắt đầu: là sự kiện (chỉ `yes`). Ở phía sau: lúc này có thấy không? |
-| `behave` | `rule`, `zone?` | yes | Sự kiện: một quy tắc AI của camera: `loiter`, `line_cross`, `crowd`, `parked`, `left_zone`, `near_vehicle`. `zone` là vùng hoặc vạch của quy tắc |
+| `behave` | `rule`, `zone?` | yes | Sự kiện: một quy tắc AI của camera: `loiter`, `line_cross`, `crowd`, `parked`, `left_zone`, `near_vehicle`, `lying`. `zone` là vùng hoặc vạch của quy tắc |
 | `plate` |  | yes | Sự kiện: đọc được biển số |
 | `device` | `kind: loss\|tamper\|motion` | yes | Sự kiện do camera hoặc đầu ghi báo |
 | `clock` | `every` s, hoặc `at` "HH:MM" và `days?` (0 là Chủ nhật; không có: mỗi ngày) | yes | Sự kiện: theo chu kỳ hoặc đúng giờ đó. Máy ngủ qua giờ thì không chạy bù |
@@ -168,6 +168,7 @@ Microsoft Edge đọc trang web bằng đúng các giọng này, nhưng dịch v
 ## Giới hạn
 
 - `speak` chỉ đọc câu chữ, chưa phát file âm thanh. Khi cả giọng trực tuyến lẫn giọng của máy đều không đọc được ngôn ngữ đó, bước này báo lỗi và ghi rõ lý do.
+- `lying` xét hình dáng khung người (rộng ít nhất bằng cao), nên người ngủ trong vùng cũng bị tính. Đo quy tắc ở mức 5 giây trên 70 clip của bộ UR Fall Detection: báo 24/30 clip ngã, 0/24 clip sinh hoạt không có ai nằm, 2/16 clip có người chủ động nằm xuống. Các clip kết thúc khoảng một giây sau khi ngã nên hình cuối được giữ thêm 8 giây; người thật còn cử động nên số liệu thực tế sẽ khác. Quy tắc bỏ sót người nằm hướng về phía camera; vì vậy mẫu “lọc trên máy” vẫn hỏi thêm mỗi 10 phút.
 - `left_zone` không phân biệt được chủ xe với kẻ trộm: chỉ khối `face` làm được, khi nhìn rõ mặt. Các xe đỗ sát nhau có thể bị nhận lẫn. Xe biến mất mà không thấy ai ở gần thì không báo.
 - Chưa có khối cho loa của camera, còi, đèn, đếm và lưu video. Có thể làm qua hệ thống khác bằng webhook.
 - Gửi vào nhóm Zalo được hay không tuỳ Zalo cho phép bot làm gì; chưa thử với nhóm thật.

@@ -402,6 +402,25 @@ export function outsideHours(c: FlowCfg, now: Date): boolean {
   return c.from < c.to ? hm < c.from || hm >= c.to : hm < c.from && hm >= c.to;
 }
 
+/** Pictures a day the question blocks of f send because of the clock, at most, over all its cameras. */
+export function asksByClock(f: Flow): number {
+  const s = startOf(f).cfg;
+  const min = (hm: string) => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5));
+  const open = !s.from || !s.to || s.from === s.to ? 1440 : (min(s.to) - min(s.from) + 1440) % 1440;
+  let n = 0;
+  for (const c of f.nodes) {
+    if (c.type !== 'clock' || c.off || !isFirst(f, c.id)) continue;
+    const times = c.cfg.at ? 1 : Math.floor((open * 60) / Math.max(c.cfg.every ?? 300, s.rest ?? 0, 1));
+    const seen = new Set<string>(), todo = [c.id];
+    for (let id = todo.pop(); id; id = todo.pop()) for (const e of f.edges) if (e.from === id && !seen.has(e.to)) {
+      seen.add(e.to);
+      todo.push(e.to);
+    }
+    n += times * f.nodes.filter((x) => x.type === 'ask' && !x.off && seen.has(x.id)).length;
+  }
+  return n * (s.cams?.length ?? 0);
+}
+
 /** The block works with the licence plate. */
 export const usesPlate = (n: FlowNode) => !n.off && (n.type === 'plate' || n.type === 'list' || texts(n).includes('{plate}'));
 

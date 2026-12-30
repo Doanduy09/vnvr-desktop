@@ -155,6 +155,7 @@
             <button class="vn-card card card--btn" disabled={full} onclick={() => start(x.make())}>
               <span class="card__top"><FlowIcon icon={flowIcon(x.view)} tone="indigo" /><span><b>{x.name}</b><small>{x.who}</small></span></span>
               {@render icons(x.view)}
+              {#if x.note}<span class="note">{x.note}</span>{/if}
             </button>
           {/each}
           <button class="vn-card card card--btn card--blank" disabled={full} onclick={() => start(blankFlow())}>
@@ -198,6 +199,7 @@
   .card__gap { flex: 1; }
   .card--btn { font: inherit; color: inherit; text-align: left; cursor: pointer; }
   .card--btn:hover:not(:disabled) { border-color: var(--brand); }
+  .note { font-size: 13px; line-height: 19px; color: var(--ink-muted); }
   .card--blank { border-style: dashed; justify-content: center; }
   .fix { align-self: flex-start; }
   .chain { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }

@@ -1,6 +1,7 @@
 package pipeline
 
 import (
+	"math"
 	"time"
 
 	"github.com/vnvr-app/vnvr-desktop/core/internal/ai/count"
@@ -51,7 +52,8 @@ func (r *ruler) push(e *Engine, now time.Time, img *vision.RGB, all, alive, gone
 			class = RiderClass
 		}
 		in.Tracks = append(in.Tracks, rules.Obs{ID: t.ID, Class: class, Vehicle: t.Group.IsVehicle(), Lost: t.Lost, Out: !kept[t.ID],
-			Box: [4]float64{float64(t.Box.X1) / fw, float64(t.Box.Y1) / fh, float64(t.Box.X2) / fw, float64(t.Box.Y2) / fh}})
+			Wide: float64(t.Box.W()) / math.Max(float64(t.Box.H()), 1),
+			Box:  [4]float64{float64(t.Box.X1) / fw, float64(t.Box.Y1) / fh, float64(t.Box.X2) / fw, float64(t.Box.Y2) / fh}})
 		cs := cnt.Crossed(t.ID)
 		for _, c := range cs[min(r.seen[t.ID], len(cs)):] {
 			in.Crossings = append(in.Crossings, rules.Crossing{ID: t.ID, Line: c.Line, Dir: c.Dir, At: c.At})

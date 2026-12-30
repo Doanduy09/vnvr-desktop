@@ -2,7 +2,7 @@
 import type { Component } from 'svelte';
 import type { Flow } from '../../core/types.ts';
 import { t } from '../i18n.svelte.ts';
-import { build, emptyFlow, type Tree } from './graph.ts';
+import { build, emptyFlow, newId, type Tree } from './graph.ts';
 import { defaultsOf } from './blocks.ts';
 import Moon from '@lucide/svelte/icons/moon';
 import School from '@lucide/svelte/icons/school';
@@ -22,11 +22,27 @@ export interface Template {
   icon: string;
   name: string;
   who: string;
+  /** What to weigh when two samples do the same. */
+  note?: string;
   make: () => Flow;
 }
 const END: Tree = ['end'];
 // Tokens stay as they are: they are filled in when the scenario runs.
 const K = { camera: '{camera}', time: '{time}', answer: '{answer}', plate: '{plate}' };
+
+const fallen = (): Tree => ['ask', { question: t('Is somebody lying on the floor, or fallen and unable to get up? Resting on a bed or sofa does not count.') }, {
+  yes: ['once', { gap: 600 }, { yes: [['notice', { text: t('Somebody may have fallen at {camera}, {time}. Please check now.', K), loud: true }, END], ['zalo', { text: t('Somebody may have fallen at {camera}, {time}. {answer}', K), retry: 2 }, END]], no: END }],
+  no: END,
+  unsure: ['notice', { text: t('The AI is not sure, look at {camera}', K) }, END],
+}];
+/** The rule “lying” of the camera looks first and the AI provider is asked when it suspects a fall; the clock asks now and then for what it misses. */
+function fallFiltered(): Flow {
+  const f = build(t('Somebody has fallen, filtered here'), 'fall', { rest: 0 }, ['behave', { rule: 'lying' }, ['once', { gap: 60 }, { yes: ['snap', {}, fallen()], no: END }]], defaultsOf);
+  const clock = { id: newId(), type: 'clock' as const, x: 0, y: 0, cfg: { ...defaultsOf('clock'), every: 600 } };
+  f.nodes.push(clock);
+  f.edges.push({ id: newId(), from: f.nodes[0]!.id, port: 'out', to: clock.id }, { id: newId(), from: clock.id, port: 'yes', to: f.nodes.find((n) => n.type === 'snap')!.id });
+  return f;
+}
 
 export function templates(): Template[] {
   const T = (id: string, icon: string, name: string, who: string, start: Parameters<typeof build>[2], tree: Tree): Template => ({ id, icon, name, who, make: () => build(name, icon, start, tree, defaultsOf) });
@@ -59,13 +75,11 @@ export function templates(): Template[] {
       }]]]),
     T('pet', 'dog', t('Dog on the sofa'), t('Homes'), { rest: 300 },
       ['see', { class: 'dog', hold: 3 }, ['speak', { text: t('Get down!') }, ['mark', { label: t('Dog on the sofa') }, END]]]),
-    // Asked of an AI provider: a person lying down is often missed by the detectors, so nothing is put before the question.
-    T('fall', 'fall', t('Somebody has fallen'), t('Homes with elderly people, stairs, workshops'), { rest: 0 },
-      ['clock', { every: 60 }, ['snap', {}, ['ask', { question: t('Is somebody lying on the floor, or fallen and unable to get up? Resting on a bed or sofa does not count.') }, {
-        yes: ['once', { gap: 600 }, { yes: [['notice', { text: t('Somebody may have fallen at {camera}, {time}. Please check now.', K), loud: true }, END], ['zalo', { text: t('Somebody may have fallen at {camera}, {time}. {answer}', K), retry: 2 }, END]], no: END }],
-        no: END,
-        unsure: ['notice', { text: t('The AI is not sure, look at {camera}', K) }, END],
-      }]]]),
+    // The provider sees every picture: the surest way, and the one that sends most.
+    { ...T('fall', 'fall', t('Somebody has fallen'), t('Homes with elderly people, stairs, workshops'), { rest: 0 }, ['clock', { every: 60 }, ['snap', {}, fallen()]]),
+      note: t('Asks the AI provider every minute: about 1,440 pictures a day for each camera.') },
+    { id: 'fall-filter', icon: 'fall', name: t('Somebody has fallen, filtered here'), who: t('To compare: fewer pictures sent, may miss more'), make: fallFiltered,
+      note: t('Asks only when this computer sees somebody lying down, and every 10 minutes: from about 144 pictures a day for each camera.') },
     T('bike', 'bike', t('Watch over a parked motorbike'), t('Homes, shops, parking places'), { rest: 0, busy: 'both' },
       ['behave', { rule: 'left_zone' }, ['snap', {}, ['face', { wait: 5 }, {
         known: ['mark', { label: t('Motorbike taken by somebody you know') }, END],

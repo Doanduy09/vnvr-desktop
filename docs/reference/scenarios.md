@@ -56,7 +56,7 @@ Engine.Tick ──────────────────────�
 |---|---|---|---|
 | `start` | `cams` (≤ 64), `rest` s, `busy: skip\|queue\|both`, `from`, `to` | out | The one beginning. `rest` counts per camera; no hours is all day |
 | `see` | `class`, `zone?`, `hold` s | yes, no | Right after Start: the event (only `yes`). Further on: is it in view now? |
-| `behave` | `rule`, `zone?` | yes | Event: an AI rule of the camera: `loiter`, `line_cross`, `crowd`, `parked`, `left_zone`, `near_vehicle`. `zone` is the area or line of the rule |
+| `behave` | `rule`, `zone?` | yes | Event: an AI rule of the camera: `loiter`, `line_cross`, `crowd`, `parked`, `left_zone`, `near_vehicle`, `lying`. `zone` is the area or line of the rule |
 | `plate` |  | yes | Event: a plate was read |
 | `device` | `kind: loss\|tamper\|motion` | yes | Event from the camera or recorder |
 | `clock` | `every` s, or `at` "HH:MM" and `days?` (0 is Sunday; none: every day) | yes | Event: time has passed, or it is that time. A time slept through is not made up for |
@@ -168,6 +168,7 @@ The voices Microsoft Edge reads pages with are the same ones, but that service i
 ## Limits
 
 - `speak` reads text only, not sound files. When neither an online voice nor one of the computer reads the language, the step fails and says so.
+- `lying` goes by the shape of a person's box (at least as wide as tall), so sleeping in the area counts too. Measured with the rule at 5 s on the 70 clips of the UR Fall Detection Dataset: 24 of 30 falls reported, 0 of 24 everyday clips without lying, 2 of 16 where somebody lies down on purpose. The clips end about a second after the fall, so their last picture was held for 8 s; a real person moves, so expect other figures. It misses somebody lying towards the camera; the sample “filtered here” also asks every 10 minutes for that reason.
 - `left_zone` cannot tell the owner from a thief: only the `face` block can, when the face is clear. Vehicles parked close together may be mixed up. A vehicle that vanishes with nobody seen near it is not reported.
 - The speakers of cameras, sirens and lights, counting and saving a clip are not blocks yet. A webhook can do them through another system.
 - Whether a Zalo group can be linked depends on what Zalo allows its bots; it has not been tried with a real group.

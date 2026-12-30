@@ -3,7 +3,7 @@ import type { AIChannelConfig, Flow, FlowNeed } from '../../core/types.ts';
 import { defaultsOf, noData, shown, stored, story, thingsOf, type FlowData } from './blocks.ts';
 import { callUrl } from './call.ts';
 import { flows } from './flows.svelte.ts';
-import { build, badJson, usesPlate, closeBranches, connect, insertInto, isFirst, newId, nodeOf, portsOf, problems, ranEdges, removeNode, sendsOf, spread, startOf, tidy, widthOf } from './graph.ts';
+import { asksByClock, build, badJson, usesPlate, closeBranches, connect, insertInto, isFirst, newId, nodeOf, portsOf, problems, ranEdges, removeNode, sendsOf, spread, startOf, tidy, widthOf } from './graph.ts';
 import { readNumber, unitOf } from './numbers.ts';
 import { readShared, shareText } from './share.ts';
 import { patchFor } from './needs.ts';
@@ -32,6 +32,21 @@ describe('samples', () => {
       for (const a of f.nodes) for (const b of f.nodes) if (a !== b && a.y < b.y + 64 && b.y < a.y + 64)
         expect(Math.abs(a.x - b.x), `${x.id} ${a.type}/${b.type}`).toBeGreaterThanOrEqual((widthOf(a) + widthOf(b)) / 2);
     }
+  });
+});
+
+describe('pictures a day', () => {
+  const of = (id: string) => { const f = templates().find((x) => x.id === id)!.make(); startOf(f).cfg.cams = [{ device: 'a', channel: 1 }]; return f; };
+  it('counts what the clock asks, per camera and within the hours', () => {
+    expect(asksByClock(of('fall'))).toBe(1440);
+    expect(asksByClock(of('fall-filter'))).toBe(144);
+    expect(asksByClock(of('phone'))).toBe(0);
+    const f = of('fall');
+    startOf(f).cfg.cams!.push({ device: 'a', channel: 2 });
+    Object.assign(startOf(f).cfg, { from: '22:00', to: '06:00' });
+    expect(asksByClock(f)).toBe(960);
+    byType(f, 'ask').off = true;
+    expect(asksByClock(f)).toBe(0);
   });
 });
 

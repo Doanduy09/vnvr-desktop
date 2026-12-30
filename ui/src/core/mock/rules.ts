@@ -25,6 +25,7 @@ export const RULE_TYPES: AIRuleType[] = [
     type: 'near_vehicle', group: 'behaviour', zone: 'area', classes: ['motorbike'], choices: ['motorbike', 'bicycle', 'car', 'truck', 'bus'],
     params: [{ name: 'seconds', kind: 'number', unit: 's', min: 1, max: 600, step: 1, default: 10 }, { name: 'still', kind: 'number', unit: 's', min: 5, max: 3600, step: 1, default: 30 }], ready: true,
   },
+  { type: 'lying', group: 'behaviour', zone: 'area', classes: ['person'], choices: ['person'], params: [{ name: 'seconds', kind: 'number', unit: 's', min: 1, max: 3600, step: 1, default: 5 }], ready: true },
   { type: 'no_helmet', group: 'traffic', zone: 'area', classes: ['motorbike'], params: [], ready: false },
   { type: 'no_parking', group: 'traffic', zone: 'area', classes: vehicles, params: [{ name: 'minutes', kind: 'number', unit: 'min', min: 1, max: 1440, default: 5 }], ready: false },
   { type: 'no_stopping', group: 'traffic', zone: 'area', classes: vehicles, params: [{ name: 'seconds', kind: 'number', unit: 's', min: 5, max: 3600, step: 1, default: 30 }], ready: false },
@@ -136,6 +137,8 @@ export class MockRules {
           } else if (r.type === 'near_vehicle') {
             detail.seconds = Number(p.seconds ?? 10);
             cls = 'person';
+          } else if (r.type === 'lying') {
+            detail.seconds = Number(p.seconds ?? 5);
           } else if (r.type === 'line_cross') {
             detail.dir = p.dir === 'any' ? (i % 2 ? 'out' : 'in') : String(p.dir ?? 'in');
           }

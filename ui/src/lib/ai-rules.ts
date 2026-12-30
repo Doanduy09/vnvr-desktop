@@ -154,6 +154,8 @@ export function ruleTypeHint(type: string): string {
       return t('A vehicle that was parked in the zone is taken out of it, or is gone after somebody was beside it. One that only drives through is not reported.');
     case 'near_vehicle':
       return t('Somebody stays beside a vehicle parked in the zone longer than the time you set. Whoever parked it is left alone.');
+    case 'lying':
+      return t('Somebody lies in the zone longer than the time you set. Draw the zone on the floor and leave out beds and sofas. It may miss somebody who lies towards the camera.');
     default:
       return t('Coming later: traffic rules need cameras set up for traffic.');
   }

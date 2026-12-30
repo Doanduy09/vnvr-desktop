@@ -2,13 +2,13 @@
   // Before a scenario works on its own: what it will do, what leaves this
   // computer, and what is switched on at its cameras.
   import type { FlowState } from '../../core/index.ts';
-  import { t } from '../../lib/i18n.svelte.ts';
+  import { t, currentLanguage } from '../../lib/i18n.svelte.ts';
   import { app } from '../../lib/app.svelte.ts';
   import { aiErrorText } from '../../lib/ai-text.ts';
   import { toast } from '../../lib/toast.svelte.ts';
   import { flows } from '../../lib/flows/flows.svelte.ts';
   import { applyNeeds, fixable } from '../../lib/flows/needs.ts';
-  import { SHAPES, callsIn, sendsOf, startOf } from '../../lib/flows/graph.ts';
+  import { SHAPES, asksByClock, callsIn, sendsOf, startOf } from '../../lib/flows/graph.ts';
   import { camKey, camName, chatName, host, needText, noChat, phrase, serviceName, typeLabel, usedVoice } from '../../lib/flows/blocks.ts';
   import Dialog from '../Dialog.svelte';
   import CloudUpload from '@lucide/svelte/icons/cloud-upload';
@@ -76,6 +76,9 @@
   };
   /** Chats a message has nobody to go to. */
   const alone = $derived(f ? [...new Set(f.nodes.filter((n) => !n.off).map((n) => noChat(n, d)).filter(Boolean))] : []);
+  const perDay = $derived(f ? asksByClock(f) : 0);
+  /** Providers whose daily limit is used up before the day ends. */
+  const short = $derived(f && perDay ? d.services.filter((s) => s.dailyMax < perDay && f.nodes.some((n) => n.type === 'ask' && !n.off && n.cfg.service === s.id)) : []);
   const asks = $derived(!!f?.nodes.some((n) => n.type === 'ask' && !n.off));
 
   async function yes() {
@@ -116,6 +119,8 @@
             <h4><CloudUpload />{t('This leaves the computer')}</h4>
             <ul>{#each out as a (a)}<li>{a}</li>{/each}</ul>
             <p>{t('People may be in these pictures. You are responsible for telling them and for whom you send to.')}{#if asks}{' '}{t('An AI can answer wrongly, and the provider may charge for each picture.')}{/if}</p>
+            {#if perDay && go?.mode !== 'run'}<p>{t('On the clock alone, it asks the AI about {count} times a day.', { count: perDay.toLocaleString(currentLanguage()) })}</p>{/if}
+            {#if go?.mode !== 'run'}{#each short as s (s.id)}<p class="warn">{t('{name} stops at {max} pictures a day, so part of the day is not watched. Raise the limit or ask less often.', { name: s.name, max: s.dailyMax.toLocaleString(currentLanguage()) })}</p>{/each}{/if}
           </section>
         {/if}
         {#if open}
@@ -162,4 +167,5 @@
   p { margin: 0; font-size: 13px; line-height: 19px; color: var(--ink-muted); }
   .go__out { padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--warn-soft); }
   .go__out p { color: var(--ink); }
+  .warn { font-weight: 600; }
 </style>
