@@ -66,6 +66,8 @@ Without internet the backup is still written on the computer, and the upload is 
 
 Restoring **replaces all current data** with the backup. VNVR first sets your current data aside in its data folder, so you can go back.
 
+For safety, a restore does not bring back the keys of [AI agents and smart homes](agents.md), nor your consent to Python code in scenarios. Create the keys and confirm the code again.
+
 ## If something goes wrong
 
 | What you see | What to do |

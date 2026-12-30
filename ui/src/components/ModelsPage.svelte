@@ -96,7 +96,7 @@
 </script>
 
 <div class="app-scroll" use:keepScroll>
-<div class="app-page app-page--form">
+<div class="app-page">
 <h1 class="vn-text-title-lg app-page__title">{t('AI')}</h1>
 <div class="vn-tabs" role="tablist" aria-label={t('AI')}>
   {#each PARTS as p (p.id)}<button id="models-tab-{p.id}" role="tab" aria-selected={part === p.id} aria-controls="models-panel" tabindex={part === p.id ? 0 : -1} disabled={installing && part !== p.id} onclick={() => (app.modelsTab = p.id)} onkeydown={onTabKey}><p.icon />{p.label()}</button>{/each}

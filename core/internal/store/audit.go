@@ -98,7 +98,7 @@ func (s *SQLite) ListAudit(ctx context.Context, q AuditQuery) ([]AuditEntry, err
 	case "local", "system":
 		where, args = append(where, "actor_kind = ?"), append(args, q.Actor)
 	default:
-		where, args = append(where, "actor_kind = 'remote' AND actor_id = ?"), append(args, q.Actor)
+		where, args = append(where, "actor_kind IN ('remote', 'agent') AND actor_id = ?"), append(args, q.Actor)
 	}
 	if q.BeforeID > 0 {
 		where, args = append(where, "id < ?"), append(args, q.BeforeID)

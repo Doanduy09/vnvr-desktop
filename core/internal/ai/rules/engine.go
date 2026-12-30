@@ -14,7 +14,11 @@ type Obs struct {
 	Vehicle bool
 	// Box is normalised to the frame (x1, y1, x2, y2 in 0..1).
 	Box  [4]float64
-	Lost bool // the box is only predicted
+	Wide float64 // width over height, in pixels
+	Lost bool    // the box is only predicted
+	// Out: the camera's filter leaves it out (outside the areas, or a kind
+	// it does not report). Only Frame.Outside has it.
+	Out bool
 }
 
 // Crossing is a counting line a track crossed (found by package count).
@@ -50,8 +54,11 @@ type Object struct {
 
 // Frame is what each rule sees.
 type Frame struct {
-	T         time.Time
-	Objects   []*Object
+	T       time.Time
+	Objects []*Object
+	// Outside are the tracks the filter left out. Only rules about something
+	// leaving, or about who is beside it, look at them.
+	Outside   []*Object
 	Crossings []Crossing
 	// CameraMoved: every timer was just reset; rules report nothing and
 	// reset their own.
@@ -157,7 +164,11 @@ func (e *Engine) Push(in Input) []Violation {
 			e.tracks[o.ID] = m
 		}
 		e.measure(m, o, in.T, in.CameraMoved)
-		f.Objects = append(f.Objects, &m.obj)
+		if o.Out {
+			f.Outside = append(f.Outside, &m.obj)
+		} else {
+			f.Objects = append(f.Objects, &m.obj)
+		}
 	}
 	var out []Violation
 	local := in.T.In(e.Local)
@@ -220,7 +231,7 @@ func (e *Engine) measure(m *measure, o Obs, now time.Time, moved bool) {
 		m.anchor, m.seen, m.obj.StillSince = p, true, now
 	}
 	for _, z := range e.zones {
-		if z.Contains(p) {
+		if !o.Out && z.Contains(p) {
 			if _, ok := m.obj.In[z.ID]; !ok {
 				m.obj.In[z.ID] = now
 			}
@@ -238,8 +249,10 @@ func (e *Engine) measure(m *measure, o Obs, now time.Time, moved bool) {
 }
 
 // Box returns o's box as a slice for Violation.Box.
-func (o *Object) BoxSlice() []float64 {
-	return []float64{round3(o.Box[0]), round3(o.Box[1]), round3(o.Box[2]), round3(o.Box[3])}
+func (o *Object) BoxSlice() []float64 { return boxSlice(o.Box) }
+
+func boxSlice(b [4]float64) []float64 {
+	return []float64{round3(b[0]), round3(b[1]), round3(b[2]), round3(b[3])}
 }
 
 func round3(v float64) float64 { return math.Round(v*1000) / 1000 }

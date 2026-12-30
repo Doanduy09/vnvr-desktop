@@ -3,12 +3,18 @@
 
 import {
   type Flow,
+  type FlowCalls,
+  type FlowCfg,
+  type FlowSent,
+  type PythonProject,
+  type PythonState,
+  type PythonTried,
   type FlowCam,
   type FlowProgress,
   type FlowRun,
   type FlowsList,
   type FlowState,
-  type FlowStep,
+  type FlowStep, type SpeechService, type SpeechSettings, type SpeechVoice,
   type HandoverCode,
   type HandoverPreview,
   type HandoverResult,
@@ -53,6 +59,8 @@ import {
   type AIOwnModel,
   type AIAddProgress,
   type AICloud,
+  type McpKey,
+  type McpState,
   type AICloudAnswer,
   type AICloudCheck,
   type AICloudServiceParams,
@@ -116,13 +124,15 @@ import {
   type AILabSettings,
   type AILabStatus,
   type Appearance,
-  type BotInfo,
   type ScanProgress,
   type PersonActions,
   type NotifyConfig,
   type NotifyLinkState,
-  type NotifyConfigSet,
-  type NotifyProviderId,
+  type NotifyChat,
+  type NotifyIdentity,
+  type NotifyIdentitySet,
+  type NotifySignIn,
+  type WebhookConfigSet,
   type Device,
   type DeviceEvent,
   type EventsListParams,
@@ -872,6 +882,10 @@ export class CoreClient {
     const p = f.xlsx ? { name: f.filename, data: f.xlsx, folder: 'gates' as const } : { name: f.filename, text: f.csv ?? '', folder: 'gates' as const };
     return (await this.call('ai.lab.save', p)).path;
   }
+  /** Saves a scenario to share in the media folder; returns its path. */
+  async saveScenario(name: string, text: string): Promise<string> {
+    return (await this.call('ai.lab.save', { name, text, folder: 'scenarios' })).path;
+  }
   fleet(query = '') {
     return this.call('ai.vehicles.list', query ? { query } : {});
   }
@@ -992,16 +1006,79 @@ export class CoreClient {
   async tryFlow(flow: Flow, event: string, answers: Record<string, string>): Promise<FlowStep[]> {
     return (await this.call('flows.try', { flow, event, answers })).steps ?? [];
   }
-  /** Reads a sentence aloud on the computer VNVR runs on. */
-  async speakTest(text: string, volume: number): Promise<void> {
-    await this.call('flows.speak', { text, volume });
+  /** Reads a sentence aloud on the computer VNVR runs on; says why when the computer's own voice stood in. */
+  async speakTest(text: string, volume: number, voice?: string, rate?: number): Promise<string> {
+    return (await this.call('flows.speak', { text, volume, voice, rate })).instead ?? '';
   }
-  /** Runs it once now, for real, on or off; accept: the user agreed to what it sends out. The id of the run. */
-  async runFlow(flow: Flow, event: string, cam: FlowCam | undefined, plate: string, accept: boolean): Promise<number> {
-    return (await this.call('flows.run', { flow, event, cam, plate, accept })).run;
+  speech(): Promise<SpeechSettings> {
+    return this.call('speech.get', {});
+  }
+  setSpeech(voice: string, rate: number): Promise<SpeechSettings> {
+    return this.call('speech.set', { voice, rate });
+  }
+  /** Keeps the key of a voice service after trying it; an empty key removes it. */
+  setSpeechKey(service: SpeechService, key: string, region?: string, accept = false): Promise<SpeechSettings> {
+    return this.call('speech.key.set', { service, key, region, accept });
+  }
+  async speechVoices(service: SpeechService): Promise<SpeechVoice[]> {
+    return (await this.call('speech.voices', { service })).voices ?? [];
+  }
+  /** Runs it once now, for real, on or off; accept: the user agreed to what it sends out; assume: a detection counts as seen without looking. The id of the run. */
+  async runFlow(flow: Flow, event: string, cam: FlowCam | undefined, plate: string, accept: boolean, assume = false, data = ''): Promise<number> {
+    return (await this.call('flows.run', { flow, event, cam, plate, data, accept, assume })).run;
+  }
+  python(cfg: FlowCfg): Promise<PythonState> {
+    return this.call('python.get', { cfg });
+  }
+  /** The user has read this code and answers for it. */
+  agreePython(cfg: FlowCfg): Promise<PythonState> {
+    return this.call('python.agree', { cfg, accept: true });
+  }
+  /** Downloads Python and the packages of the block. */
+  installPython(cfg: FlowCfg): Promise<PythonState> {
+    return this.call('python.install', { cfg, accept: true });
+  }
+  /** Downloads a project from GitHub to look at; nothing of it runs. */
+  fetchPython(key: string, url: string): Promise<PythonProject> {
+    return this.call('python.repo', { key, url });
+  }
+  pythonFiles(cfg: FlowCfg): Promise<PythonProject> {
+    return this.call('python.files', { cfg });
+  }
+  tryPython(cfg: FlowCfg, values: Record<string, string>, cam?: FlowCam): Promise<PythonTried> {
+    return this.call('python.try', { cfg, values, cam, accept: true });
+  }
+  /** Agents and smart homes that may connect. */
+  mcp(): Promise<McpState> {
+    return this.call('mcp.get', {});
+  }
+  setMcp(p: { on: boolean; port: number; lan: boolean; accept?: boolean }): Promise<McpState> {
+    return this.call('mcp.set', p);
+  }
+  /** The key is told this once. */
+  addMcpKey(p: Pick<McpKey, 'name' | 'cams' | 'pictures' | 'plates' | 'control'> & { accept: boolean }): Promise<{ key: string; state: McpState }> {
+    return this.call('mcp.key.add', p);
+  }
+  removeMcpKey(id: string): Promise<McpState> {
+    return this.call('mcp.key.remove', { id });
+  }
+  /** Where other systems call this computer; tries again when the port was taken. */
+  flowCalls(key = ''): Promise<FlowCalls> {
+    return this.call('flows.calls', { key });
+  }
+  setFlowCallPort(port: number): Promise<FlowCalls> {
+    return this.call('flows.calls.set', { port });
+  }
+  /** Sends the request of an API block once, for real, with these values in it. */
+  sendFlowRequest(cfg: FlowCfg, values: Record<string, string>, cam?: FlowCam): Promise<FlowSent> {
+    return this.call('flows.send', { cfg, values, cam, accept: true });
   }
   async stopFlow(run: number): Promise<void> {
     await this.call('flows.stop', { run });
+  }
+  /** The picture a block went on with, as base64; '' when it is no longer kept. */
+  async flowPicture(run: number, node: string): Promise<string> {
+    return (await this.call('flows.picture', { run, node })).jpeg ?? '';
   }
   onFlowProgress(fn: (p: FlowProgress) => void): () => void {
     return this.transport.subscribe((n) => {
@@ -1072,37 +1149,59 @@ export class CoreClient {
     return this.call('recording.open', { id });
   }
 
-  /** Every notification provider (secrets come back masked) and which are ready. */
+  /** Every account messages are sent from, the webhook (secrets come back masked), and which are ready. */
   getNotifyConfig(): Promise<NotifyConfig> {
     return this.call('notify.config.get', {});
   }
 
-  /** Saves the providers given; the others are unchanged. */
-  setNotifyConfig(c: NotifyConfigSet): Promise<NotifyConfig> {
-    return this.call('notify.config.set', c);
+  setWebhook(webhook: WebhookConfigSet): Promise<NotifyConfig> {
+    return this.call('notify.config.set', { webhook });
   }
 
-  /** Sends a test message through one provider; resolves with how many chats (or 1 webhook) got it. */
-  async testNotify(provider: NotifyProviderId): Promise<number> {
-    return (await this.call('notify.test', { provider })).sent;
+  /** Adds a bot (its token is checked first) or changes an account. */
+  setIdentity(i: NotifyIdentitySet): Promise<NotifyIdentity> {
+    return this.call('notify.identity.set', i);
   }
 
-  /** Checks a bot token (the typed one, or the saved one when empty) and names its bot. Saves nothing. */
-  verifyBot(provider: 'telegram' | 'zalo', token?: string): Promise<BotInfo> {
-    return this.call('notify.verify', token ? { provider, token } : { provider });
+  /** accept: also when scenarios use it. */
+  async removeIdentity(id: string, accept = false): Promise<void> {
+    await this.call('notify.identity.remove', { id, ...(accept ? { accept } : {}) });
   }
 
-  /** Shows a 6-digit code and waits for it in the bot's chats; on success the core saves the token and the chat. */
-  startLink(provider: 'telegram' | 'zalo', token?: string, removeWebhook = false): Promise<NotifyLinkState> {
-    return this.call('notify.link.start', { provider, ...(token ? { token } : {}), ...(removeWebhook ? { removeWebhook } : {}) });
+  /** Sends a test message through one account, or 'webhook'; resolves with how many chats got it. */
+  async testNotify(id: string): Promise<number> {
+    return (await this.call('notify.test', { id })).sent;
   }
 
-  linkStatus(provider: 'telegram' | 'zalo'): Promise<NotifyLinkState> {
-    return this.call('notify.link.status', { provider });
+  /** Shows a 6-digit code and waits for it in the bot's chats; on success the core saves the chat. */
+  startLink(id: string, removeWebhook = false): Promise<NotifyLinkState> {
+    return this.call('notify.link.start', { id, ...(removeWebhook ? { removeWebhook } : {}) });
   }
 
-  async cancelLink(provider: 'telegram' | 'zalo'): Promise<void> {
-    await this.call('notify.link.cancel', { provider });
+  linkStatus(id: string): Promise<NotifyLinkState> {
+    return this.call('notify.link.status', { id });
+  }
+
+  async cancelLink(id: string): Promise<void> {
+    await this.call('notify.link.cancel', { id });
+  }
+
+  /** Signs in to Zalo Chat, after the user agreed to the risk: a new account, or the one of id again. */
+  startSignIn(enabled: boolean, id?: string): Promise<NotifySignIn> {
+    return this.call('notify.signin.start', { ...(id ? { id } : {}), enabled, accept: true });
+  }
+
+  signInStatus(): Promise<NotifySignIn> {
+    return this.call('notify.signin.status', {});
+  }
+
+  async cancelSignIn(): Promise<void> {
+    await this.call('notify.signin.cancel', {});
+  }
+
+  /** The friends and groups of a Zalo Chat account. */
+  async notifyThreads(id: string): Promise<NotifyChat[]> {
+    return (await this.call('notify.threads', { id })).items;
   }
 
   /** The last security check of one or every device (does not run it). */

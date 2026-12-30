@@ -19,7 +19,7 @@ const SealKey = "settings/key"
 
 // sealedPrefixes are the settings kept encrypted: what AI looks for and
 // where, the services it asks, and the user's scenarios.
-var sealedPrefixes = []string{"ai.", "flows."}
+var sealedPrefixes = []string{"ai.", "flows.", "mcp."}
 
 const sealMark = "sealed:1:"
 

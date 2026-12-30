@@ -1,18 +1,19 @@
 // Text and links for the notification center. The core stores a kind and its
 // parameters; the words are written here so they follow the language.
 
-import type { NoticeItem } from '../core/types.ts';
+import type { FlowNodeType, NoticeItem } from '../core/types.ts';
+import { typeLabel } from './flows/blocks.ts';
 import { PAGES, type Page } from './layout.ts';
 import { t } from './i18n.svelte.ts';
 
-export const SETTINGS_TABS = ['general', 'devices', 'recording', 'storage', 'notifications', 'backup', 'installer', 'audit', 'about'] as const;
+export const SETTINGS_TABS = ['general', 'devices', 'recording', 'storage', 'notifications', 'backup', 'mcp', 'installer', 'audit', 'about'] as const;
 export type NoticeTab = (typeof SETTINGS_TABS)[number];
 
 /** Where a notification leads: a page, and a Settings tab for "settings/<tab>". */
 export interface NoticeTarget {
   page: Page;
   /** "people": the history of recognised people, on the AI page. */
-  tab?: NoticeTab | 'people';
+  tab?: NoticeTab | 'people' | 'vehicles';
 }
 
 /** Reads a notification link such as "settings/about" or "hub"; unknown links lead nowhere. */
@@ -21,6 +22,7 @@ export function noticeTarget(link: string | undefined): NoticeTarget | null {
   const [page, tab] = link.split('/');
   if (!(PAGES as readonly string[]).includes(page)) return null;
   if (page === 'ai' && tab === 'people') return { page: 'ai', tab: 'people' };
+  if (page === 'ai' && tab === 'vehicles') return { page: 'ai', tab: 'vehicles' };
   if (page === 'settings') {
     const known = (SETTINGS_TABS as readonly string[]).includes(tab ?? '');
     return { page: 'settings', tab: known ? (tab as NoticeTab) : 'general' };
@@ -63,6 +65,17 @@ export function noticeText(n: Pick<NoticeItem, 'kind' | 'params'>): NoticeText {
       return { title: t('Remote access is disconnected'), body: detail(p.error) };
     case 'scenario':
       return { title: p.text || p.scenario || t('Scenario'), body: [p.scenario, p.camera].filter(Boolean).join(' · ') };
+    case 'scenario.failed':
+      return {
+        title: t('Scenario “{name}” failed at: {block}', { name: p.scenario ?? '', block: typeLabel(p.block as FlowNodeType) }),
+        body: [detail(p.error), p.camera, p.more ? t('{count} more since the last notice', { count: p.more }) : ''].filter(Boolean).join(' · '),
+      };
+    case 'scenario.well':
+      return { title: t('Scenario “{name}” works again: {block}', { name: p.scenario ?? '', block: typeLabel(p.block as FlowNodeType) }), body: p.camera };
+    case 'identity.lost':
+      return { title: t('{name} can no longer send messages', { name: p.name ?? '' }), body: p.provider === 'zalochat' ? t('Zalo has signed this account out. Sign in again in Settings, Notifications.') : t('The bot token is no longer accepted. Enter a new one in Settings, Notifications.') };
+    case 'agent':
+      return { title: p.text ?? '', body: t('From {name}', { name: p.name ?? '' }) };
     case 'person.seen':
       return { title: t('{name} was seen', { name: p.name ?? '' }), body: p.camera };
     case 'vehicle.pass': {

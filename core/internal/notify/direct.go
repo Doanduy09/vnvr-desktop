@@ -6,24 +6,24 @@ import (
 	"slices"
 )
 
-// Direct sends one message now to chats of a bot (none: all of them) and says
-// how it went. A chat that is no longer linked gets nothing. The caller
-// decides when to send: alert rules and quiet hours do not apply, and the bot
-// need not be on for alerts.
-func (n *Notifier) Direct(ctx context.Context, provider string, chats []string, text string, img []byte) error {
+// Direct sends one message now to chats of an identity (none: all of them) and
+// says how it went. provider guards against an id of another kind. A chat that
+// is no longer linked gets nothing. The caller decides when to send: alert
+// rules and quiet hours do not apply, and the identity need not carry alerts.
+func (n *Notifier) Direct(ctx context.Context, provider, id string, chats []string, text string, img []byte) error {
 	n.load(ctx)
 	n.mu.Lock()
-	bot, token, linked, name := &n.bot, n.tgToken, slices.Clone(n.tg.ChatIDs), "Telegram"
-	if provider == Zalo {
-		bot, token, linked, name = &n.zalo, n.zlToken, slices.Clone(n.zl.ChatIDs), "Zalo"
-	} else if provider != Telegram {
-		n.mu.Unlock()
-		return ErrUnknownProvider
-	}
+	i := n.find(id)
 	n.mu.Unlock()
-	if token == "" {
+	switch {
+	case i == nil || i.Provider != provider:
+		return ErrNoIdentity
+	case i.secret == "":
 		return ErrNoToken
+	case i.Provider == ZaloChat && i.Lost:
+		return ErrSignedOut
 	}
+	linked := i.chatIDs()
 	if len(chats) > 0 {
 		linked = slices.DeleteFunc(linked, func(c string) bool { return !slices.Contains(chats, c) })
 	}
@@ -36,8 +36,7 @@ func (n *Notifier) Direct(ctx context.Context, provider string, chats []string, 
 	var errs []error
 	for _, c := range linked {
 		var last error
-		send := n.botSend(ctx, bot, token, c, text, img)
-		n.deliver(ctx, name, func() error { last = send(); return last })
+		n.deliver(ctx, providerNames[i.Provider], func() error { last = n.sendAs(ctx, i, c, text, img); return last })
 		errs = append(errs, last)
 	}
 	return errors.Join(errs...)

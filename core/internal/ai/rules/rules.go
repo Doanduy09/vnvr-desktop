@@ -196,7 +196,7 @@ func Types() []Type {
 		out = append(out, t)
 	}
 	regMu.RUnlock()
-	order := map[string]int{"line_cross": 0, "loiter": 1, "parked": 2, "crowd": 3}
+	order := map[string]int{"line_cross": 0, "loiter": 1, "parked": 2, "crowd": 3, "left_zone": 4, "near_vehicle": 5, "lying": 6, "using_phone": 7}
 	sort.Slice(out, func(i, j int) bool {
 		a, b := out[i], out[j]
 		if a.Ready != b.Ready {

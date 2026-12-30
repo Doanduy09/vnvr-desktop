@@ -901,27 +901,50 @@ export interface AIDownload {
 }
 
 /** Where alerts can be sent (Settings → Notifications). */
-export type NotifyProviderId = 'telegram' | 'zalo' | 'webhook';
-/** A bot provider (Telegram, Zalo Bot) as the core returns it; the token never comes back in full. */
-export interface BotProviderConfig {
+export type NotifyProviderId = IdentityProvider | 'webhook';
+/** What messages are sent as: a Telegram bot, a Zalo bot or a personal Zalo account. */
+export type IdentityProvider = 'telegram' | 'zalo' | 'zalochat';
+/** A chat an identity may send to: Telegram numeric ids or "@channelname", Zalo Chat "user:<id>" or "group:<id>". */
+export interface NotifyChat {
+  id: string;
+  name?: string;
+}
+/** An account messages are sent from. There may be any number per provider; its token or sign-in never comes back. */
+export interface NotifyIdentity {
+  id: string;
+  provider: IdentityProvider;
+  name: string;
+  /** Alerts go to its chats. Scenarios may use it either way. */
   enabled: boolean;
-  hasToken: boolean;
-  /** Bot id and the last characters only, e.g. "123456:••••abcd". */
-  tokenMasked?: string;
-  /** Chats the bot posts to. Telegram: numeric ids ("-1001234567890") or "@channelname". */
-  chatIds: string[];
+  chats: NotifyChat[];
   /** "HH:MM" local time; both empty means no quiet hours. */
   quietStart?: string;
   quietEnd?: string;
+  /** The bot's or the Zalo account's own name. */
+  account?: string;
+  /** Bot id and the last characters only, e.g. "123456:••••abcd". */
+  tokenMasked?: string;
+  /** 'chats': no chat yet; 'token': none saved; 'lost': the provider no longer takes the token or the sign-in. */
+  state: 'ok' | 'chats' | 'token' | 'lost';
+  /** Names of the scenarios that send through it. */
+  usedBy: string[];
 }
-export type TelegramConfig = BotProviderConfig;
-export type ZaloConfig = BotProviderConfig;
-/** notify.config.set for a bot provider: token omitted keeps the saved one, "" deletes it. */
-export interface BotProviderConfigSet extends Omit<BotProviderConfig, 'hasToken' | 'tokenMasked'> {
+/** notify.identity.set: without id a new bot (provider and token needed); token omitted keeps the saved one. */
+export interface NotifyIdentitySet extends Pick<NotifyIdentity, 'name' | 'enabled' | 'chats' | 'quietStart' | 'quietEnd'> {
+  id?: string;
+  provider?: IdentityProvider;
   token?: string;
 }
-export type TelegramConfigSet = BotProviderConfigSet;
-export type ZaloConfigSet = BotProviderConfigSet;
+/** Signing in to Zalo Chat with a QR code. 'other': another account than the identity's. */
+export interface NotifySignIn {
+  state: '' | 'starting' | 'qr' | 'scanned' | 'done' | 'expired' | 'declined' | 'other' | 'failed' | 'stopped';
+  /** PNG in base64. */
+  qr?: string;
+  name?: string;
+  /** The identity, when done. */
+  id?: string;
+  error?: { code: number; message: string };
+}
 /** A webhook: VNVR POSTs each alert as JSON to the address. */
 export interface WebhookConfig {
   enabled: boolean;
@@ -949,7 +972,8 @@ export interface BotInfo {
 /** Linking a chat with a 6-digit code (notify.link.*). '' = never started. */
 export type LinkStateName = '' | 'waiting' | 'linked' | 'failed' | 'expired' | 'stopped';
 export interface NotifyLinkState {
-  provider: 'telegram' | 'zalo';
+  /** The identity. */
+  id: string;
   state: LinkStateName;
   code?: string;
   expiresAt?: string;
@@ -960,18 +984,12 @@ export interface NotifyLinkState {
   error?: { code: number; message: string };
 }
 
-/** notify.config.get: every provider, and which are on and fully set up. */
+/** notify.config.get: every identity and the webhook. */
 export interface NotifyConfig {
-  telegram: TelegramConfig;
-  zalo: ZaloConfig;
+  identities: NotifyIdentity[];
   webhook: WebhookConfig;
-  ready: NotifyProviderId[];
-}
-/** notify.config.set: a provider left out is unchanged. */
-export interface NotifyConfigSet {
-  telegram?: TelegramConfigSet;
-  zalo?: ZaloConfigSet;
-  webhook?: WebhookConfigSet;
+  /** Ids of the identities, and 'webhook', that are on and fully set up. */
+  ready: string[];
 }
 
 export interface EventsListParams {
@@ -1126,7 +1144,7 @@ export interface Methods {
   'ai.people.list': [Record<string, never>, PeopleList];
   'ai.people.add': [{ name: string; agreed: boolean }, KnownPerson];
   'ai.people.actions.set': [{ id: string; actions: PersonActions }, Record<string, never>];
-  'ai.people.actions.test': [{ id: string; actions: PersonActions }, { sent: ('telegram' | 'zalo' | 'webhook')[] }];
+  'ai.people.actions.test': [{ id: string; actions: PersonActions }, { sent: string[] }];
   'ai.people.recent': [Record<string, never>, { recent: Passer[]; minutes: number }];
   'ai.people.learn': [{ id: number; personId: string }, FaceAddResult];
   'ai.people.rename': [{ id: string; name: string }, Record<string, never>];
@@ -1165,9 +1183,27 @@ export interface Methods {
   'flows.remove': [{ id: string }, Record<string, never>];
   'flows.runs': [{ id: string }, { runs: FlowRun[] }];
   'flows.try': [{ flow: Flow; event?: string; answers?: Record<string, string> }, { steps: FlowStep[] }];
-  'flows.speak': [{ text: string; volume: number }, Record<string, never>];
-  'flows.run': [{ flow: Flow; event?: string; cam?: FlowCam; plate?: string; accept?: boolean }, { run: number }];
+  'flows.speak': [{ text: string; volume: number; voice?: string; rate?: number }, { instead?: 'key' | 'nokey' | 'service' }];
+  'speech.get': [Record<string, never>, SpeechSettings];
+  'speech.set': [{ voice: string; rate: number }, SpeechSettings];
+  'speech.key.set': [{ service: SpeechService; key: string; region?: string; accept?: boolean }, SpeechSettings];
+  'speech.voices': [{ service: SpeechService }, { voices: SpeechVoice[] }];
+  'flows.run': [{ flow: Flow; event?: string; cam?: FlowCam; plate?: string; data?: string; accept?: boolean; assume?: boolean }, { run: number }];
+  'flows.send': [{ cfg: FlowCfg; values?: Record<string, string>; cam?: FlowCam; accept?: boolean }, FlowSent];
+  'python.get': [{ cfg: FlowCfg }, PythonState];
+  'python.agree': [{ cfg: FlowCfg; accept: boolean }, PythonState];
+  'python.install': [{ cfg: FlowCfg; accept: boolean }, PythonState];
+  'python.repo': [{ key: string; url: string }, PythonProject];
+  'python.files': [{ cfg: FlowCfg }, PythonProject];
+  'python.try': [{ cfg: FlowCfg; values?: Record<string, string>; cam?: FlowCam; accept: boolean }, PythonTried];
+  'flows.calls': [{ key?: string }, FlowCalls];
+  'mcp.get': [Record<string, never>, McpState];
+  'mcp.set': [{ on: boolean; port: number; lan: boolean; accept?: boolean }, McpState];
+  'mcp.key.add': [Pick<McpKey, 'name' | 'cams' | 'pictures' | 'plates' | 'control'> & { accept: boolean }, { key: string; state: McpState }];
+  'mcp.key.remove': [{ id: string }, McpState];
+  'flows.calls.set': [{ port: number }, FlowCalls];
   'flows.stop': [{ run: number }, Record<string, never>];
+  'flows.picture': [{ run: number; node: string }, { jpeg?: string }];
   'ai.vehicles.list': [{ query?: string }, { vehicles: FleetVehicle[] }];
   'ai.vehicles.set': [{ vehicles: Omit<FleetVehicle, 'id' | 'created'>[] }, { added: number; updated: number }];
   'ai.vehicles.delete': [{ id: number }, Record<string, never>];
@@ -1214,12 +1250,18 @@ export interface Methods {
   'recording.list': [{ deviceId: string; channel: number; from: string; to: string }, { files: LocalRecording[] }];
   'recording.open': [{ id: number }, { url: string; mime: string }];
   'notify.config.get': [Record<string, never>, NotifyConfig];
-  'notify.config.set': [NotifyConfigSet, NotifyConfig];
-  'notify.test': [{ provider?: NotifyProviderId }, { sent: number }];
-  'notify.verify': [{ provider: 'telegram' | 'zalo'; token?: string }, BotInfo];
-  'notify.link.start': [{ provider: 'telegram' | 'zalo'; token?: string; removeWebhook?: boolean }, NotifyLinkState];
-  'notify.link.status': [{ provider: 'telegram' | 'zalo' }, NotifyLinkState];
-  'notify.link.cancel': [{ provider: 'telegram' | 'zalo' }, Record<string, never>];
+  'notify.config.set': [{ webhook?: WebhookConfigSet }, NotifyConfig];
+  'notify.identity.set': [NotifyIdentitySet, NotifyIdentity];
+  'notify.identity.remove': [{ id: string; accept?: boolean }, Record<string, never>];
+  'notify.test': [{ id: string }, { sent: number }];
+  'notify.verify': [{ provider: IdentityProvider; token: string }, BotInfo];
+  'notify.link.start': [{ id: string; removeWebhook?: boolean }, NotifyLinkState];
+  'notify.link.status': [{ id: string }, NotifyLinkState];
+  'notify.link.cancel': [{ id: string }, Record<string, never>];
+  'notify.signin.start': [{ id?: string; enabled: boolean; accept: boolean }, NotifySignIn];
+  'notify.signin.status': [Record<string, never>, NotifySignIn];
+  'notify.signin.cancel': [Record<string, never>, Record<string, never>];
+  'notify.threads': [{ id: string }, { items: NotifyChat[] }];
   'alerts.rules.list': [Record<string, never>, { rules: StoredAlertRule[] }];
   'alerts.rules.set': [{ deviceId: string; channel: number; scope: AlertScope; part: AlertPart | null }, { rules: StoredAlertRule[] }];
   'alerts.recent': [{ limit?: number }, { items: AlertCheck[] }];
@@ -1859,7 +1901,7 @@ export interface Checklist {
 }
 
 export interface AuditActor {
-  kind: 'local' | 'remote' | 'system';
+  kind: 'local' | 'remote' | 'system' | 'agent';
   id?: string;
   name?: string;
 }
@@ -2449,7 +2491,7 @@ export interface Methods {
   'ai.lab.result': [{ id: string }, AILabResult];
   'ai.lab.frames': [{ id: string; from?: number; to?: number }, { frames: AILabFrame[] }];
   'ai.lab.picture': [{ id: string; object: number; n: number }, Snapshot];
-  'ai.lab.save': [{ name: string; text?: string; data?: string; folder?: 'gates' }, { path: string }];
+  'ai.lab.save': [{ name: string; text?: string; data?: string; folder?: 'gates' | 'scenarios' }, { path: string }];
 }
 
 // ---- Vehicle log of gates and car parks ----
@@ -2867,17 +2909,33 @@ export interface HandoverResult {
 // ---- Scenarios (flows.*, docs/reference/scenarios.md) ----
 export type FlowNodeType =
   | 'start' | 'see' | 'behave' | 'plate' | 'device' | 'clock' | 'face' | 'ask' | 'list' | 'hours'
-  | 'snap' | 'zalo' | 'tele' | 'notice' | 'hook' | 'mark' | 'speak' | 'end';
+  | 'snap' | 'zalo' | 'tele' | 'notice' | 'hook' | 'mark' | 'speak' | 'end'
+  | 'wait'
+  | 'once'
+  | 'http'
+  | 'python'
+  | 'cond'
+  | 'call'
+  | 'zchat';
+/** A parameter, a header or a form field. */
+export interface FlowPair {
+  name: string;
+  value: string;
+}
 export interface FlowCam {
   device: string;
   channel: number;
 }
+/** Blocks that send through an identity of Settings, Notifications. */
+export type FlowSender = 'tele' | 'zalo' | 'zchat';
 /** Settings of a block; each type uses its own fields. */
 export interface FlowCfg {
   cams?: FlowCam[];
   /** Seconds between two runs on one camera. */
   rest?: number;
   busy?: 'skip' | 'queue' | 'both';
+  /** Also tells every linked chat there when a block fails. */
+  alarm?: FlowSender;
   /** "HH:MM"; both empty: all day. */
   from?: string;
   to?: string;
@@ -2888,6 +2946,9 @@ export interface FlowCfg {
   rule?: string;
   kind?: 'loss' | 'tamper' | 'motion';
   every?: number;
+  /** Clock: "HH:MM" instead of every, on days (0 is Sunday; none: every day). */
+  at?: string;
+  days?: number[];
   /** Ids of saved people; empty: everybody saved. */
   people?: string[];
   wait?: number;
@@ -2897,9 +2958,11 @@ export interface FlowCfg {
   group?: string;
   cam?: FlowCam;
   object?: boolean;
+  /** Senders, and alarm of Start: the identity. Empty: the bot an older version had. */
+  identity?: string;
   /** Empty: every linked chat. */
   chats?: string[];
-  /** May hold {camera} {time} {person} {plate} {answer}. */
+  /** May hold {camera} {time} {person} {plate} {answer} {reply} {status} {data}. */
   text?: string;
   picture?: boolean;
   loud?: boolean;
@@ -2907,6 +2970,87 @@ export interface FlowCfg {
   label?: string;
   where?: 'computer' | 'remote';
   volume?: number;
+  /** 'computer' or 'service:name'; none: the voice of the app. */
+  voice?: string;
+  /** Percent of the usual speed; none: as set for the app. */
+  rate?: number;
+  /** Wait: seconds. */
+  secs?: number;
+  /** Once: seconds before it goes on as yes again on the same camera. */
+  gap?: number;
+  /** Blocks that call something outside: seconds one try may take (0: as the service allows), and further tries. */
+  limit?: number;
+  retry?: number;
+  /** http: the request; url, values and raw may hold tokens. */
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+  query?: FlowPair[];
+  headers?: FlowPair[];
+  auth?: 'bearer' | 'basic';
+  user?: string;
+  secret?: string;
+  body?: 'json' | 'form' | 'multi' | 'text';
+  raw?: string;
+  fields?: FlowPair[];
+  /** The part of a JSON answer to keep: "data.0.name". */
+  pick?: string;
+  /** http: an address at home may have a self-signed certificate. */
+  selfSigned?: boolean;
+  /** call: the secret part of the address others call. */
+  key?: string;
+  /** python: defines run(data); data holds fields and, with picture, the picture. */
+  code?: string;
+  packages?: string[];
+  internet?: boolean;
+  /** python: the only sites it may reach; "*": any. */
+  hosts?: string[];
+  /** python: a project from GitHub the code can import from. */
+  repo?: PythonRepo;
+  /** cond: the value of token left against value. */
+  left?: 'data' | 'answer' | 'reply' | 'status' | 'person' | 'plate' | 'camera';
+  op?: 'is' | 'not' | 'has' | 'hasnot' | 'more' | 'less' | 'empty' | 'filled';
+  value?: string;
+}
+/** Lets one program in. cams: "<device>:<channel>"; none: every camera. */
+export interface McpKey {
+  id: string;
+  name: string;
+  cams?: string[];
+  pictures?: boolean;
+  plates?: boolean;
+  control?: boolean;
+  created: string;
+  usedAt?: string;
+  usedBy?: string;
+}
+export interface McpState {
+  on: boolean;
+  port: number;
+  /** Also programs on other computers of the private network. */
+  lan: boolean;
+  open: boolean;
+  /** 'busy': another program has the port. */
+  error?: string;
+  addresses: string[];
+  keys: McpKey[];
+}
+export interface SpeechVoice {
+  id: string;
+  name: string;
+  lang: string;
+  gender?: 'female' | 'male' | (string & {});
+}
+export type SpeechService = 'azure' | 'google';
+/** How sentences are read aloud on this computer. */
+export interface SpeechSettings {
+  /** Empty: Microsoft's once there is an Azure key, else the computer's. */
+  voice: string;
+  rate: number;
+  /** The one that makes. */
+  used: string;
+  lang: 'vi' | 'en';
+  hasAzure: boolean;
+  azureRegion?: string;
+  hasGoogle: boolean;
 }
 export interface FlowNode {
   id: string;
@@ -2936,7 +3080,7 @@ export interface Flow {
 }
 export interface FlowProblem {
   node?: string;
-  code: 'no_camera' | 'no_event' | 'not_an_event' | 'event_inside' | 'unreachable' | 'empty' | 'zone_many_cameras' | 'event_off' | 'no_action' | 'open_branch';
+  code: 'no_camera' | 'no_event' | 'not_an_event' | 'event_inside' | 'unreachable' | 'empty' | 'zone_many_cameras' | 'event_off' | 'bad_json' | 'no_action' | 'open_branch';
   field?: string;
   port?: string;
   warning?: boolean;
@@ -2958,6 +3102,12 @@ export interface FlowStep {
   skip?: boolean;
   /** Since the run began. */
   ms: number;
+  /** The block before it; none: the event started this one. */
+  from?: string;
+  /** What was known after it: camera, time, class, rule, person, plate, answer, reply, status, data, and text for what it sent. */
+  data?: Record<string, string>;
+  /** It went on with a picture (flows.picture). */
+  picture?: boolean;
 }
 export interface FlowRun {
   id: number;
@@ -2983,8 +3133,85 @@ export interface FlowProgress {
 export interface FlowState extends Flow {
   problems: FlowProblem[];
   needs: FlowNeed[];
-  sends: ('ask' | 'zalo' | 'tele' | 'hook' | 'speak')[];
+  sends: ('ask' | FlowSender | 'hook' | 'http' | 'speak' | 'call' | 'python')[];
   lastRun?: FlowRun;
+}
+/** Where other systems call this computer to start a scenario. */
+export interface FlowCalls {
+  port: number;
+  /** Private ones of this computer. */
+  addresses: string[];
+  open: boolean;
+  /** A scenario that is on waits for calls. */
+  wanted: boolean;
+  /** 'busy': another program has the port. */
+  error?: string;
+  /** What the last call with the key asked about held. */
+  last?: { at: string; body: string };
+}
+/** What an API block sent once by hand got back, whatever the status. */
+export interface FlowSent {
+  status: number;
+  body: string;
+  /** Only the beginning is in body. */
+  cut?: boolean;
+  ms: number;
+  sentUrl: string;
+  sentBody?: string;
+}
+/** Whether the code of a Python block can run here. */
+export interface PythonState {
+  supported: boolean;
+  installed: boolean;
+  /** With the packages of the block. */
+  ready: boolean;
+  /** The files of the project are not on this computer. */
+  noProject?: boolean;
+  /** The user said yes to this very code. */
+  agreed: boolean;
+  version: string;
+  size: number;
+  state?: 'python' | 'packages' | 'failed';
+  received?: number;
+  total?: number;
+  error?: string;
+  /** What the installer said. */
+  detail?: string;
+}
+/** One state of a project on GitHub: a commit and the sum of its files. */
+export interface PythonRepo {
+  /** owner/name */
+  name: string;
+  commit: string;
+  sum: string;
+  /** The branch or tag followed; none: the usual branch. */
+  ref?: string;
+  /** The folder used, when not all of it. */
+  dir?: string;
+}
+export interface PythonFile {
+  path: string;
+  size: number;
+  /** When a person can read it. */
+  text?: string;
+  /** Not kept: machine code, compiled Python or a link. */
+  out?: boolean;
+}
+export interface PythonProject {
+  repo: PythonRepo;
+  /** The address named this file. */
+  file?: string;
+  files: PythonFile[];
+  packages?: string[];
+  /** Asked for, but not possible here. */
+  skipped?: string[];
+}
+export interface PythonTried {
+  /** JSON. */
+  result?: string;
+  log?: string;
+  error?: string;
+  ms: number;
 }
 export interface FlowsList {
   flows: FlowState[];

@@ -14,10 +14,11 @@ VNVR is an open-source (AGPL-3.0) app for viewing, playing back, controlling and
 8. [Recording on this computer](recording.md)
 9. [Remote access with the Hub](hub.md)
 10. [Use a phone as a camera](phone-camera.md)
-11. [Telegram alerts](telegram.md)
-12. [Backup and restore](backup.md)
-13. [Installing VNVR Server on Linux](server.md) (beta): Proxmox, Debian, Ubuntu, Docker
-14. [Troubleshooting](troubleshooting.md)
+11. [Accounts for notifications: Telegram, Zalo Bot, Zalo Chat](telegram.md)
+12. [Connect AI agents (MCP) and smart homes](agents.md)
+13. [Backup and restore](backup.md)
+14. [Installing VNVR Server on Linux](server.md) (beta): Proxmox, Debian, Ubuntu, Docker
+15. [Troubleshooting](troubleshooting.md)
 
 ## Conventions
 

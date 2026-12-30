@@ -14,6 +14,8 @@
   import Bell from '@lucide/svelte/icons/bell';
   import Settings from '@lucide/svelte/icons/settings';
   import CircleHelp from '@lucide/svelte/icons/circle-help';
+  import Volume2 from '@lucide/svelte/icons/volume-2';
+  import VolumeX from '@lucide/svelte/icons/volume-x';
   import { notices } from '../lib/notices.svelte.ts';
   import { noticeAge, noticeText } from '../lib/notices.ts';
   import { currentLanguage } from '../lib/i18n.svelte.ts';
@@ -223,6 +225,7 @@
         <div class="app-notices__head">
           <b>{t('Notifications')}</b>
           <span class="app-spacer"></span>
+          <button class="vn-btn vn-btn--ghost vn-btn--icon app-notices__action" aria-pressed={notices.sound} aria-label={t('Sound of new notifications')} title={notices.sound ? t('Sound of new notifications: on') : t('Sound of new notifications: off')} onclick={() => notices.setSound(!notices.sound)}>{#if notices.sound}<Volume2 />{:else}<VolumeX />{/if}</button>
           {#if notices.unread}<button class="vn-btn vn-btn--ghost app-notices__action" onclick={() => void notices.markRead()}>{t('Mark all as read')}</button>{/if}
           {#if notices.items.length}<button class="vn-btn vn-btn--ghost app-notices__action" onclick={() => void notices.clear()}>{t('Clear all')}</button>{/if}
         </div>

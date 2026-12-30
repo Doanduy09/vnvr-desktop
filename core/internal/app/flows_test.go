@@ -83,10 +83,7 @@ func TestFlows(t *testing.T) {
 	if err := call(c, rpc.MethodAICloudServiceSet, rpc.AICloudServiceSetParams{Kind: "openai", Name: "AI", Model: "m", DailyMax: 9, Key: "k", Accept: true}, &cloud); err != nil {
 		t.Fatal(err)
 	}
-	tok := token
-	if err := call(c, rpc.MethodNotifyConfigSet, map[string]any{"telegram": map[string]any{"enabled": false, "chatIds": []string{"42", "43"}, "token": tok}}, nil); err != nil {
-		t.Fatal(err)
-	}
+	bot := addBot(t, c, "telegram", token, false, "42", "43")
 
 	cam := flows.Cam{Device: d.ID, Channel: 1}
 	f := flows.Flow{Name: "Stranger", On: true, Nodes: []flows.Node{
@@ -94,7 +91,7 @@ func TestFlows(t *testing.T) {
 		{ID: "p", Type: flows.See, Cfg: flows.Cfg{Class: "person"}},
 		{ID: "o", Type: flows.Snap, Cfg: flows.Cfg{Object: true}},
 		{ID: "a", Type: flows.Ask, Cfg: flows.Cfg{Service: cloud.Services[0].ID, Question: "Climbing?"}},
-		{ID: "t", Type: flows.Tele, Cfg: flows.Cfg{Chats: []string{"43", "99"}, Text: "{answer}", Picture: true}},
+		{ID: "t", Type: flows.Tele, Cfg: flows.Cfg{Identity: bot, Chats: []string{"43", "99"}, Text: "{answer}", Picture: true}},
 		{ID: "k", Type: flows.Speak, Cfg: flows.Cfg{Text: "Go away"}},
 		{ID: "r", Type: flows.Speak, Cfg: flows.Cfg{Text: "Siren", Where: flows.OnRemote, URL: srv.URL + "/speaker"}},
 		{ID: "m", Type: flows.Mark, Cfg: flows.Cfg{Label: "Look again"}},
@@ -168,12 +165,56 @@ func TestFlows(t *testing.T) {
 	wantCode(t, call(c, rpc.MethodFlowsRun, rpc.FlowsRunParams{Flow: f}, nil), rpc.CodeInvalid) // not accepted
 	quiet := flows.Flow{ID: st.ID, Name: "Stranger", Nodes: []flows.Node{f.Nodes[0], f.Nodes[1], {ID: "m", Type: flows.Mark, Cfg: flows.Cfg{Label: "By hand"}}},
 		Edges: []flows.Edge{{ID: "1", From: "s", Port: "out", To: "p"}, {ID: "2", From: "p", Port: "yes", To: "m"}}}
-	if err := call(c, rpc.MethodFlowsRun, rpc.FlowsRunParams{Flow: quiet}, nil); err != nil {
+	wantCode(t, call(c, rpc.MethodFlowsRun, rpc.FlowsRunParams{Flow: quiet}, nil), rpc.CodeInvalid) // its AI is off
+	if err := call(c, rpc.MethodFlowsRun, rpc.FlowsRunParams{Flow: quiet, Assume: true}, nil); err != nil {
 		t.Fatal(err)
 	}
 	eventually(t, "a run by hand", func() bool {
 		return call(c, rpc.MethodFlowsRuns, rpc.FlowID{ID: st.ID}, &runs) == nil && len(runs.Runs) == 2 && runs.Runs[0].Test && len(runs.Runs[0].Steps) == 2
 	})
+	// An API block: its answer goes on, and a redirect does not take the key
+	// to another host.
+	leaked := make(chan string, 1)
+	other := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, q *http.Request) { leaked <- q.Header.Get("X-Key") }))
+	defer other.Close()
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		if q.URL.Path == "/away" {
+			http.Redirect(w, q, other.URL, http.StatusTemporaryRedirect)
+			return
+		}
+		b, _ := io.ReadAll(q.Body)
+		io.WriteString(w, q.Method+" "+q.URL.RawQuery+" "+q.Header.Get("X-Key")+" "+string(b))
+	}))
+	defer api.Close()
+	req := flows.Cfg{Method: "POST", URL: api.URL + "/in", Query: []flows.Pair{{Name: "a", Value: "1 2"}}, Headers: []flows.Pair{{Name: "X-Key", Value: "k"}}, Body: flows.BodyText, Raw: "hi"}
+	quiet.Nodes[2] = flows.Node{ID: "m", Type: flows.API, Cfg: req}
+	wantCode(t, call(c, rpc.MethodFlowsRun, rpc.FlowsRunParams{Flow: quiet, Assume: true}, nil), rpc.CodeInvalid) // not accepted
+	for i, want := range []string{"POST a=1+2 k hi", "307", "The other system could not be reached."} {
+		if err := call(c, rpc.MethodFlowsRun, rpc.FlowsRunParams{Flow: quiet, Assume: true, Accept: true}, nil); err != nil {
+			t.Fatal(err)
+		}
+		eventually(t, "an API run", func() bool {
+			return call(c, rpc.MethodFlowsRuns, rpc.FlowID{ID: st.ID}, &runs) == nil && len(runs.Runs) == 3+i
+		})
+		s := runs.Runs[0].Steps[1]
+		if got := []string{s.Data["reply"], s.Data["status"], s.Error}[i]; got != want {
+			t.Errorf("%d: %+v", i, s)
+		}
+		req.URL = api.URL + "/away"
+		if i == 1 {
+			req.URL = "http://127.0.0.1:1/"
+		}
+		quiet.Nodes[2].Cfg = req
+	}
+	select {
+	case k := <-leaked:
+		t.Errorf("sent on with key %q", k)
+	default:
+	}
+	req.URL = "https://{reply}/x"
+	quiet.Nodes[2].Cfg = req
+	wantCode(t, call(c, rpc.MethodFlowsSave, rpc.FlowsSaveParams{Flow: quiet}, nil), rpc.CodeInvalid)
+
 	wantCode(t, call(c, rpc.MethodFlowsSpeak, rpc.FlowsSpeakParams{Text: "x", Volume: 50}, nil), rpc.CodeUnsupported)
 	if err := call(c, rpc.MethodFlowsRemove, rpc.FlowID{ID: st.ID}, nil); err != nil {
 		t.Fatal(err)
@@ -221,5 +262,74 @@ func TestFlowEvents(t *testing.T) {
 	time.Sleep(100 * time.Millisecond)
 	if count("loiter") != 1 {
 		t.Error("ran while paused")
+	}
+}
+
+// A block that fails is told in the app and to the chats chosen, once.
+func TestFlowFailureTold(t *testing.T) {
+	const token = "123456:abcdefghijklmnopqrstuvwxyz"
+	tg := fakes.NewTelegramAPI(token, "42")
+	defer tg.Close()
+	e := newEnv(t, func(d *app.Deps) { d.TelegramAPI = tg.URL() })
+	c := e.connect()
+	d := e.addHik(c)
+	defer e.app.StartFlows(context.Background(), &speech.Speaker{OS: "none"})()
+	var mu sync.Mutex
+	var told []store.Notice
+	e.app.SetNotices(func(n store.Notice) { mu.Lock(); defer mu.Unlock(); told = append(told, n) })
+	bot := addBot(t, c, "telegram", token, false, "42")
+	f := flows.Flow{Name: "Gate", On: true, Nodes: []flows.Node{
+		{ID: "s", Type: flows.Start, Cfg: flows.Cfg{Cams: []flows.Cam{{Device: d.ID, Channel: 1}}, Alarm: flows.Tele, Identity: bot}},
+		{ID: "e", Type: flows.Device, Cfg: flows.Cfg{Kind: flows.DeviceLoss}},
+		{ID: "a", Type: flows.API, Cfg: flows.Cfg{Method: "GET", URL: "http://127.0.0.1:1/"}},
+	}, Edges: []flows.Edge{{ID: "1", From: "s", Port: "out", To: "e"}, {ID: "2", From: "e", Port: "yes", To: "a"}}}
+	var st rpc.FlowState
+	if err := call(c, rpc.MethodFlowsSave, rpc.FlowsSaveParams{Flow: f, Accept: true}, &st); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(st.Sends, flows.Tele) {
+		t.Errorf("sends %v", st.Sends)
+	}
+	for i := range 2 {
+		e.app.NotifyEvent(model.Event{ID: int64(900 + i), DeviceID: d.ID, Kind: model.EventVideoLoss, Start: time.Now()})
+		var r rpc.FlowsRunsResult
+		eventually(t, "a run", func() bool {
+			return call(c, rpc.MethodFlowsRuns, rpc.FlowID{ID: st.ID}, &r) == nil && len(r.Runs) == i+1
+		})
+	}
+	eventually(t, "a message", func() bool { return len(tg.Messages()) == 1 })
+	time.Sleep(50 * time.Millisecond)
+	if m := tg.Messages(); len(m) != 1 || !strings.Contains(m[0].Text, "“Gate” failed at: Call an API") || strings.Contains(m[0].Text, "127.0.0.1") {
+		t.Errorf("%+v", m)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(told) != 1 || told[0].Kind != "scenario.failed" || told[0].Params["block"] != flows.API || told[0].Params["error"] == "" || told[0].Params["flow"] != st.ID || told[0].Params["run"] == "" {
+		t.Errorf("%+v", told)
+	}
+}
+
+// Using a phone is told by a rule that needs a model for phones: a camera
+// without one is said to lack both.
+func TestFlowPhoneNeeds(t *testing.T) {
+	e := newEnv(t)
+	c := e.connect()
+	d := e.addHik(c)
+	defer e.app.StartFlows(context.Background(), &speech.Speaker{OS: "none"})()
+	f := flows.Flow{Name: "Phone", Nodes: []flows.Node{
+		{ID: "s", Type: flows.Start, Cfg: flows.Cfg{Cams: []flows.Cam{{Device: d.ID, Channel: 1}}}},
+		{ID: "b", Type: flows.Behave, Cfg: flows.Cfg{Rule: "using_phone"}},
+		{ID: "n", Type: flows.Notice, Cfg: flows.Cfg{Text: "x"}},
+	}, Edges: []flows.Edge{{ID: "1", From: "s", Port: "out", To: "b"}, {ID: "2", From: "b", Port: "yes", To: "n"}}}
+	var st rpc.FlowState
+	if err := call(c, rpc.MethodFlowsSave, rpc.FlowsSaveParams{Flow: f}, &st); err != nil {
+		t.Fatal(err)
+	}
+	var what []string
+	for _, n := range st.Needs {
+		what = append(what, strings.TrimSpace(n.What+" "+n.Class+n.Rule))
+	}
+	if got := strings.Join(what, ", "); got != "model phone, ai using_phone, rule using_phone" && got != "model phone, ai, rule using_phone" {
+		t.Errorf("needs %s", got)
 	}
 }

@@ -39,9 +39,9 @@ Click the word **Monitoring** beside the switch to choose what to show:
 
 - **AI for this camera:** turns AI on or off for the camera you are watching; in the grid, for the selected one. VNVR asks before turning it off, because the camera then does not count, read plates or alert. Past results and settings are kept, and recording is not affected.
 - **Plates just read:** each new plate floats up at the bottom left of the picture with the kind of vehicle, and stays for about 20 seconds. One camera alone shows up to 5 plates, the grid up to 3. Very small tiles show none.
-- **People**, **Vehicles**, **Other objects**, **Counting lines and totals**, **Zones:** show or hide each kind. A greyed entry says why below it.
+- **People**, **Vehicles**, **Other objects**, **Counting lines and totals**, **Zones:** show or hide each kind. A greyed entry says why below it. Click **Set up** beside the reason to open the part to change for the camera you are watching: drawing a counting line or a zone, or reading plates. In the grid, click a camera first.
 
-Boxes on many cameras at once take more processing power. Turn on AI, draw counting lines and turn on plate reading on the **Monitor** page: see [Events and AI](events-and-ai.md).
+Boxes on many cameras at once take more processing power. You can also set up every camera on the **Monitoring** page: see [Events and AI](events-and-ai.md).
 
 ### Detections column on the right
 

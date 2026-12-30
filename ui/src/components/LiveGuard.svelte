@@ -20,7 +20,7 @@
   import PlateFloat from './PlateFloat.svelte';
   import GuardMenu, { type GuardChoice } from './GuardMenu.svelte';
   import { untrack } from 'svelte';
-  import { aiCams } from '../lib/ai-cams.svelte.ts';
+  import { aiCams, type AISetupPart } from '../lib/ai-cams.svelte.ts';
 
   interface Props {
     deviceId: string;
@@ -89,18 +89,18 @@
     const cfg = settings?.config;
     const on = (...m: AIModule[]) => m.some((x) => !status?.off?.includes(x));
     const off = (m: AIModule) => t('{name} is switched off in Monitoring.', { name: moduleLabel(m) });
-    const camera = !settings || !status ? { no: t('Loading…') } : !chan?.enabled ? { no: t('AI is not on for this camera.'), go: toAI('cameras') } : null;
+    const camera = !settings || !status ? { no: t('Loading…') } : !chan?.enabled ? { no: t('AI is not on for this camera.'), go: toAI('cameras'), part: 'detect' as const } : null;
     const kinds = cfg?.kinds ?? [];
     const sees = (l: 'person' | 'vehicle') => !kinds.length || kinds.some((k) => layerOf(k) === l);
-    const notSeen = { no: t('This camera does not detect this kind.'), go: toAI('cameras') };
-    const make = (id: GuardLayer, label: string, why: () => { no: string; go?: () => void } | null): GuardChoice => ({ id, label, ...(camera ?? why() ?? { no: '' }) });
+    const notSeen = { no: t('This camera does not detect this kind.'), go: toAI('cameras'), part: 'detect' as const };
+    const make = (id: GuardLayer, label: string, why: () => { no: string; go?: () => void; part?: AISetupPart } | null): GuardChoice => ({ id, label, ...(camera ?? why() ?? { no: '' }) });
     return [
       make('person', t('People'), () => (!sees('person') ? notSeen : !on('person', 'people') ? { no: off('person'), go: toAI('people') } : null)),
       make('vehicle', t('Vehicles'), () => (!sees('vehicle') ? notSeen : !on('vehicle', 'visits', 'count', 'rules') ? { no: off('vehicle'), go: toAI('vehicles') } : null)),
       ...(kinds.some((k) => layerOf(k) === 'other') ? [make('other', t('Other objects'), () => null)] : []),
-      make('count', t('Counting lines and totals'), () => (!on('count') ? { no: off('count'), go: toAI('vehicles') } : !lines.length ? { no: t('No counting line drawn.'), go: toAI('cameras') } : null)),
-      make('plates', t('Plates just read'), () => (!chan?.readPlates ? { no: t('This camera does not read plates.'), go: toAI('cameras') } : null)),
-      make('zones', t('Zones'), () => (!areas.length ? { no: t('No zone drawn.'), go: toAI('cameras') } : null)),
+      make('count', t('Counting lines and totals'), () => (!on('count') ? { no: off('count'), go: toAI('vehicles') } : !lines.length ? { no: t('No counting line drawn.'), go: toAI('cameras'), part: 'zones' } : null)),
+      make('plates', t('Plates just read'), () => (!chan?.readPlates ? { no: t('This camera does not read plates.'), go: toAI('cameras'), part: 'plates' } : null)),
+      make('zones', t('Zones'), () => (!areas.length ? { no: t('No zone drawn.'), go: toAI('cameras'), part: 'zones' } : null)),
       make('events', t('Detections column on the right'), () => null),
     ];
   });
@@ -135,6 +135,7 @@
     const core = app.core;
     const d = deviceId;
     const c = channel;
+    void aiCams.saved;
     settings = null;
     if (!core) return;
     let gone = false;
@@ -267,7 +268,7 @@
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div class="lg-bar" bind:this={bar} onclick={own} ondblclick={own} onkeydown={own}>
       <GuardMenu {choices} camera={{ deviceId, channel }} warn={outside ? t('A counting line is partly outside the zone: crossings there are not counted.') : ''}>
-        {#snippet more(close)}
+        {#snippet more(close, setUp)}
           <label class="lg-trim">
             <span>{t('Box timing')}: <b>{trim > 0 ? '+' : ''}{trim.toFixed(1)} s</b></span>
             <input type="range" min="-1" max="2" step="0.1" value={trim} oninput={(e) => setBoxTrim(trimKey, Number(e.currentTarget.value))} />
@@ -276,7 +277,7 @@
           {#if choices.some((c) => c.id === 'count' && !c.no)}
             <button type="button" class="vn-btn vn-btn--sm lg-setup" onclick={() => { close(); adjust(); }}><PencilLine />{t('Correct the count')}</button>
           {/if}
-          <button type="button" class="vn-btn vn-btn--sm lg-setup" onclick={configure}><Settings2 />{t('Monitoring settings')}</button>
+          <button type="button" class="vn-btn vn-btn--sm lg-setup" onclick={setUp ?? configure}><Settings2 />{t('Monitoring settings')}</button>
         {/snippet}
       </GuardMenu>
     </div>

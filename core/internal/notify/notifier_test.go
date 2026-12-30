@@ -3,10 +3,10 @@ package notify_test
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"log/slog"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -233,31 +233,37 @@ func TestBotErrors(t *testing.T) {
 }
 
 func TestNormalize(t *testing.T) {
-	ok := notify.DefaultConfig()
-	ok.ChatIDs = []string{" 1001 ", "@my_channel", "-1001234567890", "1001"}
-	if err := ok.Normalize(); err != nil {
-		t.Fatal(err)
-	}
-	if len(ok.ChatIDs) != 3 || ok.ChatIDs[0] != "1001" {
-		t.Fatalf("chats %v", ok.ChatIDs)
-	}
-	bad := []func(*notify.Config){
-		func(c *notify.Config) { c.ChatIDs = []string{"abc"} },
-		func(c *notify.Config) { c.ChatIDs = []string{"@ab"} },
-		func(c *notify.Config) { c.QuietStart = "22:00" },
-		func(c *notify.Config) { c.QuietStart, c.QuietEnd = "25:00", "06:00" },
-	}
-	for i, mod := range bad {
-		c := notify.DefaultConfig()
-		mod(&c)
-		if err := c.Normalize(); !errors.Is(err, notify.ErrInvalid) {
-			t.Errorf("case %d: %v", i, err)
+	e := newEnv(t, nil)
+	ctx := context.Background()
+	i := addBot(t, e.n, notify.Telegram, "", token)
+	chats := func(l ...string) (out []notify.Chat) {
+		for _, id := range l {
+			out = append(out, notify.Chat{ID: id})
 		}
+		return
 	}
-	// The old global filter's fields are ignored when read back.
-	var old notify.Config
-	if err := json.Unmarshal([]byte(`{"enabled":true,"chatIds":["1"],"kinds":["person"],"allChannels":true}`), &old); err != nil || !old.Enabled {
-		t.Fatalf("old config %+v %v", old, err)
+	i.Chats = chats(" 1001 ", "@my_channel", "-1001234567890", "1001")
+	got, err := e.n.SetIdentity(ctx, i, nil)
+	if err != nil || len(got.Chats) != 3 || got.Chats[0].ID != "1001" {
+		t.Fatalf("chats %v %v", got.Chats, err)
+	}
+	eleven := []string{}
+	for k := range 11 {
+		eleven = append(eleven, strconv.Itoa(k+1))
+	}
+	bad := []func(*notify.Identity){
+		func(c *notify.Identity) { c.Chats = chats("abc") },
+		func(c *notify.Identity) { c.Chats = chats("@ab") },
+		func(c *notify.Identity) { c.Chats = chats(eleven...) },
+		func(c *notify.Identity) { c.QuietStart = "22:00" },
+		func(c *notify.Identity) { c.QuietStart, c.QuietEnd = "25:00", "06:00" },
+	}
+	for k, mod := range bad {
+		c := i
+		mod(&c)
+		if _, err := e.n.SetIdentity(ctx, c, nil); !errors.Is(err, notify.ErrInvalid) {
+			t.Errorf("case %d: %v", k, err)
+		}
 	}
 }
 
@@ -277,10 +283,10 @@ func TestConfigTokenInVault(t *testing.T) {
 	if !c.Enabled || masked != "123456789:••••jklm" {
 		t.Fatalf("after set %+v %q", c, masked)
 	}
-	if s := e.settings.m[notify.SettingKey]; strings.Contains(s, "AAFake") || !strings.Contains(s, "1001") {
+	if s := e.settings.m[notify.IdentitiesKey]; strings.Contains(s, "AAFake") || !strings.Contains(s, "1001") {
 		t.Fatalf("settings hold %q", s)
 	}
-	if b, err := e.vault.Get(notify.VaultKey); err != nil || string(b) != token {
+	if b, err := e.vault.Get("notify/telegram/token"); err != nil || string(b) != token {
 		t.Fatalf("vault: %q %v", b, err)
 	}
 	// Omitted token keeps it; a new Notifier reads both back.
@@ -302,7 +308,7 @@ func TestConfigTokenInVault(t *testing.T) {
 	if _, m := e.n.Config(ctx); m != "" {
 		t.Fatalf("masked after delete %q", m)
 	}
-	if _, err := e.vault.Get(notify.VaultKey); err == nil {
+	if _, err := e.vault.Get("notify/telegram/token"); err == nil {
 		t.Fatal("token still in the vault")
 	}
 	if strings.Contains(e.logs.String(), "AAFake") {
@@ -313,11 +319,11 @@ func TestConfigTokenInVault(t *testing.T) {
 func TestTest(t *testing.T) {
 	e := newEnv(t, nil)
 	ctx := context.Background()
-	if _, err := e.n.Test(ctx); !errors.Is(err, notify.ErrNoToken) {
-		t.Fatalf("no token: %v", err)
+	if _, err := e.n.Test(ctx, notify.Telegram); !errors.Is(err, notify.ErrNoIdentity) {
+		t.Fatalf("nothing set up: %v", err)
 	}
 	e.enable(t, func(c *notify.Config) { c.Enabled = false; c.ChatIDs = []string{"1001", "-100200"} })
-	n, err := e.n.Test(ctx)
+	n, err := e.n.Test(ctx, notify.Telegram)
 	if err != nil || n != 2 {
 		t.Fatalf("test: %d %v", n, err)
 	}
@@ -325,12 +331,12 @@ func TestTest(t *testing.T) {
 		t.Fatalf("messages %+v", m)
 	}
 	e.enable(t, func(c *notify.Config) { c.ChatIDs = []string{"777"} })
-	if _, err := e.n.Test(ctx); !errors.Is(err, notify.ErrChatNotFound) {
+	if _, err := e.n.Test(ctx, notify.Telegram); !errors.Is(err, notify.ErrChatNotFound) {
 		t.Fatalf("chat: %v", err)
 	}
 	_ = e.settings.SetSetting(ctx, "ui.language", "vi")
 	e.enable(t, nil)
-	if _, err := e.n.Test(ctx); err != nil {
+	if _, err := e.n.Test(ctx, notify.Telegram); err != nil {
 		t.Fatal(err)
 	}
 	if m := e.api.Messages(); !strings.Contains(m[len(m)-1].Text, "Tin nhắn thử") {

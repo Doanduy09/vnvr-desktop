@@ -131,7 +131,6 @@
   const actChanged = $derived(!!person && JSON.stringify(act) !== JSON.stringify(person.actions));
   const GAPS = [10, 30, 60, 240, 720];
   const gapLabel = (m: number) => (m < 60 ? t('{n} minutes', { n: m }) : t('{n} hours', { n: m / 60 }));
-  const provider = (p: string) => (p === 'telegram' ? 'Telegram' : p === 'zalo' ? 'Zalo' : 'Webhook');
   async function saveActions() {
     if (!person) return;
     const id = person.id;
@@ -148,7 +147,7 @@
     await run(async () => {
       const r = await app.core!.testPersonActions(id, $state.snapshot(act));
       actNote = r.sent.length
-        ? { ok: true, text: t('Test message sent to {where}. Check that it arrived.', { where: r.sent.map(provider).join(', ') }) }
+        ? { ok: true, text: t('Test message sent to {where}. Check that it arrived.', { where: r.sent.join(', ') }) }
         : { ok: false, text: t('Nothing was sent: no notification channel is set up.') };
     });
   }

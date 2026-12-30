@@ -175,6 +175,7 @@
                 {/if}
               </select>
               <small>{ruleTypeHint(r.type)}</small>
+              {#if r.type === 'using_phone' && !classes.includes('phone')}<small class="app-rules__warn">{t('No model of this camera finds phones yet. Add “Phone” to what it detects.')}</small>{/if}
             </label>
 
             <label class="app-rules__field">
@@ -280,6 +281,7 @@
   .app-rules__field { display: flex; flex-direction: column; gap: var(--space-1); font-size: 13px; border: 0; margin: 0; padding: 0; min-width: 0; }
   .app-rules__field > span, .app-rules__field > label, .app-rules__field legend { font-weight: 500; color: var(--ink); padding: 0; }
   .app-rules__field small { color: var(--ink-muted); font-size: 12px; }
+  .app-rules__field small.app-rules__warn { color: var(--warn); }
   .app-rules__field .vn-seg { align-self: flex-start; }
   .app-rules__wide { grid-column: 1 / -1; }
   .app-rules__num { display: flex; align-items: center; gap: var(--space-2); }

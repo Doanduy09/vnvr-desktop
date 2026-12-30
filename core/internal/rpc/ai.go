@@ -651,7 +651,8 @@ type AILabSaveParams struct {
 	Text string `json:"text,omitempty"`
 	// Data is the file in base64 (an .xlsx workbook).
 	Data string `json:"data,omitempty"`
-	// Folder: "" for "AI lab", "gates" for "Vehicle log".
+	// Folder: "" for "AI lab", "gates" for "Vehicle log",
+	// "scenarios" for "Scenarios".
 	Folder string `json:"folder,omitempty"`
 }
 

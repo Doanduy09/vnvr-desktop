@@ -11,6 +11,10 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/vnvr-app/vnvr-desktop/core/internal/speech"
+
+	"github.com/vnvr-app/vnvr-desktop/core/internal/pybox"
 )
 
 // Limits.
@@ -21,6 +25,9 @@ const (
 	MaxCams  = 64
 	MaxName  = 60
 	MaxText  = 1000
+	// How long and how often is the user's choice; these only keep sums sane.
+	maxSecs  = 366 * 86400
+	maxRetry = 1000
 )
 
 // ErrInvalid: the flow is not one the editor can make, and is not stored.
@@ -34,6 +41,7 @@ const (
 	Plate  = "plate"
 	Device = "device"
 	Clock  = "clock"
+	Call   = "call"
 	Face   = "face"
 	Ask    = "ask"
 	List   = "list"
@@ -45,7 +53,15 @@ const (
 	Hook   = "hook"
 	Mark   = "mark"
 	Speak  = "speak"
+	Wait   = "wait"
+	Once   = "once"
+	API    = "http"
+	Python = "python"
+	Cond   = "cond"
 	End    = "end"
+
+	// ZaloChat sends as a personal Zalo account; Zalo is a bot.
+	ZaloChat = "zchat"
 )
 
 // Outputs of a block. Out is the only one of a block that does not branch.
@@ -90,6 +106,9 @@ type Cfg struct {
 	Cams []Cam  `json:"cams,omitempty"`
 	Rest int    `json:"rest,omitempty"` // seconds between two runs on one camera
 	Busy string `json:"busy,omitempty"`
+	// Alarm also tells every linked chat of Identity, an account of Tele, Zalo or
+	// ZaloChat, when a block fails.
+	Alarm string `json:"alarm,omitempty"`
 	// Start (both empty: all day) and Hours: "HH:MM", local time.
 	From string `json:"from,omitempty"`
 	To   string `json:"to,omitempty"`
@@ -100,8 +119,11 @@ type Cfg struct {
 	Rule  string `json:"rule,omitempty"`
 	// Device.
 	Kind string `json:"kind,omitempty"`
-	// Clock: seconds.
-	Every int `json:"every,omitempty"`
+	// Clock: every so many seconds, or, with At ("HH:MM"), at that time on
+	// Days (0 is Sunday; empty: every day).
+	Every int    `json:"every,omitempty"`
+	At    string `json:"at,omitempty"`
+	Days  []int  `json:"days,omitempty"`
 	// Face: ids of enrolled people (empty: everybody saved), and how long to
 	// wait for a clear face, in seconds.
 	People []string `json:"people,omitempty"`
@@ -115,7 +137,10 @@ type Cfg struct {
 	// Snap: nil is the camera of the event. Object cuts to what was seen.
 	Cam    *Cam `json:"cam,omitempty"`
 	Object bool `json:"object,omitempty"`
-	// Zalo and Tele: chat ids (empty: every linked chat).
+	// Zalo, Tele and ZaloChat: the account to send from (Settings,
+	// Notifications). Empty: the only bot versions before had, if still there.
+	Identity string `json:"identity,omitempty"`
+	// Its chat ids (empty: every linked chat).
 	Chats   []string `json:"chats,omitempty"`
 	Text    string   `json:"text,omitempty"`
 	Picture bool     `json:"picture,omitempty"`
@@ -125,6 +150,48 @@ type Cfg struct {
 	// Speak: Text is read aloud.
 	Where  string `json:"where,omitempty"`
 	Volume int    `json:"volume,omitempty"` // percent
+	// Voice and Rate (percent of the usual speed) on this computer; empty and
+	// 0: as set for the whole app.
+	Voice string `json:"voice,omitempty"`
+	Rate  int    `json:"rate,omitempty"`
+	// Wait: how long, in seconds. Once: goes on as yes once in Gap seconds on
+	// each camera, else as no.
+	Secs int `json:"secs,omitempty"`
+	Gap  int `json:"gap,omitempty"`
+	// Blocks that Call: seconds one try may take (0: as long as the service
+	// itself allows), and how often a failed one is tried again.
+	Limit int `json:"limit,omitempty"`
+	Retry int `json:"retry,omitempty"`
+	// API: the request. Address, parameters, header values and body may hold
+	// tokens. Pick is the part of a JSON answer to keep ("data.0.name").
+	Method  string `json:"method,omitempty"`
+	Query   []Pair `json:"query,omitempty"`
+	Headers []Pair `json:"headers,omitempty"`
+	Auth    string `json:"auth,omitempty"`
+	User    string `json:"user,omitempty"`
+	Secret  string `json:"secret,omitempty"`
+	Body    string `json:"body,omitempty"`
+	Raw     string `json:"raw,omitempty"`
+	Fields  []Pair `json:"fields,omitempty"`
+	Pick    string `json:"pick,omitempty"`
+	// SelfSigned: an address at home may have a certificate nobody vouches for.
+	SelfSigned bool `json:"selfSigned,omitempty"`
+	// Call: the secret part of the address others call. Pick as for API.
+	Key string `json:"key,omitempty"`
+	// Python: Code defines run(data). Data holds Fields and, with Picture, the
+	// picture. Key names the folder of the block; Internet lets it out,
+	// to Hosts and what is under them, or to any site with "*".
+	Code     string   `json:"code,omitempty"`
+	Packages []string `json:"packages,omitempty"`
+	Internet bool     `json:"internet,omitempty"`
+	Hosts    []string `json:"hosts,omitempty"`
+	// Repo is a project from GitHub that Code can import from.
+	Repo *pybox.Repo `json:"repo,omitempty"`
+	// Cond: Left names a token whose value is compared with Value; with reply
+	// and data, Pick is the part of it.
+	Left  string `json:"left,omitempty"`
+	Op    string `json:"op,omitempty"`
+	Value string `json:"value,omitempty"`
 }
 
 // Node is one block on the canvas.
@@ -141,7 +208,13 @@ type Node struct {
 
 // UsesPlate reports whether the block works with the licence plate.
 func (n *Node) UsesPlate() bool {
-	return n.Type == List || blocks[n.Type].action && strings.Contains(n.Cfg.Text, "{plate}")
+	return n.Type == List || strings.Contains(n.texts(), "{plate}")
+}
+
+// Calls reports whether the block asks something outside VNVR, which may be
+// slow or fail.
+func (n *Node) Calls() bool {
+	return oneOf(n.Type, Ask, Snap, Zalo, Tele, ZaloChat, Hook, API, Python) || n.Type == Speak && n.Cfg.Where == OnRemote
 }
 
 // Edge joins an output of a block to another block.
@@ -176,6 +249,7 @@ var blocks = map[string]block{
 	Plate:  {event: true, ports: []string{Yes}},
 	Device: {event: true, ports: []string{Yes}},
 	Clock:  {event: true, ports: []string{Yes}},
+	Call:   {event: true, ports: []string{Yes}},
 	Face:   {check: true, ports: []string{Known, Stranger, Unsure}, main: Stranger},
 	Ask:    {check: true, ports: []string{Yes, No, Unsure}},
 	List:   {check: true, ports: []string{Yes, No}, main: No},
@@ -187,7 +261,14 @@ var blocks = map[string]block{
 	Hook:   {action: true, ports: []string{Out}},
 	Mark:   {action: true, ports: []string{Out}},
 	Speak:  {action: true, ports: []string{Out}},
+	Wait:   {ports: []string{Out}},
+	Once:   {check: true, ports: []string{Yes, No}},
+	API:    {check: true, action: true, ports: []string{Yes, No}},
+	Python: {check: true, action: true, ports: []string{Yes, No}},
+	Cond:   {check: true, ports: []string{Yes, No}},
 	End:    {},
+
+	ZaloChat: {action: true, ports: []string{Out}},
 }
 
 var idRE = regexp.MustCompile(`^[A-Za-z0-9_-]{1,40}$`)
@@ -333,12 +414,12 @@ func (f *Flow) loops() bool {
 func oneOf(v string, l ...string) bool { return slices.Contains(l, v) }
 
 func (c *Cfg) check(typ string) error {
-	for _, s := range []string{c.Text, c.Question, c.Label, c.Class, c.Zone, c.Rule, c.Group, c.Service} {
+	for _, s := range []string{c.Text, c.Question, c.Label, c.Class, c.Zone, c.Rule, c.Group, c.Service, c.Value} {
 		if utf8.RuneCountInString(s) > MaxText {
 			return bad("text too long")
 		}
 	}
-	if len(c.URL) > 2048 || len(c.People) > 500 || len(c.Chats) > 50 || len(c.Cams) > MaxCams {
+	if len(c.URL) > 2048 || len(c.People) > 500 || len(c.Chats) > 50 || len(c.Identity) > 64 || len(c.Cams) > MaxCams {
 		return bad("too much in one block")
 	}
 	for _, s := range []string{c.From, c.To} {
@@ -346,12 +427,23 @@ func (c *Cfg) check(typ string) error {
 			return bad("time %q", s)
 		}
 	}
+	if c.Limit < 0 || c.Limit > maxSecs || c.Retry < 0 || c.Retry > maxRetry {
+		return bad("time limit")
+	}
 	switch typ {
+	case Wait:
+		if c.Secs < 1 || c.Secs > maxSecs {
+			return bad("wait")
+		}
+	case Once:
+		if c.Gap < 1 || c.Gap > maxSecs {
+			return bad("gap")
+		}
 	case Start:
 		if c.Busy == "" {
 			c.Busy = BusySkip
 		}
-		if !oneOf(c.Busy, BusySkip, BusyQueue, BusyBoth) || c.Rest < 0 || c.Rest > 86400 {
+		if !oneOf(c.Busy, BusySkip, BusyQueue, BusyBoth) || c.Rest < 0 || c.Rest > maxSecs || !oneOf(c.Alarm, "", Tele, Zalo, ZaloChat) {
 			return bad("start")
 		}
 		for i, x := range c.Cams {
@@ -360,7 +452,7 @@ func (c *Cfg) check(typ string) error {
 			}
 		}
 	case See:
-		if c.Hold < 0 || c.Hold > 3600 {
+		if c.Hold < 0 || c.Hold > maxSecs {
 			return bad("hold")
 		}
 	case Device:
@@ -368,14 +460,37 @@ func (c *Cfg) check(typ string) error {
 			return bad("device event")
 		}
 	case Clock:
-		if c.Every < 60 || c.Every > 86400 {
+		if c.At != "" {
+			if _, ok := minutes(c.At); !ok {
+				return bad("time %q", c.At)
+			}
+			c.Every = 0
+		} else if c.Every < 1 || c.Every > maxSecs {
 			return bad("repeat")
+		}
+		for i, x := range c.Days {
+			if x < 0 || x > 6 || slices.Contains(c.Days[:i], x) {
+				return bad("day")
+			}
+		}
+	case API:
+		return c.checkAPI()
+	case Python:
+		return c.checkPython()
+	case Call:
+		return c.checkCall()
+	case Cond:
+		if len(c.Pick) > MaxText {
+			return bad("comparison")
+		}
+		if !oneOf(c.Left, "data", "answer", "reply", "status", "person", "plate", "camera") || !oneOf(c.Op, OpIs, OpNot, OpHas, OpHasNot, OpMore, OpLess, OpEmpty, OpFilled) {
+			return bad("comparison")
 		}
 	case Face:
 		if c.Wait == 0 {
 			c.Wait = 15
 		}
-		if c.Wait < 1 || c.Wait > 120 {
+		if c.Wait < 1 || c.Wait > maxSecs {
 			return bad("wait")
 		}
 	case Ask:
@@ -392,7 +507,7 @@ func (c *Cfg) check(typ string) error {
 		if c.Volume == 0 {
 			c.Volume = 70
 		}
-		if !oneOf(c.Where, OnComputer, OnRemote) || c.Volume < 1 || c.Volume > 100 {
+		if !oneOf(c.Where, OnComputer, OnRemote) || c.Volume < 1 || c.Volume > 100 || c.Voice != "" && !speech.ValidVoice(c.Voice) || c.Rate != 0 && (c.Rate < 50 || c.Rate > 200) {
 			return bad("speaker")
 		}
 	case Snap:
@@ -412,6 +527,7 @@ const (
 	Unreachable  = "unreachable"
 	Empty        = "empty" // Field is required
 	ZoneManyCams = "zone_many_cameras"
+	BadJSON      = "bad_json"  // the body of an API block
 	EventOff     = "event_off" // every block that could start it is off
 	NoAction     = "no_action"
 	OpenBranch   = "open_branch" // a warning
@@ -440,12 +556,22 @@ func (c Cfg) missing(typ string) string {
 		return "question"
 	case typ == Hours && (c.From == "" || c.To == ""):
 		return "from"
-	case oneOf(typ, Zalo, Tele, Notice, Speak) && blank(c.Text):
+	case typ == ZaloChat && blank(c.Identity):
+		return "identity"
+	case oneOf(typ, Zalo, Tele, ZaloChat, Notice, Speak) && blank(c.Text):
 		return "text"
-	case typ == Hook && blank(c.URL), typ == Speak && c.Where == OnRemote && blank(c.URL):
+	case oneOf(typ, Hook, API) && blank(c.URL), typ == Speak && c.Where == OnRemote && blank(c.URL):
 		return "url"
+	case typ == Python && blank(c.Code):
+		return "code"
+	case typ == Python && c.Internet && len(c.Hosts) == 0:
+		return "hosts"
+	case typ == Call && blank(c.Key):
+		return "key"
 	case typ == Mark && blank(c.Label):
 		return "label"
+	case typ == Cond && blank(c.Value) && !oneOf(c.Op, OpEmpty, OpFilled):
+		return "value"
 	}
 	return ""
 }
@@ -486,6 +612,9 @@ func (f *Flow) Problems() []Problem {
 		}
 		if k := n.Cfg.missing(n.Type); k != "" && !n.Off {
 			out = append(out, Problem{Node: n.ID, Code: Empty, Field: k})
+		}
+		if n.Type == API && !n.Off && n.Cfg.badJSON() {
+			out = append(out, Problem{Node: n.ID, Code: BadJSON, Field: "raw"})
 		}
 		if !n.Off && n.Cfg.Zone != "" && len(s.Cfg.Cams) > 1 && oneOf(n.Type, See, Behave) {
 			out = append(out, Problem{Node: n.ID, Code: ZoneManyCams, Field: "zone"})

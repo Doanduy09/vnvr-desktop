@@ -147,9 +147,17 @@ type Webhook struct {
 	HTTP *http.Client
 }
 
-func (w *Webhook) client() *http.Client {
+type patient struct{}
+
+// Patient lets a post take until ctx ends, for a time limit of the user's own.
+func Patient(ctx context.Context) context.Context { return context.WithValue(ctx, patient{}, true) }
+
+func (w *Webhook) client(ctx context.Context) *http.Client {
 	if w.HTTP != nil {
 		return w.HTTP
+	}
+	if _, ends := ctx.Deadline(); ends && ctx.Value(patient{}) != nil {
+		return &http.Client{}
 	}
 	return &http.Client{Timeout: 20 * time.Second}
 }
@@ -177,7 +185,7 @@ func (w *Webhook) Post(ctx context.Context, address, secret string, p WebhookPay
 	if secret != "" {
 		req.Header.Set(SignatureHeader, Sign(secret, body))
 	}
-	resp, err := w.client().Do(req)
+	resp, err := w.client(ctx).Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
 			return fmt.Errorf("%w: %v", ErrNetwork, ctx.Err())

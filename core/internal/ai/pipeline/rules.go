@@ -1,6 +1,7 @@
 package pipeline
 
 import (
+	"math"
 	"time"
 
 	"github.com/vnvr-app/vnvr-desktop/core/internal/ai/count"
@@ -33,21 +34,26 @@ func newRuler(specs []rules.Spec, f *zone.Filter) *ruler {
 	return &ruler{eng: eng, seen: map[uint64]int{}}
 }
 
-func (r *ruler) push(e *Engine, now time.Time, img *vision.RGB, alive, gone []*track.Track, cnt *count.Counter, emit func(proto.Message)) {
+func (r *ruler) push(e *Engine, now time.Time, img *vision.RGB, all, alive, gone []*track.Track, cnt *count.Counter, emit func(proto.Message)) {
 	if r == nil {
 		return
 	}
 	in := rules.Input{T: now, CameraMoved: cnt.CameraMoved(now)}
 	fw, fh := float64(max(img.W, 1)), float64(max(img.H, 1))
+	kept := make(map[uint64]bool, len(alive))
 	for _, t := range alive {
+		kept[t.ID] = true
+	}
+	for _, t := range all {
 		class := t.Class().String()
 		if cnt.Rider(t) {
 			// A motorbike's rider is not a person on foot: no person rule
 			// (line_cross, loiter, crowd) sees them, as counting does not.
 			class = RiderClass
 		}
-		in.Tracks = append(in.Tracks, rules.Obs{ID: t.ID, Class: class, Vehicle: t.Group.IsVehicle(), Lost: t.Lost,
-			Box: [4]float64{float64(t.Box.X1) / fw, float64(t.Box.Y1) / fh, float64(t.Box.X2) / fw, float64(t.Box.Y2) / fh}})
+		in.Tracks = append(in.Tracks, rules.Obs{ID: t.ID, Class: class, Vehicle: t.Group.IsVehicle(), Lost: t.Lost, Out: !kept[t.ID],
+			Wide: float64(t.Box.W()) / math.Max(float64(t.Box.H()), 1),
+			Box:  [4]float64{float64(t.Box.X1) / fw, float64(t.Box.Y1) / fh, float64(t.Box.X2) / fw, float64(t.Box.Y2) / fh}})
 		cs := cnt.Crossed(t.ID)
 		for _, c := range cs[min(r.seen[t.ID], len(cs)):] {
 			in.Crossings = append(in.Crossings, rules.Crossing{ID: t.ID, Line: c.Line, Dir: c.Dir, At: c.At})

@@ -18,6 +18,14 @@ import (
 	"time"
 )
 
+// Certificate is a self-signed one for this computer, kept in dir.
+func Certificate(dir string) (tls.Certificate, error) {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return tls.Certificate{}, err
+	}
+	return certificate(dir, "", "", time.Now())
+}
+
 // certificate loads the server's certificate: the one given, or a self-signed
 // one kept under <data>/web and made again before it runs out.
 func certificate(dir, certFile, keyFile string, now time.Time) (tls.Certificate, error) {

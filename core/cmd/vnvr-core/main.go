@@ -59,6 +59,7 @@ import (
 	"github.com/vnvr-app/vnvr-desktop/core/internal/notify"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/phonecam"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/pictures"
+	"github.com/vnvr-app/vnvr-desktop/core/internal/pybox"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/recorder"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/rpc"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/rtspscale"
@@ -220,6 +221,8 @@ func run(ctx context.Context, c config, log *slog.Logger) error {
 	var media stream.MSESource                      // remote access reads go2rtc's MSE output
 	deps := app.Deps{Vault: v, Store: st, Logger: log, MediaDir: c.MediaDir, EventDir: eventDir, Version: version}
 	deps.SiteDir = filepath.Join(c.DataDir, "site")
+	deps.CallDir = filepath.Join(c.DataDir, "calls")
+	deps.Python = &pybox.Box{Dir: filepath.Join(c.DataDir, "python")}
 	setDebug := func(on bool) {
 		if on {
 			logLevel.Set(min(slog.LevelDebug, c.LogLevel))
@@ -372,6 +375,7 @@ func run(ctx context.Context, c config, log *slog.Logger) error {
 	a.SetPictures(&pictures.Store{DB: st.DB(), EventDir: eventDir, ObjectDir: filepath.Join(c.DataDir, "ai-objects"),
 		PlateDir: filepath.Join(c.DataDir, "ai-plates"), ViolationDir: filepath.Join(c.DataDir, "violations"), ScanDir: filepath.Join(c.DataDir, "ai-scan")})
 	defer a.StartFlows(ctx, nil)()
+	defer a.StartMCP(ctx)()
 	if c.AI != "off" {
 		bin := c.AI
 		if bin == "" {
@@ -570,9 +574,8 @@ func machineName() string {
 }
 
 // backupSecrets returns the vault entries a restored database needs: the
-// device logins, the notification tokens and the key of the installer's site
-// book. The Hub identity stays with
-// the computer, and the audit anchor follows the restored log.
+// device logins, the tokens and sign-ins messages are sent with, and the key
+// of the installer's site book. The Hub identity stays with the computer, and the audit anchor follows the restored log.
 func backupSecrets(st *store.SQLite, v vault.Vault) func(context.Context) (map[string][]byte, error) {
 	return func(ctx context.Context) (map[string][]byte, error) {
 		out := map[string][]byte{}
@@ -580,7 +583,7 @@ func backupSecrets(st *store.SQLite, v vault.Vault) func(context.Context) (map[s
 		if err != nil {
 			return nil, err
 		}
-		keys := []string{notify.VaultKey, notify.ZaloVaultKey, notify.WebhookURLKey, notify.WebhookSecretKey, people.VaultKey, store.SealKey, backup.SiteVaultKey}
+		keys := append(notify.SecretKeys(ctx, st), notify.WebhookURLKey, notify.WebhookSecretKey, people.VaultKey, store.SealKey, backup.SiteVaultKey)
 		for _, d := range ds {
 			keys = append(keys, "device/"+d.ID)
 		}

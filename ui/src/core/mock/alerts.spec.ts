@@ -30,7 +30,7 @@ describe('MockCore alert rules', () => {
     const first = mock.detect('dwh01', 2, 'person', { x: 0.3, y: 0.8 });
     expect((await c.alertsRecent(1))[0]).toMatchObject({ eventId: first!.id, result: 'no-provider' });
     // Same channel again: the cooldown only starts after a real send.
-    await c.setNotifyConfig({ zalo: { enabled: true, token: '123456:ABCDEFGHIJKLMNOP', chatIds: ['u42'] } });
+    await c.setIdentity({ provider: 'zalo', name: '', enabled: true, token: '123456:ABCDEFGHIJKLMNOP', chats: [{ id: 'u42' }] });
 
     const inside = mock.detect('dwh01', 2, 'person', { x: 0.3, y: 0.8 });
     expect(inside).toMatchObject({ kind: 'person', source: 'ai' });
@@ -69,7 +69,7 @@ describe('MockCore alert rules', () => {
 
   it('checks camera events in the camera scope', async () => {
     const c = setup();
-    await c.setNotifyConfig({ webhook: { enabled: true, url: 'https://example.test/hook' } });
+    await c.setWebhook({ enabled: true, url: 'https://example.test/hook' });
     expect((await c.getNotifyConfig()).ready).toEqual(['webhook']);
     await c.setAlertRule('dwh01', 0, 'camera', { enabled: true, kinds: ['tamper'], cooldownSec: 60 });
     const e = mock.startEvent('dwh01', 1, 'tamper', 'MockTamper');

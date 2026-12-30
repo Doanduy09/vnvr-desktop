@@ -91,6 +91,7 @@ func newEnv(t *testing.T, opts ...func(*app.Deps)) *env {
 		Drivers: reg, Scan: fakes.Scan, Streams: e.manager, Gateway: e.gateway,
 		Vault: e.vault, Store: st, Logger: log,
 		IdleTimeout: 150 * time.Millisecond,
+		CallDir:     dir + "/calls",
 		MediaDir:    dir + "/media",
 		EventDir:    dir + "/events",
 	}

@@ -35,8 +35,16 @@ const (
 	KindPersonSeen = "person.seen"
 	// KindVehiclePass: a vehicle went in or out, or stays too long (params
 	// event, plate, gate, vehicle, unknown, at).
-	KindVehiclePass      = "vehicle.pass"
-	KindScenario         = "scenario" // what a scenario of the user's says
+	KindVehiclePass = "vehicle.pass"
+	KindScenario    = "scenario" // what a scenario of the user's says
+	// KindScenarioFailed: a block of a scenario failed (params scenario, flow,
+	// block, camera, error, at, more). KindScenarioWell: it works again.
+	KindScenarioFailed = "scenario.failed"
+	KindScenarioWell   = "scenario.well"
+	// KindIdentityLost: Telegram or Zalo no longer takes an account (params name, provider).
+	KindIdentityLost = "identity.lost"
+	// KindAgent: a program with a key says something (params text, name, at).
+	KindAgent            = "agent"
 	KindUpdateAvailable  = "update.available"
 	KindUpdateInstalled  = "update.installed"
 	KindUpdateFailed     = "update.failed"

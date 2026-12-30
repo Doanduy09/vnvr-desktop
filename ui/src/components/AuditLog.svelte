@@ -37,7 +37,7 @@
   let remoteActors = $state<Array<{ id: string; name: string }>>([]);
   function noteActors(list: AuditEntry[]) {
     for (const e of list)
-      if (e.actor.kind === 'remote' && e.actor.id && !remoteActors.some((a) => a.id === e.actor.id))
+      if ((e.actor.kind === 'remote' || e.actor.kind === 'agent') && e.actor.id && !remoteActors.some((a) => a.id === e.actor.id))
         remoteActors = [...remoteActors, { id: e.actor.id, name: e.actor.name || e.actor.id }];
   }
 

@@ -21,6 +21,7 @@
   import type { AICloud, AICloudCheck, AICloudCheckState, AIDetector } from '../core/index.ts';
   import { pruneRules, ruleProblems } from '../lib/ai-rules.ts';
   import type { AIRule, AIRuleType } from '../core/index.ts';
+  import type { AISetupPart } from '../lib/ai-cams.svelte.ts';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import ScanSearch from '@lucide/svelte/icons/scan-search';
   import BellRing from '@lucide/svelte/icons/bell-ring';
@@ -31,11 +32,13 @@
     open: boolean;
     deviceId: string;
     channel: number;
+    /** What to open on; `plates` goes on to the question before plates are read. */
+    start?: AISetupPart;
     onclose: () => void;
     /** After a save (the AI page refreshes its rows). */
     onsaved?: () => void;
   }
-  let { open, deviceId, channel, onclose, onsaved }: Props = $props();
+  let { open, deviceId, channel, start = 'detect', onclose, onsaved }: Props = $props();
 
   const SENS: AISensitivity[] = ['low', 'medium', 'high'];
   const COOLDOWNS = [0, 10, 30, 60, 300];
@@ -97,7 +100,8 @@
     asking = null;
     picking = false;
     pending = null;
-    tab = 'detect';
+    tab = start === 'plates' ? 'detect' : start;
+    confirmPlates = false;
     cloud = null;
     checks = [];
     core.getAISettings(deviceId, channel).then(
@@ -115,6 +119,7 @@
         droppedRules = 0;
         classes = s.classes ?? [];
         loaded = true;
+        if (start === 'plates' && !cfg.plates) confirmPlates = true;
       },
       (e) => { if (!gone) error = errorText(e); },
     );

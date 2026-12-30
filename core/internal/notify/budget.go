@@ -88,10 +88,12 @@ func (n *Notifier) stopBudgets() {
 var ruleWords = map[string]map[string]string{
 	"en": {"violation": "Violation", "held": "%d more in the last hour (alert budget)",
 		"line_cross": "Line crossed", "loiter": "Loitering", "parked": "Parked too long", "crowd": "Crowd",
+		"left_zone": "Vehicle taken out of its zone", "near_vehicle": "Somebody beside a parked vehicle", "lying": "Somebody lying down", "using_phone": "Using a phone",
 		"no_stopping": "No stopping", "no_parking": "No parking", "wrong_way": "Wrong way", "solid_line": "Solid line crossed",
 		"red_light": "Red light", "no_helmet": "No helmet", "speeding": "Speeding"},
 	"vi": {"violation": "Vi phạm", "held": "Thêm %d lần trong giờ qua (đã gộp để không gửi quá nhiều)",
 		"line_cross": "Vượt đường kẻ", "loiter": "Lảng vảng", "parked": "Đỗ quá lâu", "crowd": "Tụ tập đông người",
+		"left_zone": "Xe rời khỏi vùng", "near_vehicle": "Có người đứng sát xe", "lying": "Có người nằm", "using_phone": "Đang dùng điện thoại",
 		"no_stopping": "Dừng xe nơi cấm dừng", "no_parking": "Đỗ xe nơi cấm đỗ", "wrong_way": "Đi ngược chiều", "solid_line": "Đè vạch liền",
 		"red_light": "Vượt đèn đỏ", "no_helmet": "Không đội mũ bảo hiểm", "speeding": "Quá tốc độ"},
 }

@@ -48,7 +48,8 @@ func init() {
 		diag.report diag.debug.get diag.debug.set
 		security.report security.audit security.fix security.ack
 		notify.config.get notify.config.set notify.test notify.verify
-		notify.link.status notify.link.cancel
+		notify.link.status notify.link.cancel notify.identity.set notify.identity.remove
+		notify.signin.status notify.signin.cancel notify.threads
 		alerts.rules.list alerts.rules.set alerts.recent
 		notifications.list notifications.add notifications.markRead notifications.clear
 		audit.list audit.verify audit.export
@@ -96,13 +97,16 @@ func init() {
 		ai.people.list ai.people.add ai.people.rename ai.people.remove ai.people.face.add
 		ai.people.face.remove ai.people.seen ai.people.review ai.people.recent ai.people.learn
 		ai.people.actions.set ai.people.actions.test
-		flows.list flows.save flows.turn flows.remove flows.runs flows.try flows.speak flows.run flows.stop
+		flows.list flows.save flows.turn flows.remove flows.runs flows.try flows.speak flows.run flows.send flows.stop flows.picture flows.calls flows.calls.set
+		speech.get speech.set speech.voices
+		mcp.get mcp.key.remove python.get python.files
 	`)
 	classify(confirm, `
 		devices.exportQr
 		hub.pair.start hub.handover.start
 		backup.set backup.restore storage.pictures.clear
-		devices.password.change notify.link.start ai.detectors.addHttp
+		devices.password.change notify.link.start notify.signin.start ai.detectors.addHttp
+		speech.key.set mcp.set mcp.key.add python.agree python.install python.try python.repo
 		ai.cloud.service.set ai.cloud.checks.set ai.cloud.checks.test
 		hub.clients.update hub.cloud.login handover.receive.apply
 		site.store.backup site.store.restore
@@ -122,7 +126,8 @@ func init() {
 // when a call would send stored passwords, pictures or alerts somewhere new.
 var byHandler = map[string]bool{
 	"devices.update": true, "installer.bulkAdd": true,
-	"notify.config.set": true, "ai.gates.set": true,
+	"notify.config.set": true, "notify.identity.set": true, "ai.gates.set": true,
+	"flows.save": true, "flows.turn": true, "flows.run": true, "flows.send": true,
 }
 
 // confirmable reports whether the password can be typed for method.

@@ -3,12 +3,10 @@
 import type { Flow, FlowCam, FlowCfg, FlowNode, FlowNodeType, FlowRun, FlowState, FlowStep } from '../../core/types.ts';
 import { app } from '../app.svelte.ts';
 import { errorText } from '../errors.ts';
-import { areasOf } from '../zones.ts';
+import { aiErrorText } from '../ai-text.ts';
 import { classesOf } from '../ai-models.ts';
-import { camKey, defaultsOf, noData, type FlowData } from './blocks.ts';
-import { MAX_NODES, SHAPES, insertInto, newId, nodeOf, prune, startOf, type Spot } from './graph.ts';
-
-export const CHAT_NAMES = 'ui.chatNames';
+import { camKey, defaultsOf, noData, onlyAccount, type FlowData } from './blocks.ts';
+import { MAX_NODES, SHAPES, insertInto, newId, nodeOf, prune, sourceOf, startOf, type Spot } from './graph.ts';
 
 /** A run started from the editor, as it goes. */
 export interface Live {
@@ -54,6 +52,24 @@ class Flows {
   /** The AI of the cameras of the scenario, by camKey. */
   ai = $state.raw<Record<string, CamAI>>({});
 
+  /** What blocks last got from outside, by block, to choose values from. Until VNVR is closed. */
+  private samples = $state.raw<Record<string, string>>({});
+  sample(id: string, text: string): void {
+    if (this.samples[id] !== text) this.samples = { ...this.samples, [id]: text };
+  }
+  sampleOf(id: string): string {
+    return this.samples[id] ?? '';
+  }
+  /** What the block before id gave last; source is that block. */
+  sampleFor(id: string, kind: 'reply' | 'data'): { source?: string; text: string } {
+    const source = this.flow ? sourceOf(this.flow, id, kind) : undefined;
+    return { source, text: source ? this.sampleOf(source) : '' };
+  }
+  /** Keeps what the steps of a run, the newest first, got; over: also in place of what is known. */
+  learn(steps: readonly FlowStep[], over: boolean): void {
+    for (const s of steps) if (s.data?.body && (over || !this.samples[s.node])) this.sample(s.node, s.data.body);
+  }
+
   readonly dirty = $derived(!!this.flow && this.key() !== this.saved);
 
   private key(): string {
@@ -80,15 +96,9 @@ class Flows {
     const core = app.core;
     if (!core) return;
     const no = () => null;
-    const [det, cloud, people, fleet, notify, names] = await Promise.all([
-      core.aiDetectors().catch(no), core.aiCloud().catch(no), core.people().catch(no), core.fleet().catch(no), core.getNotifyConfig().catch(no), core.getSetting(CHAT_NAMES).catch(no),
+    const [det, cloud, people, fleet, notify, speech] = await Promise.all([
+      core.aiDetectors().catch(no), core.aiCloud().catch(no), core.people().catch(no), core.fleet().catch(no), core.getNotifyConfig().catch(no), core.speech().catch(no),
     ]);
-    let chatNames: Record<string, string> = {};
-    try {
-      chatNames = JSON.parse(names || '{}');
-    } catch {
-      // Names are only a help.
-    }
     this.data = {
       ...this.data,
       devices: app.devices.filter((d) => !d.remote),
@@ -97,10 +107,19 @@ class Flows {
       services: cloud?.services ?? [],
       people: (people?.people ?? []).map((p) => ({ id: p.id, name: p.name })),
       groups: [...new Set((fleet?.vehicles ?? []).map((v) => v.group ?? '').filter(Boolean))].sort(),
-      zalo: notify?.zalo.hasToken ? notify.zalo.chatIds : [],
-      tele: notify?.telegram.hasToken ? notify.telegram.chatIds : [],
-      chatNames,
+      identities: notify?.identities ?? [],
+      speech,
     };
+    void this.loadVoices();
+  }
+
+  /** The voices of the services there is a key for. */
+  async loadVoices(speech = this.data.speech): Promise<void> {
+    const core = app.core;
+    if (!core || !speech) return;
+    this.data = { ...this.data, speech };
+    const l = await Promise.all((['azure', 'google'] as const).map((s) => ((s === 'azure' ? speech.hasAzure : speech.hasGoogle) ? core.speechVoices(s).catch(() => []) : [])));
+    this.data = { ...this.data, voices: l.flat() };
   }
 
   /** The AI and the areas of the cameras of the scenario. */
@@ -113,7 +132,7 @@ class Flows {
       const s = l[i];
       if (!s) return;
       const { config } = s, all = this.data.detectors.length ? classesOf(config.models ?? [], this.data.active, this.data.detectors) : (s.classes ?? []);
-      zones[camKey(c)] = areasOf(config.zones);
+      zones[camKey(c)] = [...config.zones];
       ai[camKey(c)] = { enabled: s.enabled, finds: [...(config.kinds.length ? config.kinds : all)] };
     });
     this.data = { ...this.data, zones };
@@ -132,7 +151,7 @@ class Flows {
     return ++this.turn;
   }
   /** Runs what is on the drawing once, for real. */
-  async run(event: string, cam: FlowCam | undefined, plate: string, accept: boolean): Promise<void> {
+  async run(event: string, cam: FlowCam | undefined, plate: string, accept: boolean, assume: boolean, data = ''): Promise<void> {
     const core = app.core, f = this.flow;
     if (!core || !f) return;
     const me = this.begin('real'), id = f.id || 'new', at = Date.now();
@@ -143,6 +162,7 @@ class Flows {
       let { now } = this.live;
       if (p.step) {
         this.steps = [...(this.steps ?? []), p.step];
+        this.learn([p.step], true);
         now = now.filter((x) => x !== p.node);
       } else if (p.node) now = [...now, p.node];
       this.live = { ...this.live, run: p.run, now, ms: Date.now() - at };
@@ -151,12 +171,12 @@ class Flows {
       this.live = { ...this.live, now: [], state: !p.done ? 'stopped' : this.steps?.some((s) => s.error) ? 'failed' : 'ok' };
     });
     try {
-      const run = await core.runFlow($state.snapshot({ ...f, name: f.name.trim() || 'Test' }) as Flow, event, cam, plate, accept);
+      const run = await core.runFlow($state.snapshot({ ...f, name: f.name.trim() || 'Test' }) as Flow, event, cam, plate, accept, assume, data);
       if (this.turn === me && this.live && !this.live.run) this.live = { ...this.live, run };
       else if (this.turn !== me) void core.stopFlow(run).catch(() => {});
     } catch (e) {
       off();
-      if (this.turn === me && this.live) this.live = { ...this.live, state: 'failed', error: errorText(e) };
+      if (this.turn === me && this.live) this.live = { ...this.live, state: 'failed', error: aiErrorText(e) };
     }
   }
   /** Shows the way of a run block by block; nothing is done. */
@@ -180,14 +200,6 @@ class Flows {
     this.live = { ...l, now: [], state: 'stopped' };
   }
 
-  async nameChat(id: string, name: string): Promise<void> {
-    const chatNames = { ...this.data.chatNames };
-    if (name.trim()) chatNames[id] = name.trim().slice(0, 40);
-    else delete chatNames[id];
-    this.data = { ...this.data, chatNames };
-    await app.core?.setSetting(CHAT_NAMES, JSON.stringify(chatNames));
-  }
-
   // ---- the editor ----
 
   open(f: Flow, tidyFirst = false): void {
@@ -195,11 +207,40 @@ class Flows {
     this.flow = structuredClone($state.snapshot({ id, name, icon, on, nodes, edges })) as Flow;
     this.saved = id ? this.key() : '';
     this.past = this.future = [];
+    this.samples = {};
     this.sel = this.wire = null;
     this.tab = 'block';
     this.auto = tidyFirst || nodes.every((n) => !n.x && !n.y);
     this.clearRun();
     void this.loadZones();
+    // What came back in past runs can be chosen from at once.
+    if (id && nodes.some((n) => n.type === 'http' || n.type === 'python' || n.type === 'call')) void app.core?.flowRuns(id).then((l) => this.flow?.id === id && l.forEach((r) => this.learn(r.steps, false)), () => {});
+  }
+  /**
+   * Opens a scenario on its past runs, with one of them shown when it is still kept.
+   * What is being edited and not saved is never replaced.
+   */
+  async openRun(id: string, run?: number): Promise<void> {
+    const core = app.core;
+    if (!core || !id || (this.dirty && this.flow?.id !== id)) return;
+    await Promise.all([this.load(), this.data.devices.length ? null : this.loadData()]);
+    if (this.flow?.id !== id) {
+      const f = this.list.find((x) => x.id === id);
+      if (!f) return;
+      this.open(f);
+    }
+    const past = (await core.flowRuns(id).catch(() => [])).find((r) => r.id === run);
+    if (this.flow?.id !== id) return;
+    this.clearRun();
+    this.sel = this.wire = null;
+    this.tab = 'runs';
+    if (past) this.show(past);
+  }
+  /** A past run on the drawing. */
+  show(r: FlowRun): void {
+    this.learn(r.steps, false);
+    this.steps = r.steps;
+    this.runId = r.id;
   }
   close(): void {
     this.flow = null;
@@ -269,6 +310,8 @@ class Flows {
     const full = { ...defaultsOf(type), ...cfg };
     const d = this.data;
     if (type === 'ask' && !full.service) full.service = (d.services.find((s) => s.kind !== 'gvision') ?? d.services[0])?.id ?? '';
+    full.identity ??= onlyAccount(type, d);
+    if (!full.identity) delete full.identity;
     const n: FlowNode = { id: newId(), type, x: 0, y: 0, cfg: full, ...('at' in where ? where.at : {}) };
     f.nodes.push(n);
     if ('edge' in where) insertInto(f, where.edge, n);
@@ -302,10 +345,11 @@ class Flows {
     this.typing = '';
   }
 
-  /** Templates leave the AI provider open: the first one that answers questions is filled in. */
+  /** Templates and files leave the AI provider and the account open: the first one that answers questions, and the only account, are filled in. */
   fill(f: Flow): Flow {
     const s = (this.data.services.find((x) => x.kind !== 'gvision') ?? this.data.services[0])?.id ?? '';
     for (const n of f.nodes) if (n.type === 'ask' && !n.cfg.service) n.cfg.service = s;
+    for (const n of f.nodes) if (!n.cfg.identity && onlyAccount(n.type, this.data)) n.cfg.identity = onlyAccount(n.type, this.data);
     const cams = this.data.devices.flatMap((d) => d.channels.map((c) => ({ device: d.id, channel: c.index })));
     if (cams.length === 1) startOf(f).cfg.cams = cams;
     return f;

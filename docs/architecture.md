@@ -21,6 +21,7 @@ vnvr-desktop/
 │   │   ├── recorder/      recording on this computer
 │   │   ├── ai/            detection, plates, faces, counting and rules (ONNX Runtime)
 │   │   ├── flows/         scenarios: event, checks, actions (docs/reference/scenarios.md)
+│   │   ├── mcp/           agents and smart homes: the protocol (docs/reference/mcp.md)
 │   │   ├── security/      device security check
 │   │   ├── installer/     customers, projects, handover packages
 │   │   └── …              alerts, notify, audit, backup, store and others

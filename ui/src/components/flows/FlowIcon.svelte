@@ -18,7 +18,11 @@
   .fi--sm { width: 28px; height: 28px; border-radius: var(--radius-md); }
   .fi--sm :global(svg) { width: 16px; height: 16px; }
   .fi--round { border-radius: 50%; }
-  .fi--teal { background: var(--tone-teal); }
+  /* A logo keeps its own colours and shape and fills the tile; the fine edge
+     keeps a white one visible on a white page. */
+  .fi--logo { filter: drop-shadow(0 0 1px var(--line-200)); }
+  .fi--logo :global(svg), .fi--logo.fi--sm :global(svg) { width: 100%; height: 100%; }
+  .fi--brand { background: var(--brand-gradient); }
   .fi--indigo { background: var(--tone-indigo); }
   .fi--amber { background: var(--tone-amber); color: #1c1400; }
   .fi--violet { background: var(--tone-violet); }

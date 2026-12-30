@@ -66,12 +66,17 @@ Playback in the webview: MSE over `mseUrl?token=…` (go2rtc `/api/ws` protocol)
 | `alerts.rules.list` | → `{rules: [{deviceId, channel, rule: {camera?, ai?}}]}`; channel 0 is the device default |
 | `alerts.rules.set` | `{deviceId, channel, scope: "camera"\|"ai", part\|null}` → `{rules}` |
 | `alerts.recent` | `{limit?}` → the last 50 checks: `sent`, `no-rule`, `rule-off`, `kind`, `zone`, `schedule`, `stale`, `cooldown`, `no-provider`, `quiet` |
-| `notify.config.get` | → `{telegram, zalo, webhook, ready}`; tokens and URLs are never returned |
-| `notify.config.set` | `{telegram?, zalo?: {enabled, token?, chatIds, quietStart?, quietEnd?}, webhook?: {enabled, url?, secret?, quietStart?, quietEnd?}}`. Absent secret: keep; `""`: delete. ≤ 10 chats; URL ≤ 2048; secret 8–256; times `HH:MM` |
-| `notify.test` | `{provider?}` → `{sent}` |
-| `notify.verify` | `{provider: "telegram"\|"zalo", token?}` → `{botId, botName}` |
-| `notify.link.start` | `{provider, token?, removeWebhook?}` → link state with a 6-digit `code`, valid 10 min |
-| `notify.link.status` / `cancel` | `{provider}` |
+| `notify.config.get` | → `{identities: NotifyIdentity[], webhook, ready}`; tokens, sign-ins and URLs are never returned. `ready`: ids that are on and can send |
+| `notify.config.set` | `{webhook?: {enabled, url?, secret?, quietStart?, quietEnd?}}`. Absent secret: keep; `""`: delete. URL ≤ 2048; secret 8–256; times `HH:MM` |
+| `notify.identity.set` | `{id?, provider?, name, enabled, chats: [{id, name?}], quietStart?, quietEnd?, token?}` → `NotifyIdentity`. No `id`: adds a bot (`telegram`, `zalo`; `token` required). A token is checked with the provider before it is saved; absent: keep. ≤ 10 chats |
+| `notify.identity.remove` | `{id, accept?}`. `1200` without `accept` while scenarios use it (`usedBy`). Removes the token or sign-in too |
+| `notify.test` | `{id}` (an identity, or `webhook`) → `{sent}` |
+| `notify.verify` | `{provider: "telegram"\|"zalo", token}` → `{botId, botName}`; saves nothing |
+| `notify.link.start` | `{id, removeWebhook?}` → link state with a 6-digit `code`, valid 10 min; the chat that sends it is added |
+| `notify.link.status` / `cancel` | `{id}` |
+| `notify.signin.start` | Zalo Chat: `{id?, enabled, accept}` → sign-in state. `accept: true`: the user was told of the risk, else `1200`. `id`: sign the same account in again |
+| `notify.signin.status` / `cancel` | → `{state, qr?, name?, id?, error?}`; `state`: `starting`, `qr` (`qr`: PNG, base64), `scanned`, `done` (`id`), `expired`, `declined`, `other` (not the account of `id`), `failed`, `stopped`. One sign-in at a time |
+| `notify.threads` | `{id}` → `{items: [{id, name}]}`: friends (`user:…`) and groups (`group:…`) of a Zalo Chat account |
 | `notifications.list` | `{limit?}` (100, max 200) → `{items, unread}` |
 | `notifications.add` | `{kind, level: "info"\|"ok"\|"warn"\|"error", params?, link?, key?}` → `{item}` |
 | `notifications.markRead` / `clear` | `{ids?}` / — → `{unread}` |
@@ -275,14 +280,19 @@ HubCloud = {
 
 `devices.changed`, `devices.follow`, `stream.state {trackId, state: "playing"|"reconnecting"|"offline"|"closed", reason?}`, `events.new {event}` (again with the same id when it ends), `ai.status`, `ai.download`, `ai.result`, `ai.scan.progress` (≤ 1/s per job), `ai.tracks`, `ai.gates.changed`, `ai.lab.progress`, `tools.speed`, `security.changed`, `security.alert`, `installer.changed`, `installer.bulk`, `audit.new`, `backup.status`, `backup.signInFailed {kind, error}`, `notification`, `notifications.changed`, `handover.receive.changed`, `hub.changed`, `hub.clients.changed`, `hub.sessions.changed`, `hub.cloud.changed`.
 
+Accounts messages are sent from: any number of `telegram` (bot), `zalo` (Zalo Bot) and `zalochat` (a personal Zalo account, through the unofficial library zca-js), and one webhook. Alerts go to every account that is on; scenarios name theirs. Settings key `notify.identities`; the token or sign-in is only in the vault (`notify/<id>/token`). The single bots of older versions (`notify.telegram`, `notify.zalo`) are taken over and keep the ids `telegram` and `zalo`. Zalo Chat runs zca-js inside the core (goja), may reach only https hosts of `zalo.me`, `zaloapp.com`, `zadn.vn`, `zdn.vn`, and only sends. When a token or sign-in is no longer accepted, `state` becomes `lost` and one notification (`identity.lost`) says so.
+
 Device events: one connection per device that supports them (Dahua `eventManager.cgi`, Hikvision `alertStream`); reconnect 1 s doubling to 1 min, 15 min after a refused login.
 
 ## Data types
 
 ```ts
-interface TelegramConfig {   // also the Zalo provider
-  enabled: boolean; hasToken: boolean; tokenMasked?: string;
-  chatIds: string[]; quietStart?: string; quietEnd?: string;
+interface NotifyChat { id: string; name?: string }
+interface NotifyIdentity {
+  id: string; provider: 'telegram' | 'zalo' | 'zalochat'; name: string; enabled: boolean;
+  chats: NotifyChat[]; quietStart?: string; quietEnd?: string;
+  account?: string; tokenMasked?: string;  // the bot's or Zalo account's name
+  state: 'ok' | 'chats' | 'token' | 'lost'; usedBy: string[];  // scenarios
 }
 interface WebhookConfig {
   enabled: boolean; hasUrl: boolean; urlMasked?: string; hasSecret: boolean;

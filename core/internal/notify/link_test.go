@@ -30,47 +30,54 @@ func waitLink(t *testing.T, n *notify.Notifier, id, want string) notify.LinkStat
 func TestVerify(t *testing.T) {
 	e := newEnv(t, nil)
 	ctx := context.Background()
-	if _, err := e.n.Verify(ctx, notify.Telegram, nil); !errors.Is(err, notify.ErrNoToken) {
-		t.Fatalf("nothing saved: %v", err)
-	}
-	tok := token
-	info, err := e.n.Verify(ctx, notify.Telegram, &tok)
+	info, err := e.n.Verify(ctx, notify.Telegram, " "+token)
 	if err != nil || info.ID != "4242" || info.Name != "VNVR Test (@vnvr_test_bot)" {
 		t.Fatalf("verify %+v %v", info, err)
 	}
-	wrong := "123:wrongwrongwrongwrongwrong"
-	if _, err := e.n.Verify(ctx, notify.Telegram, &wrong); !errors.Is(err, notify.ErrBadToken) {
+	if _, err := e.n.Verify(ctx, notify.Telegram, "123:wrongwrongwrongwrongwrong"); !errors.Is(err, notify.ErrBadToken) {
 		t.Fatalf("wrong token: %v", err)
 	}
-	if _, m := e.n.Config(ctx); m != "" {
+	if _, err := e.n.Verify(ctx, notify.ZaloChat, token); !errors.Is(err, notify.ErrUnknownProvider) {
+		t.Fatalf("not a bot: %v", err)
+	}
+	if l := e.n.Identities(ctx); len(l) != 0 {
 		t.Fatal("verify saved the token")
 	}
+}
+
+func addBot(t *testing.T, n *notify.Notifier, provider, name, tok string) notify.Identity {
+	t.Helper()
+	i, err := n.SetIdentity(context.Background(), notify.Identity{Provider: provider, Name: name, Enabled: true}, &tok)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return i
 }
 
 func TestLinkTelegramChat(t *testing.T) {
 	e := newEnv(t, nil)
 	ctx := context.Background()
 	e.api.Push("1001", "Old", "a message from before the code") // skipped
-	tok := token
-	st, err := e.n.StartLink(ctx, notify.Telegram, &tok, false)
+	id := addBot(t, e.n, notify.Telegram, "", token).ID
+	st, err := e.n.StartLink(ctx, id, false)
 	if err != nil || st.State != notify.LinkWaiting || len(st.Code) != 6 || st.BotName == "" {
 		t.Fatalf("start %+v %v", st, err)
 	}
 	e.api.Push("-100200", "Family", "hello")
 	e.api.Push("-100200", "Family", "code "+st.Code)
-	done := waitLink(t, e.n, notify.Telegram, notify.LinkLinked)
+	done := waitLink(t, e.n, id, notify.LinkLinked)
 	if done.ChatID != "-100200" || done.ChatName != "Family" || done.Code != "" {
 		t.Fatalf("linked %+v", done)
 	}
-	c, masked := e.n.Config(ctx)
-	if !c.Enabled || !slices.Equal(c.ChatIDs, []string{"-100200"}) || masked == "" {
-		t.Fatalf("saved %+v %q", c, masked)
+	i, _ := e.n.Identity(ctx, id)
+	if !i.Enabled || !slices.Equal(i.Chats, []notify.Chat{{ID: "-100200", Name: "Family"}}) {
+		t.Fatalf("saved %+v", i)
 	}
 	m := waitMsgs(t, e.api, 1)
 	if m[0].ChatID != "-100200" || !strings.Contains(m[0].Text, "VNVR") {
 		t.Fatalf("confirmation %+v", m)
 	}
-	if !slices.Equal(e.n.Ready(ctx), []string{notify.Telegram}) {
+	if !slices.Equal(e.n.Ready(ctx), []string{id}) {
 		t.Fatal("not ready after linking")
 	}
 }
@@ -82,39 +89,32 @@ func TestLinkZaloWebhookAndCancel(t *testing.T) {
 	t.Cleanup(zapi.Close)
 	e := newEnv(t, func(o *notify.Options) { o.ZaloURL = zapi.URL(); o.LinkPoll = 50 * time.Millisecond })
 	ctx := context.Background()
-	z := zaloToken
-	if _, err := e.n.StartLink(ctx, notify.Zalo, &z, false); !errors.Is(err, notify.ErrWebhookSet) {
+	id := addBot(t, e.n, notify.Zalo, "", zaloToken).ID
+	if _, err := e.n.StartLink(ctx, id, false); !errors.Is(err, notify.ErrWebhookSet) {
 		t.Fatalf("webhook: %v", err)
 	}
-	st, err := e.n.StartLink(ctx, notify.Zalo, &z, true)
+	st, err := e.n.StartLink(ctx, id, true)
 	if err != nil || st.BotName != "Bot VNVR Test" {
 		t.Fatalf("start %+v %v", st, err)
 	}
 	// Cancel, then start again: the old code no longer links.
-	e.n.CancelLink(notify.Zalo)
-	if e.n.LinkStatus(notify.Zalo).State != notify.LinkStopped {
+	e.n.CancelLink(id)
+	if e.n.LinkStatus(id).State != notify.LinkStopped {
 		t.Fatal("not stopped")
 	}
-	st2, err := e.n.StartLink(ctx, notify.Zalo, nil, false)
-	if !errors.Is(err, notify.ErrNoToken) {
-		t.Fatalf("token was saved before linking: %+v %v", st2, err)
-	}
-	st2, err = e.n.StartLink(ctx, notify.Zalo, &z, false)
+	st2, err := e.n.StartLink(ctx, id, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	zapi.Push("6ede9afa66b88fe6d6a9", "Ted", st.Code+"x")
 	time.Sleep(150 * time.Millisecond)
-	if e.n.LinkStatus(notify.Zalo).State != notify.LinkWaiting {
+	if e.n.LinkStatus(id).State != notify.LinkWaiting {
 		t.Fatal("old code linked")
 	}
 	zapi.Push("6ede9afa66b88fe6d6a9", "Ted", st2.Code)
-	done := waitLink(t, e.n, notify.Zalo, notify.LinkLinked)
+	done := waitLink(t, e.n, id, notify.LinkLinked)
 	if done.ChatID != "6ede9afa66b88fe6d6a9" || done.ChatName != "Ted" {
 		t.Fatalf("linked %+v", done)
-	}
-	if c, _ := e.n.ZaloConfig(ctx); !c.Enabled || len(c.ChatIDs) != 1 {
-		t.Fatalf("saved %+v", c)
 	}
 }
 
@@ -124,9 +124,9 @@ func TestLinkExpires(t *testing.T) {
 		o.Now = func() time.Time { return now.Add(-notify.LinkTTL + 100*time.Millisecond) }
 		o.LinkPoll = 30 * time.Millisecond
 	})
-	tok := token
-	if _, err := e.n.StartLink(context.Background(), notify.Telegram, &tok, false); err != nil {
+	id := addBot(t, e.n, notify.Telegram, "", token).ID
+	if _, err := e.n.StartLink(context.Background(), id, false); err != nil {
 		t.Fatal(err)
 	}
-	waitLink(t, e.n, notify.Telegram, notify.LinkExpired)
+	waitLink(t, e.n, id, notify.LinkExpired)
 }

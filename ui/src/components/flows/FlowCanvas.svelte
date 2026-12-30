@@ -8,7 +8,7 @@
   import { toast } from '../../lib/toast.svelte.ts';
   import { flows } from '../../lib/flows/flows.svelte.ts';
   import {
-    SHAPES, along, closeBranches, connect, curve, edgeAt, insertInto, isFirst, nextSpot, nodeOf, pathD, portPos, portsOf, problems, ranEdges, removeNode, route, spread, startOf, tidy, widthOf,
+    SHAPES, along, closeBranches, connect, curve, edgeAt, insertInto, isFirst, nextSpot, nodeOf, outsideHours, pathD, portPos, portsOf, problems, ranEdges, removeNode, route, spread, startOf, tidy, widthOf,
     type Curve, type Point, type Spot,
   } from '../../lib/flows/graph.ts';
   import { camKey, detailOf, iconOf, portText, titleOf, toneOf } from '../../lib/flows/blocks.ts';
@@ -58,9 +58,18 @@
     const n = live.now.length ? nodeOf(f, live.now[0]!) : undefined, count = flows.steps?.length ?? 0;
     if (live.state === 'running') return n ? t('Running: {name}', { name: titleOf(n, isFirst(f, n.id), d) }) : t('Starting…');
     if (live.state === 'stopped') return live.kind === 'sim' ? t('Stopped') : t('Stopped. What was already done stays done.');
+    // It ended at the first block: say why instead of counting.
+    if (flows.steps?.length === 1 && flows.steps[0]!.error) return t(flows.steps[0]!.error);
     if (live.kind === 'sim') return t('Simulation finished: {count, plural, one {# block} other {# blocks}}. Nothing was sent or played.', { count });
     const bad = flows.steps?.filter((s) => s.error).length ?? 0;
     return bad ? t('Finished, but {count, plural, one {# block failed} other {# blocks failed}}.', { count: bad }) : t('Finished: {count, plural, one {# block} other {# blocks}} ran without an error.', { count });
+  });
+
+  // Hours come and go while the drawing is open.
+  let clock = $state(new Date());
+  $effect(() => {
+    const id = setInterval(() => (clock = new Date()), 20_000);
+    return () => clearInterval(id);
   });
 
   // The block at work stays in sight.
@@ -69,8 +78,10 @@
     if (id) untrack(() => void reveal(id));
   });
 
-  // ---- the + on a wire: only while the pointer is on it ----
+  // ---- the buttons on a wire: while the pointer is on it, or it was clicked ----
   let over = $state<string | null>(null);
+  /** The wire whose remove button is pointed at. */
+  let cutting = $state<string | null>(null);
   let leave = 0;
   function enter(id: string) {
     clearTimeout(leave);
@@ -267,12 +278,15 @@
     f.edges = g.edges;
   }
 
+  function cutWire(id: string) {
+    flows.push();
+    f.edges = f.edges.filter((e) => e.id !== id);
+    over = cutting = null;
+    if (flows.wire === id) flows.wire = null;
+  }
   export function removeSel() {
-    if (flows.wire) {
-      flows.push();
-      f.edges = f.edges.filter((e) => e.id !== flows.wire);
-      flows.wire = null;
-    } else if (flows.sel && nodeOf(f, flows.sel)?.type !== 'start') {
+    if (flows.wire) cutWire(flows.wire);
+    else if (flows.sel && nodeOf(f, flows.sel)?.type !== 'start') {
       flows.push();
       removeNode(f, flows.sel);
       flows.sel = null;
@@ -309,11 +323,11 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="cv" bind:this={cv} onpointerdown={down} style:background-size="{24 * view.z}px {24 * view.z}px" style:background-position="{view.x}px {view.y}px">
-  <div class="world" style:transform="translate({view.x}px, {view.y}px) scale({view.z})">
+  <div class="world" style:transform="translate({view.x}px, {view.y}px) scale({view.z})" style:--grow={Math.min(1.5, Math.max(1, 1 / view.z))}>
     <svg class="wires" aria-hidden="true">
       {#each wires as { e, cs } (e.id)}
         {@const p = cs.map(pathD).join(' ')}
-        <g class="w" class:w--sel={flows.wire === e.id} class:w--hot={hot === e.id} class:w--ran={ran?.has(e.id)} class:w--off={ran && !ran.has(e.id)} class:w--now={ran?.has(e.id) && now.has(e.to)} data-edge={e.id} onpointerenter={() => enter(e.id)} onpointerleave={left}>
+        <g class="w" class:w--over={over === e.id} class:w--sel={flows.wire === e.id} class:w--cut={cutting === e.id} class:w--hot={hot === e.id} class:w--ran={ran?.has(e.id)} class:w--off={ran && !ran.has(e.id)} class:w--now={ran?.has(e.id) && now.has(e.to)} data-edge={e.id} onpointerenter={() => enter(e.id)} onpointerleave={left}>
           <path class="w__hit" d={p} /><path class="w__line" d={p} />
         </g>
       {/each}
@@ -328,13 +342,17 @@
         data-node={n.id} role="button" tabindex="0" aria-label={titleOf(n, first, d)} aria-pressed={flows.sel === n.id}
         style:width="{widthOf(n)}px" style:transform="translate({n.x - widthOf(n) / 2}px, {n.y}px)" bind:offsetHeight={heights[n.id]}>
         {#if n.type !== 'start'}<i class="node__in"></i>{/if}
-        <FlowIcon icon={iconOf(n)} tone={toneOf(n.type)} round={n.type === 'start' || n.type === 'end'} small={n.type === 'end'} />
+        <FlowIcon icon={iconOf(n)} tone={toneOf(n.type)} round={n.type === 'end'} small={n.type === 'end'} />
         <span class="node__text"><b>{titleOf(n, first, d)}</b>{#if n.off}<span>{first ? t('Off: does not start it') : t('Off: passed over')}</span>{:else if detail}<span>{detail}</span>{/if}
-          {#if n.type === 'start' && asleep && needsAI}<span class="node__note">{t('{count, plural, one {AI is off on # camera} other {AI is off on # cameras}}', { count: asleep })}</span>{/if}</span>
+          {#if n.type === 'start' && asleep && needsAI}<span class="node__note">{t('{count, plural, one {AI is off on # camera} other {AI is off on # cameras}}', { count: asleep })}</span>{/if}
+          {#if n.type === 'start' && outsideHours(n.cfg, clock)}<span class="node__note">{t('Outside these hours now: it does not start by itself')}</span>{/if}</span>
         {#if now.has(n.id) || (s && !s.skip)}<span class="node__state">{#if now.has(n.id)}<LoaderCircle class="node__now app-spin" />{:else if s?.error}<CircleX class="node__err" />{:else}<CircleCheck class="node__ok" />{/if}</span>
         {:else if bad.has(n.id)}<TriangleAlert class="node__warn" />{/if}
         {#if n.type !== 'start' && n.type !== 'end'}
-          <span class="node__use" class:node__use--off={n.off} role="img" aria-label={n.off ? t('Block is off') : t('Block is on')} title={n.off ? t('Block is off') : t('Block is on')}>{#if n.off}<PowerOff />{:else}<Power />{/if}</span>
+          <button type="button" class="node__use" class:node__use--off={n.off} data-tool role="switch" aria-checked={!n.off} aria-label={t('Use this block')} title={n.off ? t('Block is off. Click to turn it on') : t('Block is on. Click to turn it off')} onclick={() => flows.flip(n.id)}>{#if n.off}<PowerOff />{:else}<Power />{/if}</button>
+        {/if}
+        {#if flows.sel === n.id && n.type !== 'start'}
+          <button type="button" class="plus plus--del node__del" data-tool onclick={removeSel} aria-label={t('Remove this block')} title={t('Remove this block')}><Trash /></button>
         {/if}
         {#each ps as p, i (p)}
           <button type="button" class="port" data-port={p} style:left="{((i + 0.5) / ps.length) * 100}%" tabindex="-1" aria-label={portText(n, p) ? t('Join from “{port}”', { port: portText(n, p) }) : t('Join to another block')}></button>
@@ -354,12 +372,11 @@
     {/each}
     {#each wires as { e, cs } (e.id)}
       {@const m = along(cs, cs.length === 1 && portsOf(f, nodeOf(f, e.from)!).length > 1 ? 0.66 : 0.5)}
-      {#if flows.wire === e.id}
-        <button type="button" class="plus plus--del" data-tool onclick={removeSel} style:left="{m.x + (e.from === startOf(f).id ? 0 : 16)}px" style:top="{m.y}px" aria-label={t('Remove this wire')}><Trash /></button>
-      {/if}
-      {#if e.from !== startOf(f).id}
-        <button type="button" class="plus plus--mid" class:plus--show={over === e.id || flows.wire === e.id} data-tool onpointerenter={() => enter(e.id)} onpointerleave={left} onclick={() => onpicker({ edge: e.id })} style:left="{m.x - (flows.wire === e.id ? 16 : 0)}px" style:top="{m.y}px" aria-label={t('Put a block in here')}><Plus /></button>
-      {/if}
+      {@const add = e.from !== startOf(f).id}
+      <div class="wtools" class:wtools--show={over === e.id || flows.wire === e.id} data-tool role="group" aria-label={t('Wire')} onpointerenter={() => enter(e.id)} onpointerleave={left} style:left="{m.x}px" style:top="{m.y}px">
+        {#if add}<button type="button" class="plus plus--mid" onclick={() => onpicker({ edge: e.id })} aria-label={t('Put a block in here')} title={t('Put a block in here')}><Plus /></button>{/if}
+        <button type="button" class="plus plus--del" onpointerenter={() => (cutting = e.id)} onpointerleave={() => (cutting = null)} onclick={() => cutWire(e.id)} aria-label={t('Remove this wire')} title={t('Remove this wire')}><Trash /></button>
+      </div>
     {/each}
   </div>
   {#if live}
@@ -391,28 +408,42 @@
   .w path, .w__temp { fill: none; }
   .w__line { stroke: var(--ink-subtle); stroke-width: 2; }
   .w__hit { stroke: transparent; stroke-width: 18; pointer-events: stroke; cursor: pointer; }
-  .w:hover .w__line { stroke: var(--ink); }
+  .w:hover .w__line, .w--over .w__line { stroke: var(--ink); }
   .w--off .w__line { opacity: .35; }
   .w--ran .w__line { stroke: var(--ok); stroke-width: 3.5; }
-  .w--sel .w__line { stroke: var(--danger); stroke-width: 3; }
+  .w--sel .w__line { stroke: var(--brand); stroke-width: 3; }
   .w--hot .w__line { stroke: var(--brand); stroke-width: 5; }
+  .w--cut .w__line { stroke: var(--danger); stroke-width: 3; opacity: 1; }
   .w__temp { stroke: var(--brand); stroke-width: 3; stroke-dasharray: 6 5; }
 
   .node { box-sizing: border-box; position: absolute; left: 0; top: 0; min-height: 60px; display: flex; align-items: center; gap: 12px; padding: 12px; background: var(--bg-100); border: 1.5px solid var(--line-200); border-radius: 12px; cursor: pointer; transition: opacity .2s; }
   .node:hover { border-color: var(--ink-muted); }
   .node:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
   .node--end { min-height: 44px; padding: 5px 16px 5px 8px; border-radius: 99px; }
-  .node--start { border-radius: 30px 30px 12px 12px; border-color: var(--tone-teal); }
+  /* Where it begins: the logo's colours as its border, and its gradient inside as a tint light enough to read on. */
+  .node--start, .node--start:hover {
+    border: 2px solid transparent;
+    background:
+      linear-gradient(120deg, color-mix(in srgb, #6366f1 20%, var(--bg-100)), color-mix(in srgb, #2563eb 11%, var(--bg-100)) 50%, color-mix(in srgb, #06b6d4 18%, var(--bg-100))) padding-box,
+      conic-gradient(from var(--start-turn), #6366f1, #2563eb 30%, #06b6d4 50%, #2563eb 70%, #6366f1) border-box;
+    animation: start-run 6s linear infinite;
+  }
+  /* The border's colours travel slowly round the block. Registered as an angle, or it would jump instead of turn. */
+  @property --start-turn { syntax: '<angle>'; inherits: false; initial-value: 300deg; }
+  @keyframes start-run { to { --start-turn: 660deg; } }
   .node--bad { border-color: var(--warn); }
   .node--skip { border-style: dashed; background: var(--bg-000); }
   .node--skip > :global(:first-child), .node--skip .node__text { opacity: .55; }
   .node--off { opacity: .38; }
   .node--now { border-color: var(--brand); animation: at-work 1.2s ease-in-out infinite; }
   @keyframes at-work { 50% { box-shadow: 0 0 0 6px var(--brand-soft); } }
-  .node__use { flex: none; display: flex; color: var(--ok); }
+  .node__use { flex: none; display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; margin: -4px -4px -4px 0; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ok); cursor: pointer; }
+  .node__use:hover { background: var(--bg-300); }
+  .node__use:focus-visible { outline: 2px solid var(--focus); }
   .node__use--off { color: var(--ink-muted); }
   .node__use :global(svg) { width: 16px; height: 16px; }
   .node__state { position: absolute; right: -10px; top: -11px; display: flex; border-radius: 50%; background: var(--bg-000); }
+  .node--sel:not(.node--start) .node__state { right: 20px; }
   .node .node__note { color: var(--warn); font-weight: 600; }
   .node :global(.node__now), .node :global(.node__ok) { width: 20px; height: 20px; flex: none; color: var(--brand); }
   .node :global(.node__ok) { color: var(--ok); }
@@ -448,14 +479,20 @@
   .plabel--ran { outline: 2.5px solid var(--ok); }
   .plus { box-sizing: border-box; position: absolute; width: 24px; height: 24px; margin: -12px; padding: 0; border-radius: 50%; border: 1.5px solid var(--line-200); background: var(--bg-100); color: var(--ink-muted); display: flex; align-items: center; justify-content: center; cursor: pointer; }
   .plus :global(svg) { width: 14px; height: 14px; }
-  .plus--mid { opacity: 0; pointer-events: none; transition: opacity .12s; }
-  .plus--show, .plus--mid:focus-visible { opacity: 1; pointer-events: auto; border-color: var(--brand); color: var(--brand); }
+  /* Drawn larger as the drawing gets smaller, so they stay easy to hit. */
+  .wtools { position: absolute; transform: translate(-50%, -50%) scale(var(--grow)); display: flex; align-items: center; gap: 6px; padding: 4px; opacity: 0; pointer-events: none; transition: opacity .12s; }
+  .wtools .plus { position: static; margin: 0; }
+  .wtools--show, .wtools:focus-within { opacity: 1; pointer-events: auto; z-index: 2; }
+  .plus--mid { border-color: var(--brand); color: var(--brand); }
   .plus:hover { background: var(--brand-fill); border-color: var(--brand-fill); color: var(--on-brand-fill); }
   .plus--open { width: 28px; height: 28px; margin: -14px; border-style: dashed; border-color: var(--brand); color: var(--brand); }
-  .plus--del { background: var(--danger-soft); color: var(--danger); border-color: var(--danger); }
+  .plus--del { color: var(--danger); border-color: var(--danger); }
+  .plus--del:hover { background: var(--danger); border-color: var(--danger); color: var(--bg-100); }
+  .node__del { top: -2px; right: -2px; transform: scale(var(--grow)); }
+  .node__del::after { content: ""; position: absolute; inset: -5px; }
   .tools { position: absolute; left: 12px; bottom: 12px; display: flex; gap: 6px; cursor: default; }
   .tools .vn-btn { border: 1px solid var(--line-100); }
   .ghost { position: fixed; left: 0; top: 0; z-index: 50; display: flex; align-items: center; gap: 10px; padding: 8px 14px 8px 8px; background: var(--bg-100); border: 1.5px solid var(--brand); border-radius: 12px; pointer-events: none; font-size: 13px; }
   @media (max-width: 900px) { .tools .vn-btn span { display: none; } }
-  @media (prefers-reduced-motion: reduce) { .node, .plus--mid { transition: none; } .node--now, .w--now .w__line { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .node, .wtools { transition: none; } .node--now, .w--now .w__line { animation: none; } }
 </style>

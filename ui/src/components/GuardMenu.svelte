@@ -1,5 +1,6 @@
 <script module lang="ts">
   import type { GuardLayer } from '../lib/guard.svelte.ts';
+  import type { AISetupPart } from '../lib/ai-cams.svelte.ts';
 
   export interface GuardChoice {
     id: GuardLayer;
@@ -7,6 +8,8 @@
     /** Why it cannot be chosen ('' : it can), and where to change that. */
     no: string;
     go?: () => void;
+    /** The part of the camera's own settings that changes it: opened here, over the picture. */
+    part?: AISetupPart;
   }
 </script>
 
@@ -21,12 +24,13 @@
   import { aiCams, aiOn } from '../lib/ai-cams.svelte.ts';
   import { toast } from '../lib/toast.svelte.ts';
   import Dialog from './Dialog.svelte';
+  import AIChannelDialog from './AIChannelDialog.svelte';
 
   interface Props {
     choices: GuardChoice[];
     /** Said under the counting lines. */
     warn?: string;
-    more?: Snippet<[close: () => void]>;
+    more?: Snippet<[close: () => void, setUp: (() => void) | undefined]>;
     /** The camera whose AI the menu turns on and off. */
     camera?: { deviceId: string; channel: number };
   }
@@ -61,6 +65,23 @@
     e.currentTarget.checked = true;
     close();
     asking = { deviceId: camera.deviceId, channel: camera.channel, name };
+  }
+
+  /** The camera whose settings are open, and where. */
+  let setting = $state<{ deviceId: string; channel: number; part: AISetupPart } | null>(null);
+  /** Opens this camera's settings over the picture; undefined when it has none here (a Hub's camera). */
+  const opener = (part: AISetupPart) => {
+    const c = camera;
+    if (!c || !device || device.remote) return undefined;
+    return () => {
+      close();
+      setting = { deviceId: c.deviceId, channel: c.channel, part };
+    };
+  };
+  const setUp = (c: GuardChoice) => (c.part && opener(c.part)) || c.go;
+  function saved() {
+    aiCams.saved++;
+    app.core?.aiStatus().then((s) => (aiCams.status = s), () => {});
   }
 
   /** Asked before clips get a copy with boxes. */
@@ -107,20 +128,22 @@
             <span>{c.label}</span>
           </label>
           {#if c.id === 'count' && !c.no && warn}<p class="gm-note gm-note--warn">{warn}</p>{/if}
-          {#if c.no && !allNo}<p class="gm-note">{c.no}{#if c.go}{' '}<button class="gm-link" onclick={c.go}>{t('Set up')}</button>{/if}</p>{/if}
+          {#if c.no && !allNo}<p class="gm-note">{c.no}{#if setUp(c)}{' '}<button class="gm-link" onclick={setUp(c)}>{t('Set up')}</button>{/if}</p>{/if}
         </li>
       {/each}
     </ul>
-    {#if allNo}<p class="gm-note gm-note--all">{allNo.no}{#if allNo.go}{' '}<button class="gm-link" onclick={allNo.go}>{t('Set up')}</button>{/if}</p>{/if}
+    {#if allNo}<p class="gm-note gm-note--all">{allNo.no}{#if setUp(allNo)}{' '}<button class="gm-link" onclick={setUp(allNo)}>{t('Set up')}</button>{/if}</p>{/if}
     {#if clipCopy.possible}
       <label class="gm-ai gm-copy">
         <span><b>{t('Clips with AI boxes')}</b><small>{t('Each clip gets a second file with what is shown here drawn on it.')}</small></span>
         <span class="vn-switch"><input type="checkbox" role="switch" checked={clipCopy.on} aria-label={t('Clips with AI boxes')} onchange={toggleCopy} /><span class="vn-switch__track"></span></span>
       </label>
     {/if}
-    {@render more?.(close)}
+    {@render more?.(close, opener('detect'))}
   </div>
 </div>
+
+{#if setting}<AIChannelDialog open deviceId={setting.deviceId} channel={setting.channel} start={setting.part} onclose={() => (setting = null)} onsaved={saved} />{/if}
 
 <Dialog open={!!asking} size="sm" title={t('Turn off AI for {name}?', { name: asking?.name ?? '' })} onclose={() => (asking = null)}>
   <p>{t('Until AI is on again, this camera detects nothing: no count, no plate, no visit and no alert. What passes meanwhile is missing from the logs.')}</p>

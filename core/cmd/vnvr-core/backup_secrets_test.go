@@ -23,11 +23,16 @@ func TestBackupSecretsHoldSiteKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	v.Put(backup.SiteVaultKey, []byte("0123456789abcdef0123456789abcdef"))
+	st.SetSetting(ctx, "notify.identities", `[{"id":"i1","provider":"zalochat"}]`)
+	v.Put("notify/i1/token", []byte("sign-in"))
 	got, err := backupSecrets(st, v)(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if string(got[backup.SiteVaultKey]) != "0123456789abcdef0123456789abcdef" {
 		t.Fatalf("secrets: %v", got)
+	}
+	if string(got["notify/i1/token"]) != "sign-in" {
+		t.Error("the sign-in of an account is not in the backup")
 	}
 }

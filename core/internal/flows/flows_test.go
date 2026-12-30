@@ -2,6 +2,7 @@ package flows
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -16,6 +17,8 @@ type fake struct {
 	did    []string
 	answer string
 	askErr error
+	status int
+	reply  string
 	hold   time.Duration // an action takes this long
 }
 
@@ -38,7 +41,7 @@ func (f *fake) Word(_ context.Context, w string) string { return "no " + w }
 func (f *fake) Listed(_ context.Context, plate, _ string) (bool, error) {
 	return plate == "51A12345", nil
 }
-func (f *fake) Chat(_ context.Context, p string, _ []string, m Message) error {
+func (f *fake) Chat(_ context.Context, p, _ string, _ []string, m Message) error {
 	time.Sleep(f.hold)
 	f.log(p + ":" + m.Text + ":" + string(m.Picture))
 	return errors.New("offline")
@@ -47,7 +50,19 @@ func (f *fake) Notice(_ context.Context, m Message, _ bool) error {
 	f.log("notice:" + m.Text)
 	return nil
 }
-func (f *fake) Hook(context.Context, string, Message) error       { f.log("hook"); return nil }
+func (f *fake) Hook(context.Context, string, Message) error { f.log("hook"); return nil }
+func (f *fake) API(_ context.Context, q Request) (Reply, error) {
+	f.log(q.Method + " " + q.URL + " " + q.Header.Get("X-Key") + " " + string(q.Body))
+	return Reply{Status: f.status, Body: []byte(f.reply)}, nil
+}
+func (f *fake) Python(_ context.Context, c Cfg, data map[string]any, jpg []byte) ([]byte, string, error) {
+	in, _ := json.Marshal(data)
+	f.log("python " + string(in) + " " + string(jpg))
+	if f.reply == "" {
+		return nil, "log", errors.New("Python, line 2: KeyError")
+	}
+	return []byte(f.reply), "log", nil
+}
 func (f *fake) Mark(_ context.Context, l string, _ Message) error { f.log("mark:" + l); return nil }
 func (f *fake) Speak(_ context.Context, c Cfg, m Message) error {
 	f.log("speak:" + c.Where + ":" + m.Text)
@@ -341,13 +356,13 @@ func TestTest(t *testing.T) {
 		if err := f.Normalize(); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := e.Test(f, "k", cam, ""); err == nil {
+		if _, err := e.Test(f, "k", cam, "", false, nil); err == nil {
 			t.Error("began at a block that is no event")
 		}
-		if _, err := e.Test(f, "p", Cam{"other", 1}, ""); err == nil {
+		if _, err := e.Test(f, "p", Cam{"other", 1}, "", false, nil); err == nil {
 			t.Error("ran on a camera it does not have")
 		}
-		if _, err := e.Test(f, "p", cam, ""); err != nil {
+		if _, err := e.Test(f, "p", cam, "", false, nil); err != nil {
 			t.Fatal(err)
 		}
 		synctest.Wait()
@@ -359,7 +374,7 @@ func TestTest(t *testing.T) {
 		}
 		f.Nodes[2] = n("k", Face, Cfg{Wait: 100})
 		f.Edges = wires("s.out>p p.yes>k")
-		id, _ := e.Test(f, "p", cam, "")
+		id, _ := e.Test(f, "p", cam, "", false, nil)
 		synctest.Wait()
 		e.Stop(id)
 		synctest.Wait()
@@ -367,6 +382,124 @@ func TestTest(t *testing.T) {
 			t.Errorf("not stopped: %+v", runs)
 		}
 	})
+}
+
+// By hand, a detection has to be real: the camera sees it, or the run ends.
+func TestTestLooks(t *testing.T) {
+	f := flow(t, Cfg{}, "s.out>p p.yes>m", n("p", See, Cfg{Class: "phone", Hold: 30}), n("m", Mark, Cfg{Label: "x"}))
+	phone := func() Event { return Event{Cam: cam, At: time.Now(), Class: "phone", Picture: []byte("seen")} }
+	f.On = false
+	for name, c := range map[string]struct {
+		see  func(e *Engine)
+		did  string
+		err  bool
+		done bool
+	}{
+		"nothing":  {func(*Engine) {}, "", true, true},
+		"another":  {func(e *Engine) { e.Appear("1", person(time.Now())) }, "", true, true},
+		"later":    {func(e *Engine) { time.Sleep(20 * time.Second); e.Appear("1", phone()) }, "mark:x", false, true},
+		"too late": {func(e *Engine) { time.Sleep(40 * time.Second); e.Appear("1", phone()) }, "", true, true},
+		"stopped": {func(e *Engine) {
+			e.mu.Lock()
+			for _, r := range e.stops {
+				r.stop()
+			}
+			e.mu.Unlock()
+		}, "", false, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := &fake{}
+			run(t, f, d, func(e *Engine, runs func() []Run) {
+				if _, err := e.Test(f, "p", cam, "", true, nil); err != nil {
+					t.Fatal(err)
+				}
+				synctest.Wait()
+				c.see(e)
+				time.Sleep(35 * time.Second)
+				r := runs()
+				if len(r) != 1 || r[0].Done != c.done || (r[0].Steps[0].Error != "") != c.err || strings.Join(d.list(), " ") != c.did {
+					t.Errorf("did %v, %+v", d.list(), r)
+				}
+			})
+		})
+	}
+}
+
+func TestWaitAndOnce(t *testing.T) {
+	f := flow(t, Cfg{Busy: BusyBoth}, "s.out>p p.yes>w w.out>o o.yes>m o.no>x", n("p", Plate, Cfg{}), n("w", Wait, Cfg{Secs: 1200}),
+		n("o", Once, Cfg{Gap: 60}), n("m", Mark, Cfg{Label: "first"}), n("x", Mark, Cfg{Label: "again"}))
+	d := &fake{}
+	run(t, f, d, func(e *Engine, runs func() []Run) {
+		at := func() {
+			e.Observe(Event{Type: Plate, Cam: cam, At: time.Now(), Plate: "51A12345", Picture: []byte("seen")})
+		}
+		at()
+		time.Sleep(30 * time.Second)
+		at()
+		time.Sleep(60 * time.Second)
+		at()
+		if len(runs()) != 0 {
+			t.Fatal("did not wait")
+		}
+		time.Sleep(25 * time.Minute)
+		if got := strings.Join(d.list(), " "); got != "mark:first mark:again mark:first" {
+			t.Error(got)
+		}
+		r := runs()[0]
+		last := r.Steps[3]
+		if last.From != "o" || last.Data["plate"] != "51A12345" || last.Data["text"] != "first" || last.Data["camera"] != "Gate" || !last.Picture {
+			t.Errorf("%+v", last)
+		}
+		if r.Steps[0].From != "" || r.Steps[0].Data["text"] != "" || string(e.Picture(r.ID, "m")) != "seen" || e.Picture(r.ID, "x") != nil || e.Picture(1, "m") != nil {
+			t.Errorf("%+v", r.Steps)
+		}
+		// Off means nothing more is done, also by a run that waits.
+		at()
+		synctest.Wait()
+		f.On = false
+		e.Set([]Flow{f})
+		if l := runs(); len(l) != 4 || l[3].Done || len(d.list()) != 3 {
+			t.Errorf("%+v", l)
+		}
+	})
+}
+
+// slow answers only at the nth try.
+type slow struct {
+	*fake
+	n, tries int
+}
+
+func (s *slow) Ask(ctx context.Context, _, _ string, _ []byte) (string, string, error) {
+	if s.tries++; s.tries < s.n {
+		<-ctx.Done()
+		return "", "", ctx.Err()
+	}
+	return Yes, "because", nil
+}
+
+func TestLimitAndRetry(t *testing.T) {
+	for _, c := range []struct {
+		n    int
+		want string
+		err  bool
+	}{{3, "mark:yes", false}, {4, "mark:no", true}} {
+		f := flow(t, Cfg{}, "s.out>p p.yes>a a.yes>y a.no>x", n("p", Plate, Cfg{}), n("a", Ask, Cfg{Service: "x", Question: "?", Fail: No, Limit: 10, Retry: 2}),
+			n("y", Mark, Cfg{Label: "yes"}), n("x", Mark, Cfg{Label: "no"}))
+		synctest.Test(t, func(t *testing.T) {
+			d := &slow{fake: &fake{}, n: c.n}
+			var r Run
+			e := New(Options{Deps: d, OnRun: func(x Run) { r = x }})
+			defer e.Close()
+			e.Set([]Flow{f})
+			e.Observe(Event{Type: Plate, Cam: cam, At: time.Now(), Picture: []byte("p")})
+			time.Sleep(time.Minute)
+			synctest.Wait()
+			if got := strings.Join(d.list(), " "); got != c.want || d.tries != 3 || (r.Steps[1].Error == ErrSlow.Error()) != c.err {
+				t.Errorf("%d: %q after %d tries, %+v", c.n, got, d.tries, r.Steps)
+			}
+		})
+	}
 }
 
 // Blocks switched off: an event starts nothing, the rest is passed over.

@@ -307,10 +307,10 @@ func TestTypes(t *testing.T) {
 			planned = append(planned, x.Type)
 		}
 	}
-	if strings.Join(ready, ",") != "line_cross,loiter,parked,crowd" {
+	if strings.Join(ready, ",") != "line_cross,loiter,parked,crowd,left_zone,near_vehicle,lying,using_phone" {
 		t.Fatalf("ready %v", ready)
 	}
-	if len(planned) != 7 || ts[4].Ready {
+	if len(planned) != 7 || ts[8].Ready {
 		t.Fatalf("planned %v", planned)
 	}
 	defer func() {

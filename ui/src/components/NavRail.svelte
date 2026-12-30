@@ -19,6 +19,7 @@
   import AccountMenu from './AccountMenu.svelte';
   import UsageStatus from './UsageStatus.svelte';
   import type { AIState } from '../core/index.ts';
+  import { flows } from '../lib/flows/flows.svelte.ts';
   import { aiStateLabel } from '../lib/ai-text.ts';
 
   // A dot on the Monitor item says at a glance whether AI is running or stopped.
@@ -33,6 +34,16 @@
     );
     return core.onAIStatus((s) => (aiState = s.state));
   });
+  // How many scenarios are on. Their page follows them itself.
+  $effect(() => {
+    const core = app.core;
+    if (!core || app.page === 'scenarios') return;
+    void flows.load();
+    return core.onFlows(() => void flows.load());
+  });
+  const active = $derived(flows.list.filter((f) => f.on).length);
+  const activeText = $derived(flows.paused ? t('{count, plural, one {# scenario on, paused with Monitoring} other {# scenarios on, paused with Monitoring}}', { count: active }) : t('{count, plural, one {# scenario on} other {# scenarios on}}', { count: active }));
+
   /** No dot when AI is not set up (off, not downloaded). */
   const aiTone = $derived.by(() => {
     switch (aiState) {
@@ -70,6 +81,7 @@
     <button class="app-rail__item" class:app-rail__item--ai={item.page === 'models'} aria-current={app.page === item.page ? 'page' : undefined} onclick={() => { app.goto(item.page); if (item.page === 'hub') app.openHub(); }}>
       <item.icon class="vn-ico--lg" />
       <span class="app-rail__label">{item.label()}{#if item.page === 'ai' && aiTone && aiState}<span class="app-rail__dot app-rail__dot--{aiTone}" title={t('AI: {state}', { state: aiStateLabel(aiState) })}></span><span class="app-visually-hidden">, {aiStateLabel(aiState)}</span>{/if}</span>
+      {#if item.page === 'scenarios' && active}<span class="app-rail__count" class:app-rail__count--off={flows.paused} title={activeText} aria-hidden="true">{active}</span><span class="app-visually-hidden">, {activeText}</span>{/if}
     </button>
   {/each}
   <span class="app-spacer"></span>

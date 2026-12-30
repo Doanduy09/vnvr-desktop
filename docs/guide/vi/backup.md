@@ -66,6 +66,8 @@ Mất mạng thì bản sao lưu vẫn được tạo trên máy, VNVR tự tả
 
 Khôi phục **thay toàn bộ dữ liệu hiện tại** bằng dữ liệu trong bản sao lưu. Trước khi thay, VNVR cất dữ liệu đang có vào thư mục dữ liệu để bạn quay lại được.
 
+Để an toàn, bản khôi phục không mang theo key của [AI Agent và nhà thông minh](agents.md), cũng như việc bạn đã xác nhận code Python trong kịch bản. Hãy tạo lại key và xác nhận lại code.
+
 ## Khi gặp lỗi
 
 | Hiện tượng | Cách xử lý |

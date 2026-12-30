@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/ai/lab"
 	"log/slog"
+	"net/http"
 	"net/netip"
 	"sync"
 	"sync/atomic"
@@ -28,6 +29,7 @@ import (
 	"github.com/vnvr-app/vnvr-desktop/core/internal/model"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/notify"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/phonecam"
+	"github.com/vnvr-app/vnvr-desktop/core/internal/pybox"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/rpc"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/rtspscale"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/store"
@@ -66,6 +68,10 @@ type SpeedProxy interface {
 type Deps struct {
 	// SiteDir holds the installer's site book (site.*); empty disables it.
 	SiteDir string
+	// CallDir keeps the certificate for calls that start a scenario, and for agents.
+	CallDir string
+	// Python runs the Python blocks of scenarios; nil: not available.
+	Python  *pybox.Box
 	Drivers Registry
 	Scan    ScanFunc
 	// Activate gives a factory-new device its password (Tools page); nil
@@ -119,6 +125,8 @@ type Deps struct {
 	// TelegramAPI is the Telegram Bot API base URL (notify.DefaultBotAPI
 	// when empty); tests point it at an httptest server.
 	TelegramAPI string
+	// ZaloChat carries what Zalo Chat sends; nil means the network. Tests pass a stand-in.
+	ZaloChat http.RoundTripper
 	// Now is the clock of receiving a handover; nil means time.Now.
 	Now func() time.Time
 	// HandoverAddrs replaces this computer's local addresses to wait for a
@@ -181,6 +189,7 @@ type App struct {
 	gates           atomic.Pointer[gate.Store]         // vehicle log of gates; nil when off
 	people          atomic.Pointer[peopleHost]         // enrolled people; nil when off
 	flows           atomic.Pointer[flowHost]           // scenarios; nil until StartFlows
+	mcp             atomic.Pointer[mcpHost]            // agents; nil until StartMCP
 	raise           atomic.Pointer[func(store.Notice)] // notification centre
 	backup          atomic.Pointer[BackupHost]         // scheduled backups; nil when off
 	storage         storageState                       // what pictures and recordings take
@@ -323,6 +332,8 @@ func New(d Deps) *App {
 		Logger:      d.Logger,
 		PictureWait: d.AlertPictureWait,
 		Live:        a.liveWants,
+		ZaloChat:    d.ZaloChat,
+		Changed:     a.identityChanged,
 	})
 	return a
 }
@@ -363,6 +374,7 @@ func (a *App) Register(s *rpc.Server) {
 	s.Handle(rpc.MethodEventsSnapshot, a.eventsSnapshot)
 	a.registerAI(s)
 	a.registerFlows(s)
+	a.registerMCP(s)
 	a.registerScan(s)
 	a.registerLab(s)
 	a.registerStats(s)

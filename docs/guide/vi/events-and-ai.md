@@ -44,4 +44,21 @@ Thẻ **Camera** ghi số **fps** (khung mỗi giây) và thời gian xử lý m
 
 Muốn nhận diện thứ khác, hoặc dùng model khác cho từng camera và từng vùng: xem [Chọn AI cho từng camera](ai-models.md).
 
-Sự kiện AI dùng được ở mọi nơi khác: trang Sự kiện, [ghi theo sự kiện](recording.md) và [cảnh báo Telegram](telegram.md).
+## Quy tắc: báo khi có điều cần chú ý
+
+Quy tắc báo khi người hoặc xe làm một việc cụ thể, không phải mỗi lần camera thấy họ. Mỗi camera có tối đa 16 quy tắc.
+
+1. Mở cài đặt AI của camera, vào **Vùng và đường đếm** và vẽ vùng hoặc vạch.
+2. Vào **Quy tắc**, thêm một quy tắc, chọn loại, vùng, thời gian và **Thời gian chạy**.
+3. Bấm **Lưu**. Muốn VNVR làm gì đó khi quy tắc xảy ra, dùng khối **Hành vi** trong [Kịch bản](scenarios.md).
+
+| Quy tắc | Báo khi | Cần biết |
+|---|---|---|
+| **Có người nằm** | Có người nằm trong vùng lâu hơn thời gian đặt | Vẽ vùng trên sàn, chừa giường và sofa. Dễ sót người nằm hướng về camera. |
+| **Đang dùng điện thoại** | Có người đứng hoặc ngồi yên và có điện thoại bên mình, lâu hơn thời gian đặt | Cần thêm model nhận ra điện thoại ở **Cần phát hiện gì**. Cầm điện thoại đi ngang không bị tính. |
+| **Xe rời khỏi vùng** | Xe đang đỗ bị đưa ra khỏi vùng | Không phân biệt được chủ xe với người lạ. Kịch bản mẫu **Trông xe máy** có thêm bước nhận diện khuôn mặt. |
+| **Có người đứng sát xe** | Có người ở cạnh xe đang đỗ lâu hơn thời gian đặt | Người vừa đỗ xe không bị tính. |
+
+Quy tắc chạy trên máy này và có thể nhầm hoặc sót. Hãy thử với camera của bạn trước khi dựa vào nó. Nếu quy tắc điện thoại hay sót, giảm thời gian xuống 5–10 giây.
+
+Sự kiện AI dùng được ở mọi nơi khác: trang Sự kiện, [ghi theo sự kiện](recording.md) và [cảnh báo qua Telegram hoặc Zalo](telegram.md).

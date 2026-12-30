@@ -1,8 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { AIChannelConfig, Flow, FlowNeed } from '../../core/types.ts';
-import { defaultsOf, noData, shown, stored, story, thingsOf, type FlowData } from './blocks.ts';
+import type { AIChannelConfig, Flow, FlowNeed, NotifyIdentity } from '../../core/types.ts';
+import { accountOf, defaultsOf, detailOf, noChat, noData, shown, stored, story, thingsOf, type FlowData } from './blocks.ts';
+import { callUrl } from './call.ts';
 import { flows } from './flows.svelte.ts';
-import { closeBranches, connect, insertInto, isFirst, newId, nodeOf, portsOf, problems, ranEdges, removeNode, sendsOf, spread, startOf, tidy, widthOf } from './graph.ts';
+import { asksByClock, build, badJson, usesPlate, closeBranches, connect, insertInto, isFirst, newId, nodeOf, portsOf, problems, ranEdges, removeNode, sendsOf, spread, startOf, tidy, widthOf } from './graph.ts';
+import { readNumber, unitOf } from './numbers.ts';
+import { readShared, shareText } from './share.ts';
 import { patchFor } from './needs.ts';
 import { blankFlow, templates } from './templates.ts';
 
@@ -32,12 +35,27 @@ describe('samples', () => {
   });
 });
 
+describe('pictures a day', () => {
+  const of = (id: string) => { const f = templates().find((x) => x.id === id)!.make(); startOf(f).cfg.cams = [{ device: 'a', channel: 1 }]; return f; };
+  it('counts what the clock asks, per camera and within the hours', () => {
+    expect(asksByClock(of('fall'))).toBe(1440);
+    expect(asksByClock(of('fall-filter'))).toBe(144);
+    expect(asksByClock(of('phone'))).toBe(0);
+    const f = of('fall');
+    startOf(f).cfg.cams!.push({ device: 'a', channel: 2 });
+    Object.assign(startOf(f).cfg, { from: '22:00', to: '06:00' });
+    expect(asksByClock(f)).toBe(960);
+    byType(f, 'ask').off = true;
+    expect(asksByClock(f)).toBe(0);
+  });
+});
+
 describe('drawing', () => {
   it('says what is missing', () => {
     expect(errors(blankFlow())).toEqual(['no_camera', 'no_event', 'no_action']);
   });
   it('refuses loops and repeated wires', () => {
-    const f = templates()[2]!.make(), see = byType(f, 'see'), snap = byType(f, 'snap');
+    const f = templates()[2]!.make(), see = byType(f, 'behave'), snap = byType(f, 'snap');
     expect(connect(f, snap.id, 'out', see.id)).toBe('loop');
     expect(connect(f, see.id, 'yes', snap.id)).toBe('same');
   });
@@ -78,6 +96,45 @@ describe('drawing', () => {
   });
 });
 
+describe('numbers', () => {
+  it('takes any, and only numbers', () => {
+    expect([readNumber('7'), readNumber('1,5', 60), readNumber(' 2.5 ', 3600), readNumber('0', 60)]).toEqual([7, 90, 9000, 0]);
+    expect([readNumber(''), readNumber('-1'), readNumber('ten'), readNumber('0', 60, 1), readNumber('300', 1, 1, 100)]).toEqual([null, null, null, null, null]);
+    expect([0, 45, 90, 120, 7200, 172800].map(unitOf)).toEqual([1, 1, 1, 60, 3600, 86400]);
+  });
+});
+
+describe('calling an API', () => {
+  const node = (cfg: Flow['nodes'][number]['cfg']) => ({ id: 'n', type: 'http' as const, x: 0, y: 0, cfg });
+  it('checks the JSON, with values still to fill in', () => {
+    expect(badJson(node(defaultsOf('http')))).toBe(false);
+    expect(badJson(node({ method: 'POST', body: 'json', raw: '{"a": {status}, "b": "{plate}"}' }))).toBe(false);
+    expect(badJson(node({ method: 'POST', body: 'json', raw: '{"a": }' }))).toBe(true);
+    expect(badJson(node({ method: 'GET', body: 'json', raw: '{' }))).toBe(false);
+  });
+  it('knows when it needs the number plate, and that it sends', () => {
+    expect(usesPlate(node({ method: 'GET', url: 'https://a/', query: [{ name: 'p', value: '{plate}' }] }))).toBe(true);
+    expect(usesPlate(node({ method: 'GET', url: 'https://a/', body: 'json', raw: '"{plate}"' }))).toBe(false);
+    expect(sendsOf({ nodes: [node({})], edges: [] })).toHaveLength(1);
+  });
+});
+
+describe('receiving a webhook', () => {
+  it('makes a key of its own each time, in the form the core takes', () => {
+    const keys = Array.from({ length: 50 }, () => defaultsOf('call').key!);
+    expect(new Set(keys).size).toBe(50);
+    expect(keys.every((k) => /^[A-Za-z0-9]{32}$/.test(k))).toBe(true);
+    expect(callUrl(true, '10.0.0.2', 8485, 'k')).toBe('https://10.0.0.2:8485/hook/k');
+  });
+  it('is never shared with its key', () => {
+    const f = build('Door', 'workflow', {}, ['call', { pick: 'door' }, ['notice', { text: 'x' }]], defaultsOf);
+    const key = f.nodes.find((n) => n.type === 'call')!.cfg.key!, file = shareText(f), g = readShared(file) as Flow;
+    expect(file).not.toContain(key);
+    const got = g.nodes.find((n) => n.type === 'call')!.cfg;
+    expect([got.pick, got.key !== key, got.key!.length]).toEqual(['door', true, 32]);
+  });
+});
+
 describe('words', () => {
   it('keeps the tokens through the shown text', () => {
     const s = 'x {camera} {time} {person} {plate} {answer}';
@@ -109,6 +166,38 @@ describe('setting up a camera', () => {
   it('gives up when the camera is full', () => {
     const models = ['m1', 'm2', 'm3', 'm4'].map((id) => ({ id, zones: [] }));
     expect(patchFor(cfg({ models }), [need('model', 'dog')], data())).toBeNull();
+  });
+});
+
+const account = (id: string, provider: NotifyIdentity['provider'], name: string, more: Partial<NotifyIdentity> = {}): NotifyIdentity => ({ id, provider, name, enabled: false, chats: [{ id: '1', name: 'Family' }, { id: '2' }], state: 'ok', usedBy: [], ...more });
+describe('accounts to send from', () => {
+  const block = (cfg = {}) => ({ type: 'tele' as const, cfg });
+  it('a block without one means the bot of before, never another', () => {
+    const d = { ...noData(), identities: [account('i1', 'telegram', 'Shop'), account('telegram', 'telegram', 'Home'), account('zalo', 'zalo', 'Zalo')] };
+    expect(accountOf('tele', undefined, d)?.name).toBe('Home');
+    expect(accountOf('tele', 'i1', d)?.name).toBe('Shop');
+    expect(accountOf('tele', 'zalo', d)).toBeUndefined();
+    expect(accountOf('tele', undefined, { ...d, identities: d.identities.slice(0, 1) })).toBeUndefined();
+    expect(detailOf(block({ identity: 'i1', chats: ['1'] }), d)).toBe('Shop · Family');
+  });
+  it('says why nothing can be sent', () => {
+    const d = (x: Partial<NotifyIdentity>) => ({ ...noData(), identities: [account('i1', 'telegram', 'Shop', x)] });
+    expect(noChat(block(), noData())).toContain('no Telegram account yet');
+    expect(noChat(block({ identity: 'gone' }), d({}))).toContain('is chosen');
+    expect(noChat(block({ identity: 'i1' }), d({ state: 'lost' }))).toContain('no longer accepted');
+    expect(noChat(block({ identity: 'i1' }), d({ state: 'chats', chats: [] }))).toContain('No chat');
+    expect(noChat(block({ identity: 'i1' }), d({}))).toBe('');
+  });
+  it('fills in the only account, and leaves the choice when there are more', () => {
+    const f = () => ({ ...templates().find((x) => x.make().nodes.some((n) => n.type === 'zalo'))!.make() });
+    flows.data = { ...noData(), identities: [account('z1', 'zalo', 'A')] };
+    expect(byType(flows.fill(f()), 'zalo').cfg.identity).toBe('z1');
+    flows.open(blankFlow());
+    flows.add('zalo', {}, { from: startOf(flows.flow!).id, port: 'out' });
+    expect(byType(flows.flow!, 'zalo').cfg.identity).toBe('z1');
+    flows.data = { ...noData(), identities: [account('z1', 'zalo', 'A'), account('z2', 'zalo', 'B')] };
+    expect(byType(flows.fill(f()), 'zalo').cfg).not.toHaveProperty('identity');
+    flows.data = noData();
   });
 });
 

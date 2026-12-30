@@ -16,6 +16,7 @@ import { MockPlates } from './plates.ts';
 import { MockSeen } from './seen.ts';
 import { MockGates } from './gates.ts';
 import { MockPeople } from './people.ts';
+import { mcpHandlers } from './mcp.ts';
 import { MockFlows } from './flows.ts';
 import { MockLab } from './lab.ts';
 import { MockBackup } from './backup.ts';
@@ -334,7 +335,8 @@ export class MockCore implements Transport {
       emit: (n) => this.emitLater(n),
       paused: () => this.ai.paused,
     });
-    this.people = new MockPeople({ emit: (n) => this.emitLater(n), ready: () => this.notify.ready() });
+    this.notify.usedBy = (id) => this.flows.usedBy(id);
+    this.people = new MockPeople({ emit: (n) => this.emitLater(n), ready: () => this.notify.readyNames() });
     this.flows = new MockFlows({
       emit: (n) => this.emitLater(n),
       slow: (ms) => (this.opts.latencyMs ? sleep(ms) : Promise.resolve()),
@@ -343,6 +345,10 @@ export class MockCore implements Transport {
       detectors: () => ({ list: this.ai.detectors, active: this.ai.active }),
       services: () => this.ai.extra.serviceList,
       paused: () => this.ai.paused,
+      camera: (id, ch) => {
+        const d = this.devices.find((x) => x.id === id);
+        return d?.channels.find((x) => x.index === ch)?.name || d?.name || '';
+      },
     });
     this.ai.peopleState = () => (this.people.people.some((p) => p.faces.length) ? 'on' : 'empty');
     this.ai.gateFeature = () => this.gates.feature(this.ai.paused);
@@ -438,6 +444,7 @@ export class MockCore implements Transport {
       ...this.gates.handlers,
       ...this.people.handlers,
       ...this.flows.handlers,
+      ...mcpHandlers(),
       ...this.hub.handlers,
       ...this.security.handlers,
       ...this.config.handlers,

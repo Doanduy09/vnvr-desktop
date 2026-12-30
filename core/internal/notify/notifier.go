@@ -19,24 +19,19 @@ import (
 	"github.com/vnvr-app/vnvr-desktop/core/internal/vault"
 )
 
-// Provider ids, in the order they are shown and sent to.
+// Provider ids.
 const (
 	Telegram  = "telegram"
-	Zalo      = "zalo"
+	Zalo      = "zalo"     // a bot of the Zalo Bot Platform
+	ZaloChat  = "zalochat" // a personal Zalo account
 	WebhookID = "webhook"
 )
 
-// Providers lists every provider id.
-var Providers = []string{Telegram, Zalo, WebhookID}
-
 const (
-	// SettingKey holds the Telegram Config as JSON in the settings table.
-	SettingKey = "notify.telegram"
-	// VaultKey holds the Telegram bot token.
-	VaultKey = "notify/telegram/token"
-	// ZaloSettingKey and ZaloVaultKey are the same for the Zalo bot.
+	// SettingKey and ZaloSettingKey held the only bot of each provider before
+	// there were identities.
+	SettingKey     = "notify.telegram"
 	ZaloSettingKey = "notify.zalo"
-	ZaloVaultKey   = "notify/zalo/token"
 	// WebhookSettingKey holds WebhookConfig; the address and the signing
 	// secret live in the vault.
 	WebhookSettingKey = "notify.webhook"
@@ -52,7 +47,7 @@ const (
 )
 
 var (
-	// ErrInvalid wraps every validation error of SetConfig.
+	// ErrInvalid wraps every validation error.
 	ErrInvalid = errors.New("invalid notification settings")
 	// ErrNoToken: Test was called before a bot token was saved.
 	ErrNoToken = errors.New("no bot token saved")
@@ -63,21 +58,6 @@ var (
 	// ErrUnknownProvider: not one of Providers.
 	ErrUnknownProvider = errors.New("unknown notification provider")
 )
-
-// Config is the setup of a chat bot provider (Telegram or Zalo), without
-// the token (that lives in the vault). Which events alert is not here: the
-// per-camera alert rules decide.
-type Config struct {
-	Enabled    bool     `json:"enabled"`
-	ChatIDs    []string `json:"chatIds"`
-	QuietStart string   `json:"quietStart,omitempty"`
-	QuietEnd   string   `json:"quietEnd,omitempty"`
-}
-
-// DefaultConfig is used until the user saves one: off, no chats.
-func DefaultConfig() Config {
-	return Config{ChatIDs: []string{}}
-}
 
 // WebhookConfig is the webhook setup without the address and the secret.
 type WebhookConfig struct {
@@ -118,31 +98,6 @@ func ValidToken(s string) bool { return tokenRE.MatchString(s) }
 // ValidZaloToken reports whether s looks like a Zalo bot token.
 func ValidZaloToken(s string) bool { return zaloTokenRE.MatchString(s) }
 
-// Normalize cleans a Telegram config and checks it; the error wraps ErrInvalid.
-func (c *Config) Normalize() error { return c.normalize(chatRE) }
-
-// NormalizeZalo is Normalize for the Zalo bot's chat ids.
-func (c *Config) NormalizeZalo() error { return c.normalize(zaloChatRE) }
-
-func (c *Config) normalize(re *regexp.Regexp) error {
-	chats := []string{}
-	for _, id := range c.ChatIDs {
-		id = strings.TrimSpace(id)
-		if id == "" || slices.Contains(chats, id) {
-			continue
-		}
-		if !re.MatchString(id) {
-			return invalidf("chat id %q", id)
-		}
-		chats = append(chats, id)
-	}
-	if len(chats) > maxChats {
-		return invalidf("at most %d chats", maxChats)
-	}
-	c.ChatIDs = chats
-	return checkQuiet(c.QuietStart, c.QuietEnd)
-}
-
 func checkQuiet(start, end string) error {
 	if (start == "") != (end == "") ||
 		start != "" && (!clockRE.MatchString(start) || !clockRE.MatchString(end)) {
@@ -169,8 +124,15 @@ type Options struct {
 	Devices  Devices
 	// Picture returns the stored picture of an event; nil: never a picture.
 	Picture func(id int64) ([]byte, error)
-	BaseURL string       // Telegram Bot API; DefaultBotAPI when empty (tests use httptest)
-	ZaloURL string       // Zalo Bot API; DefaultZaloAPI when empty
+	BaseURL string // Telegram Bot API; DefaultBotAPI when empty (tests use httptest)
+	ZaloURL string // Zalo Bot API; DefaultZaloAPI when empty
+	// ZaloChat carries the requests of personal Zalo accounts; nil: the network.
+	ZaloChat http.RoundTripper
+	// ZaloGap is the least time between two messages of one Zalo account (1 s).
+	ZaloGap time.Duration
+	// Changed is told when a provider no longer takes an identity (Lost), or
+	// takes it again.
+	Changed func(Identity)
 	HTTP    *http.Client // nil: a client with a 30 s timeout
 	Logger  *slog.Logger
 	// PictureWait is how long a new event waits for its picture before it
@@ -203,7 +165,7 @@ const LiveCooldown = 60 * time.Second
 type job struct {
 	event model.Event
 	photo bool
-	to    []string // provider ids, decided at the check
+	to    []string // identity ids and WebhookID, decided at the check
 	// scan, when set, makes this a "scan finished" message instead of an
 	// alert for event.
 	scan *ScanSummary
@@ -230,7 +192,7 @@ type VehiclePass struct {
 }
 
 // Vehicle sends one message about a pass to every ready provider outside its
-// quiet hours. It returns the providers it goes to.
+// quiet hours. It returns the names of what it goes to.
 func (n *Notifier) Vehicle(ctx context.Context, v VehiclePass) []string {
 	n.load(ctx)
 	n.mu.Lock()
@@ -244,38 +206,50 @@ func (n *Notifier) Vehicle(ctx context.Context, v VehiclePass) []string {
 	if len(to) > 0 {
 		n.enqueue(job{to: to, vehicle: &v})
 	}
-	return to
+	return n.namesLocked(to)
 }
 
-func (n *Notifier) sendVehicle(ctx context.Context, j job, lang, tgToken string, tgChats []string, zlToken string, zlChats []string, whURL, whSecret string) {
+func (n *Notifier) sendVehicle(ctx context.Context, j job, lang string) {
 	v := j.vehicle
 	deviceName, camera := n.describe(ctx, model.Event{DeviceID: v.DeviceID, Channel: v.Channel}, lang)
-	text := vehicleText(lang, *v, camera)
-	for _, id := range j.to {
-		switch id {
-		case Telegram:
-			for _, chat := range tgChats {
-				n.deliver(ctx, "Telegram", n.botSend(ctx, &n.bot, tgToken, chat, text, v.Picture))
-			}
-		case Zalo:
-			for _, chat := range zlChats {
-				n.deliver(ctx, "Zalo", n.botSend(ctx, &n.zalo, zlToken, chat, text, v.Picture))
-			}
-		case WebhookID:
-			if whURL == "" {
-				continue
-			}
-			w := WebhookPayload{Type: "vnvr.vehicle", Version: 1, Text: text, Vehicle: &WebhookVehicle{Event: v.Event, Unknown: v.Unknown, Gate: v.Gate,
-				Plate: v.Plate, Name: v.Vehicle, DeviceID: v.DeviceID, DeviceName: deviceName, Channel: v.Channel, Camera: camera, At: v.At.UTC()}}
-			if v.Picture != nil {
-				w.Picture = base64.StdEncoding.EncodeToString(v.Picture)
-			}
-			n.deliver(ctx, "Webhook", func() error { return n.hook.Post(ctx, whURL, whSecret, w) })
-		}
-		if ctx.Err() != nil {
-			return
+	n.fanOut(ctx, j.to, vehicleText(lang, *v, camera), v.Picture, WebhookPayload{Type: "vnvr.vehicle", Vehicle: &WebhookVehicle{Event: v.Event, Unknown: v.Unknown, Gate: v.Gate,
+		Plate: v.Plate, Name: v.Vehicle, DeviceID: v.DeviceID, DeviceName: deviceName, Channel: v.Channel, Camera: camera, At: v.At.UTC()}})
+}
+
+// fanOut sends to every identity and the webhook of to at the same time, so
+// that one that cannot be reached does not hold up the others.
+func (n *Notifier) fanOut(ctx context.Context, to []string, text string, img []byte, p WebhookPayload) {
+	n.mu.Lock()
+	var ids []*identity
+	for _, id := range to {
+		if i := n.find(id); i != nil {
+			ids = append(ids, i)
 		}
 	}
+	whURL, whSecret := n.whURL, n.whSecret
+	n.mu.Unlock()
+	var wg sync.WaitGroup
+	for _, i := range ids {
+		wg.Go(func() {
+			for _, c := range i.Chats {
+				var last error
+				n.deliver(ctx, providerNames[i.Provider], func() error { last = n.sendAs(ctx, i, c.ID, text, img); return last })
+				if ctx.Err() != nil || errors.Is(last, ErrSignedOut) {
+					return
+				}
+			}
+		})
+	}
+	if whURL != "" && slices.Contains(to, WebhookID) {
+		wg.Go(func() {
+			p.Version, p.Text = 1, text
+			if img != nil {
+				p.Picture = base64.StdEncoding.EncodeToString(img)
+			}
+			n.deliver(ctx, "Webhook", func() error { return n.hook.Post(ctx, whURL, whSecret, p) })
+		})
+	}
+	wg.Wait()
 }
 
 func vehicleText(lang string, v VehiclePass, camera string) string {
@@ -311,7 +285,7 @@ type PersonSeen struct {
 
 // Person sends one message about somebody recognised to every ready
 // provider outside its quiet hours (a test ignores them). It returns the
-// providers it goes to.
+// names of what it goes to.
 func (n *Notifier) Person(ctx context.Context, p PersonSeen) []string {
 	n.load(ctx)
 	n.mu.Lock()
@@ -325,7 +299,7 @@ func (n *Notifier) Person(ctx context.Context, p PersonSeen) []string {
 	if len(to) > 0 {
 		n.enqueue(job{to: to, person: &p})
 	}
-	return to
+	return n.namesLocked(to)
 }
 
 // ScanSummary is a Playback AI scan that has finished.
@@ -364,16 +338,15 @@ type pending struct {
 // sends, with retries; when the queue is full the alert is dropped.
 type Notifier struct {
 	o    Options
-	bot  Bot
-	zalo Bot
+	bots map[string]*Bot
 	hook Webhook
 	log  *slog.Logger
 
 	mu       sync.Mutex
-	tg       Config
-	tgToken  string
-	zl       Config
-	zlToken  string
+	ids      []*identity // oldest first; an entry is replaced, never changed
+	unread   error       // the saved identities could not be read
+	accounts map[string]*account
+	signing  *signIn
 	wh       WebhookConfig
 	whURL    string
 	whSecret string
@@ -389,7 +362,7 @@ type Notifier struct {
 	cancel   context.CancelFunc
 	done     chan struct{}
 	loadOnce sync.Once
-	links    map[string]*link   // provider -> latest chat link
+	links    map[string]*link   // identity id -> latest chat link
 	budgets  map[string]*budget // device:channel:rule type -> this hour's violation alerts
 	after    func(time.Duration, func()) *time.Timer
 }
@@ -414,6 +387,9 @@ func New(o Options) *Notifier {
 	if o.LinkPoll <= 0 {
 		o.LinkPoll = 25 * time.Second
 	}
+	if o.ZaloGap == 0 {
+		o.ZaloGap = time.Second
+	}
 	if o.Now == nil {
 		o.Now = time.Now
 	}
@@ -429,46 +405,42 @@ func New(o Options) *Notifier {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	n := &Notifier{
-		o:       o,
-		bot:     Bot{BaseURL: o.BaseURL, HTTP: o.HTTP},
-		zalo:    Bot{BaseURL: zaloURL, HTTP: o.HTTP, JSON: true},
-		hook:    Webhook{HTTP: o.HTTP},
-		log:     o.Logger,
-		tg:      DefaultConfig(),
-		zl:      DefaultConfig(),
-		seen:    map[int64]time.Time{},
-		last:    map[string]time.Time{},
-		waiting: map[int64]*pending{},
-		budgets: map[string]*budget{},
-		after:   o.AfterFunc,
-		queue:   make(chan job, queueSize),
-		ctx:     ctx,
-		cancel:  cancel,
-		done:    make(chan struct{}),
+		o:        o,
+		bots:     map[string]*Bot{Telegram: {BaseURL: o.BaseURL, HTTP: o.HTTP}, Zalo: {BaseURL: zaloURL, HTTP: o.HTTP, JSON: true}},
+		hook:     Webhook{HTTP: o.HTTP},
+		log:      o.Logger,
+		accounts: map[string]*account{},
+		seen:     map[int64]time.Time{},
+		last:     map[string]time.Time{},
+		waiting:  map[int64]*pending{},
+		budgets:  map[string]*budget{},
+		after:    o.AfterFunc,
+		queue:    make(chan job, queueSize),
+		ctx:      ctx,
+		cancel:   cancel,
+		done:     make(chan struct{}),
 	}
 	go n.run()
 	return n
 }
 
 // Start loads the saved config and secrets; until then no alert is sent.
-func (n *Notifier) Start(ctx context.Context) { n.load(ctx) }
+func (n *Notifier) Start(ctx context.Context) {
+	n.load(ctx)
+	go n.checkAccounts()
+}
 
 func (n *Notifier) load(ctx context.Context) {
 	n.loadOnce.Do(func() {
 		if n.o.Settings == nil || n.o.Vault == nil {
 			return
 		}
-		tg := DefaultConfig()
-		n.readSetting(ctx, SettingKey, &tg, func() error { return tg.Normalize() })
-		zl := DefaultConfig()
-		n.readSetting(ctx, ZaloSettingKey, &zl, func() error { return zl.NormalizeZalo() })
+		ids := n.loadIdentities(ctx)
 		var wh WebhookConfig
 		n.readSetting(ctx, WebhookSettingKey, &wh, func() error { return wh.Normalize() })
-		tgToken, zlToken := n.secret(VaultKey), n.secret(ZaloVaultKey)
 		whURL, whSecret := n.secret(WebhookURLKey), n.secret(WebhookSecretKey)
 		n.mu.Lock()
-		n.tg, n.tgToken, n.zl, n.zlToken = tg, tgToken, zl, zlToken
-		n.wh, n.whURL, n.whSecret = wh, whURL, whSecret
+		n.ids, n.wh, n.whURL, n.whSecret = ids, wh, whURL, whSecret
 		n.mu.Unlock()
 	})
 }
@@ -481,10 +453,7 @@ func (n *Notifier) readSetting(ctx context.Context, key string, v any, check fun
 	}
 	if json.Unmarshal([]byte(s), v) != nil || check() != nil {
 		n.log.Warn("notify: saved settings unreadable, using defaults", "key", key)
-		switch x := v.(type) {
-		case *Config:
-			*x = DefaultConfig()
-		case *WebhookConfig:
+		if x, ok := v.(*WebhookConfig); ok {
 			*x = WebhookConfig{}
 		}
 	}
@@ -524,29 +493,16 @@ func (n *Notifier) Close() {
 		delete(n.waiting, id)
 	}
 	n.stopBudgets()
+	accounts := n.accounts
+	n.accounts = map[string]*account{}
 	n.mu.Unlock()
 	n.cancel()
 	<-n.done
-}
-
-// Config returns the Telegram config and its token in masked form ("" when none).
-func (n *Notifier) Config(ctx context.Context) (Config, string) {
-	n.load(ctx)
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	c := n.tg
-	c.ChatIDs = slices.Clone(c.ChatIDs)
-	return c, Mask(n.tgToken)
-}
-
-// ZaloConfig returns the Zalo config and its token in masked form.
-func (n *Notifier) ZaloConfig(ctx context.Context) (Config, string) {
-	n.load(ctx)
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	c := n.zl
-	c.ChatIDs = slices.Clone(c.ChatIDs)
-	return c, Mask(n.zlToken)
+	for _, c := range accounts {
+		c.mu.Lock()
+		c.close()
+		c.mu.Unlock()
+	}
 }
 
 // WebhookConfig returns the webhook config, its address in masked form and
@@ -570,60 +526,8 @@ func Mask(token string) string {
 	return id + ":••••" + secret[len(secret)-4:]
 }
 
-// SetConfig validates and saves the Telegram setup. token nil keeps the
-// saved token, "" deletes it, anything else replaces it.
-func (n *Notifier) SetConfig(ctx context.Context, c Config, token *string) error {
-	return n.setBot(ctx, Telegram, c, token)
-}
-
-// SetZaloConfig is SetConfig for the Zalo bot.
-func (n *Notifier) SetZaloConfig(ctx context.Context, c Config, token *string) error {
-	return n.setBot(ctx, Zalo, c, token)
-}
-
-func (n *Notifier) setBot(ctx context.Context, id string, c Config, token *string) error {
-	n.load(ctx)
-	norm, valid, settingKey, vaultKey := c.Normalize, ValidToken, SettingKey, VaultKey
-	if id == Zalo {
-		norm, valid, settingKey, vaultKey = c.NormalizeZalo, ValidZaloToken, ZaloSettingKey, ZaloVaultKey
-	}
-	if err := norm(); err != nil {
-		return err
-	}
-	if token != nil {
-		*token = strings.TrimSpace(*token)
-		if *token != "" && !valid(*token) {
-			return invalidf("bot token")
-		}
-	}
-	raw, err := json.Marshal(c)
-	if err != nil {
-		return err
-	}
-	if err := n.putSecret(vaultKey, token); err != nil {
-		return err
-	}
-	if err := n.o.Settings.SetSetting(ctx, settingKey, string(raw)); err != nil {
-		return err
-	}
-	n.mu.Lock()
-	if id == Zalo {
-		n.zl = c
-		if token != nil {
-			n.zlToken = *token
-		}
-	} else {
-		n.tg = c
-		if token != nil {
-			n.tgToken = *token
-		}
-	}
-	n.mu.Unlock()
-	return nil
-}
-
 // SetWebhookConfig validates and saves the webhook setup. address and
-// secret follow the token rule of SetConfig.
+// secret: nil keeps the saved one, "" deletes it, anything else replaces it.
 func (n *Notifier) SetWebhookConfig(ctx context.Context, c WebhookConfig, address, secret *string) error {
 	n.load(ctx)
 	if err := c.Normalize(); err != nil {
@@ -663,7 +567,8 @@ func (n *Notifier) SetWebhookConfig(ctx context.Context, c WebhookConfig, addres
 	return nil
 }
 
-// Ready lists the providers that are on and set up enough to send.
+// Ready lists the ids of the identities, and WebhookID, that are on and set up
+// enough to send.
 func (n *Notifier) Ready(ctx context.Context) []string {
 	n.load(ctx)
 	n.mu.Lock()
@@ -673,11 +578,10 @@ func (n *Notifier) Ready(ctx context.Context) []string {
 
 func (n *Notifier) readyLocked() []string {
 	out := []string{}
-	if n.tg.Enabled && n.tgToken != "" && len(n.tg.ChatIDs) > 0 {
-		out = append(out, Telegram)
-	}
-	if n.zl.Enabled && n.zlToken != "" && len(n.zl.ChatIDs) > 0 {
-		out = append(out, Zalo)
+	for _, i := range n.ids {
+		if i.ready() {
+			out = append(out, i.ID)
+		}
 	}
 	if n.wh.Enabled && n.whURL != "" {
 		out = append(out, WebhookID)
@@ -685,54 +589,38 @@ func (n *Notifier) readyLocked() []string {
 	return out
 }
 
-func (n *Notifier) quietLocked(id string, t time.Time) bool {
-	switch id {
-	case Telegram:
-		return inQuiet(n.tg.QuietStart, n.tg.QuietEnd, t)
-	case Zalo:
-		return inQuiet(n.zl.QuietStart, n.zl.QuietEnd, t)
-	case WebhookID:
-		return inQuiet(n.wh.QuietStart, n.wh.QuietEnd, t)
+func (n *Notifier) namesLocked(to []string) []string {
+	out := []string{}
+	for _, id := range to {
+		if i := n.find(id); i != nil {
+			out = append(out, i.Name)
+		} else {
+			out = append(out, providerNames[id])
+		}
 	}
-	return false
+	return out
 }
 
-// Test sends a Telegram test message (TestProvider with Telegram).
-func (n *Notifier) Test(ctx context.Context) (int, error) { return n.TestProvider(ctx, Telegram) }
+func (n *Notifier) quietLocked(id string, t time.Time) bool {
+	if id == WebhookID {
+		return inQuiet(n.wh.QuietStart, n.wh.QuietEnd, t)
+	}
+	i := n.find(id)
+	return i != nil && inQuiet(i.QuietStart, i.QuietEnd, t)
+}
 
-// TestProvider sends a test message through provider id now and returns
-// how many chats (or webhook calls) got it and the first error
-// (ErrBadToken, ErrChatNotFound, ErrNetwork, *RateLimitError, ...). It
-// works while the provider is switched off, so the user can check first.
-func (n *Notifier) TestProvider(ctx context.Context, id string) (int, error) {
+// Test sends a test message through an identity, or WebhookID, now and
+// returns how many chats (or webhook calls) got it and the first error
+// (ErrBadToken, ErrChatNotFound, ErrNetwork, *RateLimitError, ...). It works
+// while alerts are switched off for it, so the user can check first.
+func (n *Notifier) Test(ctx context.Context, id string) (int, error) {
 	n.load(ctx)
 	text := testText(n.language(ctx))
 	n.mu.Lock()
-	tgToken, tgChats := n.tgToken, slices.Clone(n.tg.ChatIDs)
-	zlToken, zlChats := n.zlToken, slices.Clone(n.zl.ChatIDs)
+	i := n.find(id)
 	whURL, whSecret := n.whURL, n.whSecret
 	n.mu.Unlock()
-	switch id {
-	case Telegram, Zalo:
-		bot, token, chats := &n.bot, tgToken, tgChats
-		if id == Zalo {
-			bot, token, chats = &n.zalo, zlToken, zlChats
-		}
-		if token == "" {
-			return 0, ErrNoToken
-		}
-		if len(chats) == 0 {
-			return 0, ErrNoChats
-		}
-		sent := 0
-		for _, chat := range chats {
-			if err := bot.SendMessage(ctx, token, chat, text); err != nil {
-				return sent, err
-			}
-			sent++
-		}
-		return sent, nil
-	case WebhookID:
+	if id == WebhookID {
 		if whURL == "" {
 			return 0, ErrNoURL
 		}
@@ -741,7 +629,22 @@ func (n *Notifier) TestProvider(ctx context.Context, id string) (int, error) {
 		}
 		return 1, nil
 	}
-	return 0, ErrUnknownProvider
+	switch {
+	case i == nil:
+		return 0, ErrNoIdentity
+	case i.secret == "":
+		return 0, ErrNoToken
+	case i.Provider == ZaloChat && i.Lost:
+		return 0, ErrSignedOut
+	case len(i.Chats) == 0:
+		return 0, ErrNoChats
+	}
+	for sent, c := range i.Chats {
+		if err := n.sendAs(ctx, i, c.ID, text, nil); err != nil {
+			return sent, err
+		}
+	}
+	return len(i.Chats), nil
 }
 
 // SetRules replaces the alert rules (the app loads them at start and after
@@ -929,124 +832,43 @@ func (n *Notifier) run() {
 
 func (n *Notifier) send(j job) {
 	ctx := n.ctx
-	n.mu.Lock()
-	tgToken, tgChats := n.tgToken, slices.Clone(n.tg.ChatIDs)
-	zlToken, zlChats := n.zlToken, slices.Clone(n.zl.ChatIDs)
-	whURL, whSecret := n.whURL, n.whSecret
-	n.mu.Unlock()
 	lang := n.language(ctx)
-	if j.scan != nil {
-		n.sendScan(ctx, j, lang, tgToken, tgChats, zlToken, zlChats, whURL, whSecret)
+	switch {
+	case j.scan != nil:
+		sum := j.scan
+		n.fanOut(ctx, j.to, scanText(lang, *sum), nil, WebhookPayload{Type: "vnvr.scan", Scan: &WebhookScan{
+			JobID: sum.JobID, Failed: sum.Failed, Found: sum.Found, Cameras: sum.Cameras, From: sum.From.UTC(), To: sum.To.UTC()}})
 		return
-	}
-	if j.vehicle != nil {
-		n.sendVehicle(ctx, j, lang, tgToken, tgChats, zlToken, zlChats, whURL, whSecret)
+	case j.vehicle != nil:
+		n.sendVehicle(ctx, j, lang)
 		return
-	}
-	if j.person != nil {
-		n.sendPerson(ctx, j, lang, tgToken, tgChats, zlToken, zlChats, whURL, whSecret)
+	case j.person != nil:
+		n.sendPerson(ctx, j, lang)
 		return
 	}
 	deviceName, camera := n.describe(ctx, j.event, lang)
-	text := eventText(lang, j.event, camera, deviceName, j.held)
 	var img []byte
 	if j.photo && j.held == 0 && n.o.Picture != nil {
 		if b, err := n.o.Picture(j.event.ID); err == nil && len(b) > 0 {
 			img = b
 		}
 	}
-	for _, id := range j.to {
-		switch id {
-		case Telegram:
-			for _, chat := range tgChats {
-				n.deliver(ctx, "Telegram", n.botSend(ctx, &n.bot, tgToken, chat, text, img))
-			}
-		case Zalo:
-			for _, chat := range zlChats {
-				n.deliver(ctx, "Zalo", n.botSend(ctx, &n.zalo, zlToken, chat, text, img))
-			}
-		case WebhookID:
-			if whURL == "" {
-				continue
-			}
-			src := "device"
-			if j.event.Source == model.SourceAI {
-				src = "ai"
-			}
-			p := WebhookPayload{Type: "vnvr.alert", Version: 1, Text: text, Event: &WebhookEvent{
-				ID: j.event.ID, Kind: j.event.Kind, Source: src, DeviceID: j.event.DeviceID,
-				DeviceName: deviceName, Channel: j.event.Channel, Camera: camera, Start: j.event.Start.UTC(),
-				Raw: j.event.Raw, Held: j.held,
-			}}
-			if img != nil {
-				p.Picture = base64.StdEncoding.EncodeToString(img)
-			}
-			n.deliver(ctx, "Webhook", func() error { return n.hook.Post(ctx, whURL, whSecret, p) })
-		}
-		if ctx.Err() != nil {
-			return
-		}
+	src := "device"
+	if j.event.Source == model.SourceAI {
+		src = "ai"
 	}
+	n.fanOut(ctx, j.to, eventText(lang, j.event, camera, deviceName, j.held), img, WebhookPayload{Type: "vnvr.alert", Event: &WebhookEvent{
+		ID: j.event.ID, Kind: j.event.Kind, Source: src, DeviceID: j.event.DeviceID,
+		DeviceName: deviceName, Channel: j.event.Channel, Camera: camera, Start: j.event.Start.UTC(),
+		Raw: j.event.Raw, Held: j.held,
+	}})
 }
 
-func (n *Notifier) sendPerson(ctx context.Context, j job, lang, tgToken string, tgChats []string, zlToken string, zlChats []string, whURL, whSecret string) {
+func (n *Notifier) sendPerson(ctx context.Context, j job, lang string) {
 	p := j.person
 	deviceName, camera := n.describe(ctx, model.Event{DeviceID: p.DeviceID, Channel: p.Channel}, lang)
-	text := personText(lang, *p, camera)
-	for _, id := range j.to {
-		switch id {
-		case Telegram:
-			for _, chat := range tgChats {
-				n.deliver(ctx, "Telegram", n.botSend(ctx, &n.bot, tgToken, chat, text, p.Picture))
-			}
-		case Zalo:
-			for _, chat := range zlChats {
-				n.deliver(ctx, "Zalo", n.botSend(ctx, &n.zalo, zlToken, chat, text, p.Picture))
-			}
-		case WebhookID:
-			if whURL == "" {
-				continue
-			}
-			w := WebhookPayload{Type: "vnvr.person", Version: 1, Text: text, Person: &WebhookPerson{ID: p.PersonID, Name: p.Name,
-				DeviceID: p.DeviceID, DeviceName: deviceName, Channel: p.Channel, Camera: camera, At: p.At.UTC(), Test: p.Test}}
-			if p.Picture != nil {
-				w.Picture = base64.StdEncoding.EncodeToString(p.Picture)
-			}
-			n.deliver(ctx, "Webhook", func() error { return n.hook.Post(ctx, whURL, whSecret, w) })
-		}
-		if ctx.Err() != nil {
-			return
-		}
-	}
-}
-
-func (n *Notifier) sendScan(ctx context.Context, j job, lang, tgToken string, tgChats []string, zlToken string, zlChats []string, whURL, whSecret string) {
-	text := scanText(lang, *j.scan)
-	for _, id := range j.to {
-		switch id {
-		case Telegram:
-			for _, chat := range tgChats {
-				n.deliver(ctx, "Telegram", n.botSend(ctx, &n.bot, tgToken, chat, text, nil))
-			}
-		case Zalo:
-			for _, chat := range zlChats {
-				n.deliver(ctx, "Zalo", n.botSend(ctx, &n.zalo, zlToken, chat, text, nil))
-			}
-		case WebhookID:
-			if whURL == "" {
-				continue
-			}
-			sum := j.scan
-			p := WebhookPayload{Type: "vnvr.scan", Version: 1, Text: text, Scan: &WebhookScan{
-				JobID: sum.JobID, Failed: sum.Failed, Found: sum.Found, Cameras: sum.Cameras,
-				From: sum.From.UTC(), To: sum.To.UTC(),
-			}}
-			n.deliver(ctx, "Webhook", func() error { return n.hook.Post(ctx, whURL, whSecret, p) })
-		}
-		if ctx.Err() != nil {
-			return
-		}
-	}
+	n.fanOut(ctx, j.to, personText(lang, *p, camera), p.Picture, WebhookPayload{Type: "vnvr.person", Person: &WebhookPerson{ID: p.PersonID, Name: p.Name,
+		DeviceID: p.DeviceID, DeviceName: deviceName, Channel: p.Channel, Camera: camera, At: p.At.UTC(), Test: p.Test}})
 }
 
 // botSend sends a photo with its caption, or the text alone when there is

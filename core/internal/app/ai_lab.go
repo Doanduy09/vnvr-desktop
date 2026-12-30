@@ -267,6 +267,8 @@ func (a *App) aiLabSave(ctx context.Context, _ *rpc.Session, raw json.RawMessage
 	case "":
 	case "gates":
 		sub = "Vehicle log"
+	case "scenarios":
+		sub = "Scenarios"
 	default:
 		return nil, invalid("Invalid parameters")
 	}
