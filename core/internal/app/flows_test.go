@@ -304,7 +304,32 @@ func TestFlowFailureTold(t *testing.T) {
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if len(told) != 1 || told[0].Kind != "scenario.failed" || told[0].Params["block"] != flows.API || told[0].Params["error"] == "" {
+	if len(told) != 1 || told[0].Kind != "scenario.failed" || told[0].Params["block"] != flows.API || told[0].Params["error"] == "" || told[0].Params["flow"] != st.ID || told[0].Params["run"] == "" {
 		t.Errorf("%+v", told)
+	}
+}
+
+// Using a phone is told by a rule that needs a model for phones: a camera
+// without one is said to lack both.
+func TestFlowPhoneNeeds(t *testing.T) {
+	e := newEnv(t)
+	c := e.connect()
+	d := e.addHik(c)
+	defer e.app.StartFlows(context.Background(), &speech.Speaker{OS: "none"})()
+	f := flows.Flow{Name: "Phone", Nodes: []flows.Node{
+		{ID: "s", Type: flows.Start, Cfg: flows.Cfg{Cams: []flows.Cam{{Device: d.ID, Channel: 1}}}},
+		{ID: "b", Type: flows.Behave, Cfg: flows.Cfg{Rule: "using_phone"}},
+		{ID: "n", Type: flows.Notice, Cfg: flows.Cfg{Text: "x"}},
+	}, Edges: []flows.Edge{{ID: "1", From: "s", Port: "out", To: "b"}, {ID: "2", From: "b", Port: "yes", To: "n"}}}
+	var st rpc.FlowState
+	if err := call(c, rpc.MethodFlowsSave, rpc.FlowsSaveParams{Flow: f}, &st); err != nil {
+		t.Fatal(err)
+	}
+	var what []string
+	for _, n := range st.Needs {
+		what = append(what, strings.TrimSpace(n.What+" "+n.Class+n.Rule))
+	}
+	if got := strings.Join(what, ", "); got != "model phone, ai using_phone, rule using_phone" && got != "model phone, ai, rule using_phone" {
+		t.Errorf("needs %s", got)
 	}
 }

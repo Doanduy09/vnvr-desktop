@@ -55,7 +55,7 @@ describe('drawing', () => {
     expect(errors(blankFlow())).toEqual(['no_camera', 'no_event', 'no_action']);
   });
   it('refuses loops and repeated wires', () => {
-    const f = templates()[2]!.make(), see = byType(f, 'see'), snap = byType(f, 'snap');
+    const f = templates()[2]!.make(), see = byType(f, 'behave'), snap = byType(f, 'snap');
     expect(connect(f, snap.id, 'out', see.id)).toBe('loop');
     expect(connect(f, see.id, 'yes', snap.id)).toBe('same');
   });

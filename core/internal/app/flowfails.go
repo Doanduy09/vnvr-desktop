@@ -75,7 +75,7 @@ func (h *flowHost) watch(f flows.Flow, r flows.Run) {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		camera := flowDeps{h}.CameraName(ctx, r.Cam)
 		cancel()
-		p := map[string]string{"scenario": f.Name, "flow": f.ID, "block": n.Type, "camera": camera, "at": r.At.Format(time.RFC3339)}
+		p := map[string]string{"scenario": f.Name, "flow": f.ID, "run": strconv.FormatInt(r.ID, 10), "block": n.Type, "camera": camera, "at": r.At.Format(time.RFC3339)}
 		kind, level := notices.KindScenarioWell, rpc.LevelInfo
 		if tell {
 			kind, level = notices.KindScenarioFailed, rpc.LevelError

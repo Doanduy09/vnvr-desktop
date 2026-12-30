@@ -57,7 +57,7 @@ Engine.Tick ──────────────────────�
 |---|---|---|---|
 | `start` | `cams` (≤ 64), `rest` s, `busy: skip\|queue\|both`, `from`, `to`, `alarm: tele\|zalo\|zchat`, `identity?` | out | Điểm bắt đầu duy nhất. `rest` tính riêng từng camera; không có giờ là cả ngày. `alarm`: xem phần Khi chạy |
 | `see` | `class`, `zone?`, `hold` s | yes, no | Ngay sau Bắt đầu: là sự kiện (chỉ `yes`). Ở phía sau: lúc này có thấy không? |
-| `behave` | `rule`, `zone?` | yes | Sự kiện: một quy tắc AI của camera: `loiter`, `line_cross`, `crowd`, `parked`, `left_zone`, `near_vehicle`, `lying`. `zone` là vùng hoặc vạch của quy tắc |
+| `behave` | `rule`, `zone?` | yes | Sự kiện: một quy tắc AI của camera: `loiter`, `line_cross`, `crowd`, `parked`, `left_zone`, `near_vehicle`, `lying`, `using_phone`. `zone` là vùng hoặc vạch của quy tắc |
 | `plate` |  | yes | Sự kiện: đọc được biển số |
 | `device` | `kind: loss\|tamper\|motion` | yes | Sự kiện do camera hoặc đầu ghi báo |
 | `clock` | `every` s, hoặc `at` "HH:MM" và `days?` (0 là Chủ nhật; không có: mỗi ngày) | yes | Sự kiện: theo chu kỳ hoặc đúng giờ đó. Máy ngủ qua giờ thì không chạy bù |
@@ -202,6 +202,7 @@ Microsoft Edge đọc trang web bằng đúng các giọng này, nhưng dịch v
 
 - `speak` chỉ đọc câu chữ, chưa phát file âm thanh. Khi cả giọng trực tuyến lẫn giọng của máy đều không đọc được ngôn ngữ đó, bước này báo lỗi và ghi rõ lý do.
 - `lying` xét hình dáng khung người (rộng ít nhất bằng cao), nên người ngủ trong vùng cũng bị tính. Đo quy tắc ở mức 5 giây trên 70 clip của bộ UR Fall Detection: báo 24/30 clip ngã, 0/24 clip sinh hoạt không có ai nằm, 2/16 clip có người chủ động nằm xuống. Các clip kết thúc khoảng một giây sau khi ngã nên hình cuối được giữ thêm 8 giây; người thật còn cử động nên số liệu thực tế sẽ khác. Quy tắc bỏ sót người nằm hướng về phía camera; vì vậy mẫu “lọc trên máy” vẫn hỏi thêm mỗi 10 phút.
+- `using_phone` cần hai điều cùng lúc: điện thoại nằm trong khung của một người, do bất kỳ model nào trả về `phone`, và người đó đứng hoặc ngồi yên trong vùng suốt `seconds` (15). Bước đi một bước là tính lại từ đầu, nên cầm điện thoại đi ngang không bị tính. Điện thoại có thể bị che tối đa 4 giây; sau khi đã báo, chỉ báo lại cùng một người khi 30 giây liền không thấy điện thoại. Điện thoại nằm một chỗ không có ai trong 5 giây thì được bỏ qua; điện thoại đặt trước mặt người đang ngồi thì chưa phân biệt được với đang cầm. Đo trên video sinh hoạt trong nhà của bộ Charades (480p, mức 15 giây): báo 9/40 clip có người dùng điện thoại từ 15 giây (8/9 clip mà model thấy điện thoại đủ lâu), 0/30 clip không có điện thoại, 0/25 clip có người cầm điện thoại đi lại (model chỉ thấy điện thoại trong 9 clip này, lâu nhất khoảng 2 giây). Quy tắc chỉ tốt bằng model nhận ra điện thoại: ở phần lớn clip bị sót, model thấy điện thoại chưa đủ 15 giây.
 - `left_zone` không phân biệt được chủ xe với kẻ trộm: chỉ khối `face` làm được, khi nhìn rõ mặt. Các xe đỗ sát nhau có thể bị nhận lẫn. Xe biến mất mà không thấy ai ở gần thì không báo.
 - Chưa có khối cho loa của camera, còi, đèn, đếm và lưu video. Có thể làm qua hệ thống khác bằng webhook.
 - `python` chỉ chạy trên macOS; Windows và Linux chưa có sandbox nên không chạy gì. Khối chỉ dùng được HTTP và HTTPS, không mở được chương trình khác (`ffmpeg`, trình duyệt), và không cài được package thiếu wheel dựng sẵn.

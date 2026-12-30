@@ -270,6 +270,7 @@ export class MockFlows {
         if (usesPlate(n) && !c.plates) add('plates');
         if (n.type === 'face' && !c.people) add('people');
         if (n.type === 'behave' && !c.rules?.some((r) => r.enabled && r.type === n.cfg.rule && (!n.cfg.zone || r.zones.includes(n.cfg.zone)))) add('rule', { rule: n.cfg.rule });
+        if (n.type === 'behave' && n.cfg.rule === 'using_phone' && !has(finds, 'phone')) add('model', { class: 'phone' });
       }
     }
     return res;

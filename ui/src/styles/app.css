@@ -33,6 +33,9 @@ html, body { overflow: hidden; }
 /* The dot sits on the icon's top right, like a notification badge, inside the button. */
 .app-rail__item { position: relative; }
 .app-rail__item .app-rail__dot { position: absolute; left: calc(50% + 6px); top: 5px; width: 8px; height: 8px; border-radius: 50%; box-shadow: 0 0 0 2px var(--bg-100); }
+/* How many scenarios are on: in the corner of the item's frame. */
+.app-rail__item .app-rail__count { position: absolute; top: 3px; right: 4px; min-width: 16px; height: 16px; box-sizing: border-box; padding: 0 4px; border-radius: 4px; background: color-mix(in srgb, var(--ok) 18%, var(--bg-100)); color: var(--ok-ink, var(--ok)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ok) 45%, transparent); font-size: 10px; font-weight: 700; line-height: 16px; font-variant-numeric: tabular-nums; }
+.app-rail__item .app-rail__count--off { background: var(--bg-200); color: var(--ink-subtle); box-shadow: inset 0 0 0 1px var(--line-100); }
 .app-rail__dot--ok { background: var(--ok); }
 .app-rail__dot--warn { background: var(--warn-dot); }
 .app-rail__dot--danger { background: var(--danger); }
@@ -418,6 +421,20 @@ html, body { overflow: hidden; }
 .app-toast--action { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; row-gap: var(--space-2); width: min(380px, calc(100vw - 2 * var(--space-4))); box-sizing: border-box; }
 .app-toast--action .app-toast__action { grid-area: 2 / 2 / auto / -1; justify-self: start; }
 .app-toast--action .app-toast__close { grid-area: 1 / 3; }
+/* A new notification, in the same corner. The whole card opens what it is about. */
+.app-notecard { --tone: var(--brand); pointer-events: auto; display: flex; align-items: flex-start; width: min(380px, calc(100vw - 2 * var(--space-4))); box-sizing: border-box; padding-right: var(--space-2); border-radius: var(--radius-lg); background: var(--bg-000); border: 1px solid var(--line-100); box-shadow: var(--shadow-lg, 0 8px 24px rgb(0 0 0 / .25)); animation: app-notecard-in .22s ease-out; }
+.app-notecard--ok { --tone: var(--ok); }
+.app-notecard--warn { --tone: var(--warn-dot); }
+.app-notecard--error { --tone: var(--danger); }
+.app-notecard__open { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: var(--space-3); padding: var(--space-3) var(--space-2) var(--space-3) var(--space-3); border: 0; border-radius: inherit; background: none; font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
+.app-notecard__icon { flex-shrink: 0; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--tone) 16%, transparent); color: var(--tone); }
+.app-notecard__text { min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 13px; line-height: 18px; color: var(--ink-muted); overflow-wrap: anywhere; }
+.app-notecard__text b { color: var(--ink); font-weight: 600; }
+.app-notecard__go { display: inline-flex; align-items: center; gap: 2px; margin-top: 2px; font-weight: 600; color: var(--brand); }
+.app-notecard__go svg { width: 14px; height: 14px; }
+.app-notecard > .app-toast__close { margin-top: var(--space-2); }
+@keyframes app-notecard-in { from { opacity: 0; transform: translateX(24px); } }
+@media (prefers-reduced-motion: reduce) { .app-notecard { animation: none; } }
 .app-pb__range { font-family: var(--font-mono); font-size: 13px; line-height: 16px; font-weight: 500; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
 .app-pb__tools { padding: 2px; }
 .app-pb__tools button { min-width: 30px; height: 24px; padding: 0 var(--space-2); display: inline-flex; align-items: center; justify-content: center; }
@@ -778,7 +795,8 @@ img[data-zoom] { cursor: zoom-in; }
 .app-bell__count { position: absolute; top: 1px; left: calc(50% + 3px); min-width: 15px; height: 15px; box-sizing: border-box; padding: 0 4px; border-radius: var(--radius-full); background: var(--live); color: var(--on-live); font-size: 9.5px; font-weight: 700; line-height: 15px; text-align: center; box-shadow: 0 0 0 2px var(--bg-100); }
 .app-notices { position: absolute; right: 0; top: calc(100% + var(--space-1)); z-index: 10; width: 360px; max-height: min(480px, calc(100vh - 64px)); display: flex; flex-direction: column; background: var(--bg-100); border: 1px solid var(--line-100); border-radius: var(--radius-lg); box-shadow: var(--shadow-overlay); }
 .app-notices__head { display: flex; align-items: center; gap: var(--space-1); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4); border-bottom: 1px solid var(--line-100); font-size: 14px; }
-.app-notices__action { height: var(--control-sm); padding: 0 var(--space-3); font-weight: 500; }
+.app-notices__head > * { flex-shrink: 0; white-space: nowrap; }
+.app-notices__action { height: var(--control-sm); padding: 0 var(--space-2); font-weight: 500; }
 .app-notices__list { list-style: none; margin: 0; padding: var(--space-1); overflow-y: auto; }
 .app-notices__empty { margin: 0; padding: var(--space-6) var(--space-4); text-align: center; color: var(--ink-muted); font-size: 13px; }
 .app-notice { font: inherit; width: 100%; display: flex; gap: var(--space-3); padding: var(--space-2) var(--space-3); border: 0; border-radius: var(--radius-md); background: transparent; color: var(--ink-muted); text-align: left; cursor: pointer; }

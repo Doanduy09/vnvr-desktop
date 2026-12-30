@@ -13,7 +13,7 @@ export type NoticeTab = (typeof SETTINGS_TABS)[number];
 export interface NoticeTarget {
   page: Page;
   /** "people": the history of recognised people, on the AI page. */
-  tab?: NoticeTab | 'people';
+  tab?: NoticeTab | 'people' | 'vehicles';
 }
 
 /** Reads a notification link such as "settings/about" or "hub"; unknown links lead nowhere. */
@@ -22,6 +22,7 @@ export function noticeTarget(link: string | undefined): NoticeTarget | null {
   const [page, tab] = link.split('/');
   if (!(PAGES as readonly string[]).includes(page)) return null;
   if (page === 'ai' && tab === 'people') return { page: 'ai', tab: 'people' };
+  if (page === 'ai' && tab === 'vehicles') return { page: 'ai', tab: 'vehicles' };
   if (page === 'settings') {
     const known = (SETTINGS_TABS as readonly string[]).includes(tab ?? '');
     return { page: 'settings', tab: known ? (tab as NoticeTab) : 'general' };

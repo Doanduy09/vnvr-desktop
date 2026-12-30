@@ -216,6 +216,32 @@ class Flows {
     // What came back in past runs can be chosen from at once.
     if (id && nodes.some((n) => n.type === 'http' || n.type === 'python' || n.type === 'call')) void app.core?.flowRuns(id).then((l) => this.flow?.id === id && l.forEach((r) => this.learn(r.steps, false)), () => {});
   }
+  /**
+   * Opens a scenario on its past runs, with one of them shown when it is still kept.
+   * What is being edited and not saved is never replaced.
+   */
+  async openRun(id: string, run?: number): Promise<void> {
+    const core = app.core;
+    if (!core || !id || (this.dirty && this.flow?.id !== id)) return;
+    await Promise.all([this.load(), this.data.devices.length ? null : this.loadData()]);
+    if (this.flow?.id !== id) {
+      const f = this.list.find((x) => x.id === id);
+      if (!f) return;
+      this.open(f);
+    }
+    const past = (await core.flowRuns(id).catch(() => [])).find((r) => r.id === run);
+    if (this.flow?.id !== id) return;
+    this.clearRun();
+    this.sel = this.wire = null;
+    this.tab = 'runs';
+    if (past) this.show(past);
+  }
+  /** A past run on the drawing. */
+  show(r: FlowRun): void {
+    this.learn(r.steps, false);
+    this.steps = r.steps;
+    this.runId = r.id;
+  }
   close(): void {
     this.flow = null;
     this.clearRun();

@@ -64,7 +64,7 @@ export function templates(): Template[] {
         unsure: ['mark', { label: t('For the teacher to check') }, END],
       }]]]),
     T('phone', 'phone', t('Phone during working hours'), t('Shops and offices'), { from: '08:00', to: '17:30', rest: 1800 },
-      ['see', { class: 'phone', hold: 10 }, ['snap', {}, [['tele', { text: t('Phone in use at {camera}, {time}', K) }, END], ['mark', { label: t('Using a phone') }, END]]]]),
+      ['behave', { rule: 'using_phone' }, ['snap', {}, [['tele', { text: t('Phone in use at {camera}, {time}', K) }, END], ['mark', { label: t('Using a phone') }, END]]]]),
     T('car', 'car', t('Unknown vehicle at the gate'), t('Companies and apartment blocks'), { rest: 0, busy: 'both' },
       ['plate', {}, ['list', {}, { yes: END, no: ['snap', {}, ['zalo', { text: t('Unknown vehicle {plate} at {camera}, {time}', K) }, END]] }]]),
     T('fire', 'flame', t('Smoke or fire'), t('Warehouses and kitchens'), { rest: 0 },

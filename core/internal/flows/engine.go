@@ -81,6 +81,7 @@ type FaceSeen struct {
 
 // Message is what an action sends.
 type Message struct {
+	Run     int64 // Run.ID
 	Flow    Flow
 	Cam     Cam
 	Camera  string
@@ -1012,7 +1013,7 @@ func (r *runner) block(ctx context.Context, n *Node, st *state) (port, note stri
 
 func (r *runner) act(ctx context.Context, n *Node, st *state, plate string) error {
 	d, c := r.e.o.Deps, n.Cfg
-	m := Message{Flow: r.f, Cam: r.ev.Cam, Camera: r.camera, At: r.ev.At}
+	m := Message{Flow: r.f, Run: r.run.ID, Cam: r.ev.Cam, Camera: r.camera, At: r.ev.At}
 	person := st.person
 	if n.Type == Speak {
 		plate = spelled(plate)

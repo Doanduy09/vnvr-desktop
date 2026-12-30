@@ -156,6 +156,8 @@ export function ruleTypeHint(type: string): string {
       return t('Somebody stays beside a vehicle parked in the zone longer than the time you set. Whoever parked it is left alone.');
     case 'lying':
       return t('Somebody lies in the zone longer than the time you set. Draw the zone on the floor and leave out beds and sofas. It may miss somebody who lies towards the camera.');
+    case 'using_phone':
+      return t('Somebody in the zone stands or sits still with a phone for the time you set. Walking past with one does not count. The camera also needs a model that finds phones. A phone put down in front of somebody who stays may count too.');
     default:
       return t('Coming later: traffic rules need cameras set up for traffic.');
   }

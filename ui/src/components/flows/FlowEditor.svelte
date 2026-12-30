@@ -235,12 +235,9 @@
     return core.onFlows((x) => x === id && void load());
   });
   function show(r: FlowRun) {
-    flows.learn(r.steps, false);
     const off = flows.runId === r.id;
     flows.clearRun();
-    if (off) return;
-    flows.steps = r.steps;
-    flows.runId = r.id;
+    if (!off) flows.show(r);
   }
   function tab(k: 'block' | 'try' | 'runs') {
     // The run on the drawing stays while its blocks are looked at.

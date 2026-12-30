@@ -404,7 +404,7 @@ func (d flowDeps) Notice(_ context.Context, m flows.Message, loud bool) error {
 	if loud {
 		level = rpc.LevelWarn
 	}
-	p := map[string]string{"text": m.Text, "scenario": m.Flow.Name, "camera": m.Camera, "deviceId": m.Cam.Device, "channel": strconv.Itoa(m.Cam.Channel), "at": m.At.Format(time.RFC3339)}
+	p := map[string]string{"text": m.Text, "scenario": m.Flow.Name, "flow": m.Flow.ID, "run": strconv.FormatInt(m.Run, 10), "camera": m.Camera, "deviceId": m.Cam.Device, "channel": strconv.Itoa(m.Cam.Channel), "at": m.At.Format(time.RFC3339)}
 	if loud {
 		p["loud"] = "1"
 	}
@@ -682,6 +682,9 @@ func (a *App) flowNeeds(ctx context.Context, f flows.Flow) []rpc.FlowNeed {
 					return r.Enabled && r.Type == n.Cfg.Rule && (n.Cfg.Zone == "" || slices.Contains(r.Zones, n.Cfg.Zone))
 				}) {
 					need.What = "rule"
+				}
+				if n.Cfg.Rule == "using_phone" && !slices.ContainsFunc(uses, func(u ai.ModelUse) bool { return finds(models[u.ID], rules.PhoneClass) }) {
+					out = append(out, rpc.FlowNeed{Cam: c, Node: n.ID, What: "model", Class: rules.PhoneClass})
 				}
 			case flows.Plate:
 				if !cs.Plates {

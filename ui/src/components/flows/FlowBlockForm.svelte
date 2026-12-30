@@ -43,7 +43,7 @@
   const zones = $derived(cams.length === 1 ? (d.zones[camKey(cams[0]!)] ?? []) : []);
   const allCams = $derived(d.devices.flatMap((dev) => dev.channels.map((ch) => ({ cam: { device: dev.id, channel: ch.index } as FlowCam, name: ch.name || dev.name, dev: dev.name, many: dev.channels.length > 1 }))));
   const things = $derived(thingsOf(d));
-  const RULES = ['loiter', 'line_cross', 'crowd', 'parked', 'left_zone', 'near_vehicle', 'lying'];
+  const RULES = ['loiter', 'line_cross', 'crowd', 'parked', 'left_zone', 'near_vehicle', 'lying', 'using_phone'];
   /** Areas, or lines for the rule about lines. */
   const places = $derived(zones.filter((z) => (z.type === 'line') === (node.type === 'behave' && c.rule === 'line_cross')));
 
