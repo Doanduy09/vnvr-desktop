@@ -264,6 +264,16 @@ func (m *Manager) ownPort(serial string) int {
 // Check opens (or reuses) a tunnel to the device and releases it. A wrong
 // password is reported as drivers.ErrAuth.
 func (m *Manager) Check(serial string, c model.Credentials) error {
+	return m.check(serial, c, true)
+}
+
+// Recheck is Check for a device that worked before, also with an earlier
+// version: it is asked in the order it worked with.
+func (m *Manager) Recheck(serial string, c model.Credentials) error {
+	return m.check(serial, c, false)
+}
+
+func (m *Manager) check(serial string, c model.Credentials, adding bool) error {
 	if _, _, err := m.Endpoint(serial, c); err != nil {
 		return err
 	}
@@ -273,7 +283,7 @@ func (m *Manager) Check(serial string, c model.Credentials) error {
 	if ep == nil {
 		return ErrClosed
 	}
-	client, err := ep.acquire(true)
+	client, err := ep.acquire(adding)
 	if err == nil {
 		m.sm.Release(ep.serial, client)
 		return nil

@@ -27,6 +27,7 @@ import (
 
 	"github.com/vnvr-app/vnvr-desktop/core/internal/drivers"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/drivers/httpauth/authtest"
+	"github.com/vnvr-app/vnvr-desktop/core/internal/link"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/model"
 )
 
@@ -626,4 +627,52 @@ func TestFragmentWriter(t *testing.T) {
 			t.Fatalf("step %d: %d segments", step, len(got))
 		}
 	}
+}
+
+type fakeP2P struct {
+	asked string
+	err   error
+}
+
+func (f *fakeP2P) Check(string, model.Credentials) error   { f.asked = "new"; return f.err }
+func (f *fakeP2P) Recheck(string, model.Credentials) error { f.asked = "known"; return f.err }
+
+// A device the app already has is asked in the order it worked with, and a
+// refusal that is not about the password is not blamed on it.
+func TestCheckP2P(t *testing.T) {
+	in := directInput{Link: "p2p", Serial: "ABCD1234EFGH5678"}
+	for _, c := range []struct {
+		cached *model.Device
+		asked  string
+	}{{nil, "new"}, {&model.Device{}, "new"}, {&model.Device{Info: model.DeviceInfo{Vendor: model.VendorDahua}}, "known"}} {
+		in.Cached = c.cached
+		dd, err := normalize(&in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f := &fakeP2P{}
+		if err := checkP2P(f, dd); err != nil || f.asked != c.asked {
+			t.Errorf("cached %+v: asked as %s, %v", c.cached, f.asked, err)
+		}
+	}
+	for from, code := range map[error]string{drivers.ErrAuth: "device_auth", drivers.ErrLocked: "device_locked", link.ErrNotFound: "p2p_not_found",
+		link.ErrRefused: "p2p_refused", link.ErrLogin: "p2p_login", link.ErrSignIn: "p2p_sign_in", link.ErrNoPath: "p2p_no_path"} {
+		err := checkP2P(&fakeP2P{err: from}, &directDevice{})
+		if err == nil || ErrorCode(err.Error()) != code {
+			t.Errorf("%v: %v", from, err)
+		}
+	}
+}
+
+// What a device wants is saved for the next start of the app, and a file named
+// before or after the first P2P device is used alike.
+func TestRememberP2P(t *testing.T) {
+	d := NewDirect()
+	defer d.Close()
+	path := filepath.Join(t.TempDir(), "p2p-ways.json")
+	d.RememberP2P(path)
+	if _, err := d.p2pManager(); err != nil {
+		t.Fatal(err)
+	}
+	d.RememberP2P(path)
 }
