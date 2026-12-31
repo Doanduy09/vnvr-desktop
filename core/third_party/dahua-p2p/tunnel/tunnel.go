@@ -126,8 +126,6 @@ type Config struct {
 	P2PPort  int // Fixed local UDP port for P2P (0 = random)
 	// SkipDirect goes straight to the vendor relay (see dh.HandshakeOptions).
 	SkipDirect bool
-	// App asks the way the phone app does (see dh.HandshakeOptions).
-	App bool
 
 	// Trace and Error report protocol activity. This package owns no logger,
 	// so the caller wires them to one; while nil, nothing is formatted.
@@ -148,7 +146,6 @@ func New(cfg Config) (*Tunnel, error) {
 		DevicePassword: cfg.Password,
 		P2PPort:        cfg.P2PPort,
 		SkipDirect:     cfg.SkipDirect,
-		App:            cfg.App,
 		Trace:          cfg.Trace,
 	})
 	if err != nil {

@@ -78,12 +78,12 @@ func refusalWord(s string) string {
 }
 
 // channelError reads the answer to a channel request; nil when it is granted.
-func channelError(r *Response, loginSent bool, opts HandshakeOptions) error {
+func channelError(r *Response, loginSent bool, trace func(string, ...any)) error {
 	if r.Code < 400 {
 		return nil
 	}
 	reason := refusalWord(r.Body["body/Error"])
-	opts.trace("step 7: channel refused, code %d, reason %q", r.Code, reason)
+	trace("step 7: channel refused, code %d, reason %q", r.Code, reason)
 	switch r.Code {
 	case 403:
 		return &RefusedError{Reason: reason, LoginSent: loginSent}
@@ -91,11 +91,6 @@ func channelError(r *Response, loginSent bool, opts HandshakeOptions) error {
 		return fmt.Errorf("%w: %s", ErrChannelRefused, r.Status)
 	}
 	return fmt.Errorf("p2p channel error: %s", r.Status)
-}
-
-func isTimeout(err error) bool {
-	var ne net.Error
-	return errors.As(err, &ne) && ne.Timeout()
 }
 
 // Response represents a parsed DH HTTP response
@@ -204,7 +199,6 @@ type UDPClient struct {
 	raddr   *net.UDPAddr
 	timeout time.Duration
 	cseq    uint32
-	app     bool // speak as the phone app (VNVR fork, app.go)
 }
 
 // NewUDPClient creates a new UDP client on a random port.
@@ -322,25 +316,17 @@ func generateAuth() string {
 	currDate := time.Now().UTC().Format("2006-01-02T15:04:05Z")
 
 	// Generate password digest: SHA1(nonce + date + "DHP2P:" + username + ":" + userkey)
-	return wsse(Username, UserKey, strconv.FormatUint(uint64(nonce), 10), currDate)
-}
-
-// wsse signs a cloud request for one client identity.
-func wsse(user, userKey, nonce, created string) string {
-	pwd := fmt.Sprintf("%s%sDHP2P:%s:%s", nonce, created, user, userKey)
+	pwd := fmt.Sprintf("%d%sDHP2P:%s:%s", nonce, currDate, Username, UserKey)
 	hasher := sha1.New()
 	hasher.Write([]byte(pwd))
 	digest := base64.StdEncoding.EncodeToString(hasher.Sum(nil))
 
-	return fmt.Sprintf("WSSE profile=\"UsernameToken\"\r\nX-WSSE: UsernameToken Username=\"%s\", PasswordDigest=\"%s\", Nonce=\"%s\", Created=\"%s\"",
-		user, digest, nonce, created)
+	return fmt.Sprintf("WSSE profile=\"UsernameToken\"\r\nX-WSSE: UsernameToken Username=\"%s\", PasswordDigest=\"%s\", Nonce=\"%d\", Created=\"%s\"",
+		Username, digest, nonce, currDate)
 }
 
 // Request sends a DH HTTP request
 func (c *UDPClient) Request(path string, body string) error {
-	if c.app {
-		return c.Send(appRequest(path, body, appCSeq(), ""))
-	}
 	c.cseq++
 
 	method := "DHGET"
@@ -375,10 +361,6 @@ func (c *UDPClient) Ask(path string, body string) (*Response, error) {
 	cseq := strconv.FormatUint(uint64(c.cseq), 10)
 	req := []byte(fmt.Sprintf("%s %s HTTP/1.1\r\nCSeq: %s\r\nAuthorization: %s\r\n\r\n%s",
 		method, path, cseq, generateAuth(), body))
-	if c.app {
-		cseq = appCSeq()
-		req = appRequest(path, body, cseq, "")
-	}
 	deadline := time.Now().Add(c.timeout)
 	for {
 		if err := c.Send(req); err != nil {

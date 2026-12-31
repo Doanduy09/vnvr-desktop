@@ -95,6 +95,8 @@ type Manager struct {
 	eps    map[string]*endpoint // by upper-case serial
 	closed bool
 
+	ways *ways
+
 	stepMu sync.Mutex
 	steps  map[string][]step // by upper-case serial; kept after Forget
 }
@@ -138,8 +140,12 @@ func New(log *slog.Logger) *Manager {
 	if log == nil {
 		log = slog.Default()
 	}
-	return &Manager{log: log, sm: dahua.NewSessionManager(), eps: map[string]*endpoint{}}
+	return &Manager{log: log, sm: dahua.NewSessionManager(), eps: map[string]*endpoint{}, ways: newWays()}
 }
+
+// RememberIn keeps how each device is asked in a file, so that the right way
+// is known after a restart. Without it the memory ends with the process.
+func (m *Manager) RememberIn(path string) { m.ways.load(path) }
 
 type endpoint struct {
 	m        *Manager
@@ -159,14 +165,6 @@ type endpoint struct {
 	// handshakes skip it until relayUntil. Guarded by mu.
 	relayRoute string
 	relayUntil time.Time
-
-	// The device refused a channel without a login, or opened one only with
-	// it: later handshakes send the login first-hand. Guarded by mu.
-	needsLogin bool
-
-	// The device was reached only the way the phone app asks: later handshakes
-	// start with that. Guarded by mu.
-	app bool
 }
 
 // relayMemory is how long a failed direct path is remembered for a route.
@@ -392,13 +390,16 @@ func (ep *endpoint) acquire() (*dahua.Client, error) {
 	route := LocalRoute()
 	ep.mu.Lock()
 	cfg.SkipDirect = route != "" && route == ep.relayRoute && time.Now().Before(ep.relayUntil)
-	needsLogin, app := ep.needsLogin, ep.app
 	ep.mu.Unlock()
+	known, resting := ep.m.ways.get(ep.serial)
+	if resting != nil {
+		ep.m.remember(ep.serial, "not asked: the device refused a moment ago")
+		return nil, resting
+	}
 	var opened time.Duration
 	var attempt int
-	c, withLogin, app, err := handshakeAny(needsLogin, app, cfg.Password != "", func(withLogin, app bool) (*dahua.Client, error) {
+	c, worked, err := handshake(known, func(withLogin bool) (*dahua.Client, error) {
 		try := cfg
-		try.App = app
 		if !withLogin {
 			try.Username, try.Password = "", ""
 		}
@@ -410,12 +411,17 @@ func (ep *endpoint) acquire() (*dahua.Client, error) {
 		return c, err
 	})
 	if err != nil {
+		ep.m.ways.failed(ep.serial, err)
 		ep.m.remember(ep.serial, "no tunnel: "+failure(err))
 		ep.m.log.Info("dahua p2p: no tunnel", "serial", Mask(ep.serial), "err", strings.ReplaceAll(err.Error(), ep.serial, Mask(ep.serial)))
 		return nil, err
 	}
 	if opened <= 50*time.Millisecond {
 		return c, nil // a reused tunnel takes microseconds
+	}
+	withLogin := worked == wayLogin
+	if err := ep.m.ways.learn(ep.serial, worked); err != nil {
+		ep.m.log.Warn("dahua p2p: could not save how a device is asked", "err", err)
 	}
 	path := "direct"
 	if c.Relayed() {
@@ -424,13 +430,9 @@ func (ep *endpoint) acquire() (*dahua.Client, error) {
 	if !withLogin {
 		path += ", channel without login"
 	}
-	if app {
-		path += ", asked as the phone app"
-	}
-	ep.m.log.Info("dahua p2p: tunnel ready", "serial", Mask(ep.serial), "ms", opened.Milliseconds(), "attempt", attempt, "relayed", c.Relayed(), "login", withLogin, "app", app)
+	ep.m.log.Info("dahua p2p: tunnel ready", "serial", Mask(ep.serial), "ms", opened.Milliseconds(), "attempt", attempt, "relayed", c.Relayed(), "login", withLogin)
 	ep.m.remember(ep.serial, fmt.Sprintf("%d ms tunnel ready (%s), attempt %d", opened.Milliseconds(), path, attempt))
 	ep.mu.Lock()
-	ep.needsLogin, ep.app = withLogin, app
 	if c.Relayed() && !cfg.SkipDirect {
 		ep.relayRoute, ep.relayUntil = route, time.Now().Add(relayMemory)
 	} else if !c.Relayed() {
@@ -440,87 +442,51 @@ func (ep *endpoint) acquire() (*dahua.Client, error) {
 	return c, nil
 }
 
-// handshakeAny is handshake, then one more try the way the vendor's phone app
-// asks when the device or the service refused the older way: newer firmware
-// refuses it although the password is right. One try only, since each wrong
-// login counts towards locking the account. A device reached that way before
-// (app) is asked that way at once.
-func handshakeAny[T any](needsLogin, app, hasPassword bool, open func(withLogin, app bool) (T, error)) (c T, withLogin, viaApp bool, err error) {
-	if app && hasPassword {
-		if c, err = open(true, true); err == nil {
-			return c, true, true, nil
+// handshake asks for the tunnel up to handshakeAttempts times, in the way that
+// worked for this device before (known), and returns the way that worked.
+//
+// A device not met yet is asked with the login first. Asked without it, some
+// devices refuse, and then refuse the right login as well for up to 40
+// seconds. A few cameras (seen on an IPC-F22-D) never answer a request that
+// carries the login, although the password is right, and ignore everything for
+// the next 20 to 30 seconds: only silence leads to asking without it. The
+// camera then still checks the password itself, on HTTP and RTSP through the
+// tunnel.
+func handshake[T any](known way, open func(withLogin bool) (T, error)) (c T, worked way, err error) {
+	withLogin := known != wayNoLogin
+	attempts := handshakeAttempts
+	for i := 0; i < attempts; i++ {
+		c, err = open(withLogin)
+		if err == nil {
+			if withLogin {
+				return c, wayLogin, nil
+			}
+			return c, wayNoLogin, nil
 		}
-		if !refusedOld(err) {
-			c, err = open(true, true) // one lost packet
+		if errors.Is(err, dh.ErrDeviceNotFound) || errors.Is(err, dahua.ErrSessionManagerClosed) || errors.Is(err, dh.ErrAuthenticationFailed) {
+			break // another request now would only make a refusal last longer
 		}
-		return c, true, true, err
+		switch {
+		case known == wayUnknown && withLogin && errors.Is(err, dh.ErrNoAnswerToLogin):
+			withLogin = false
+			attempts = i + 1 + handshakeAttempts // the camera may stay silent for 30 s
+		case known == wayNoLogin && i == attempts-2:
+			withLogin = true
+		}
 	}
-	c, withLogin, err = handshake(needsLogin, func(login bool) (T, error) { return open(login, false) })
-	if !hasPassword && errors.Is(err, dh.ErrAuthenticationFailed) {
-		return c, withLogin, false, dh.ErrAuthenticationFailed // it wants a password
-	}
-	if err == nil || !hasPassword || !refusedOld(err) {
-		return c, withLogin, false, err
-	}
-	old := err
-	if c, err = open(true, true); err == nil {
-		return c, true, true, nil
-	}
-	// The phone app's service not knowing the device says nothing about the
-	// refusal before it.
-	if errors.Is(err, dh.ErrDeviceNotFound) || errors.Is(err, dh.ErrChannelRefused) {
-		err = old
-	}
-	return c, true, false, err
+	return c, known, err
 }
 
-// refusedOld: the device or the service answered, with a no.
-func refusedOld(err error) bool {
-	return errors.Is(err, dh.ErrAuthenticationFailed) || errors.Is(err, dh.ErrChannelRefused) || errors.Is(err, dh.ErrDeviceNotFound)
-}
-
-// notPassword: the refusal names another reason than the password, or no
-// password was sent.
+// notPassword: the refusal names another reason than the password. The digest
+// is what the password goes into.
 func notPassword(err error) bool {
 	var r *dh.RefusedError
-	if !errors.As(err, &r) {
-		return false
-	}
-	return !r.LoginSent || r.Reason != "" && !strings.Contains(r.Reason, "Digest")
+	return errors.As(err, &r) && r.Reason != "" && !strings.Contains(r.Reason, "Digest")
 }
 
 func locked(err error) bool {
 	var r *dh.RefusedError
 	return errors.As(err, &r) && strings.Contains(strings.ToLower(r.Reason), "lock")
-}
-
-// handshake runs open up to handshakeAttempts times and reports whether the
-// tunnel was opened with the login.
-//
-// The channel is first asked for without the login. Some cameras (seen on an
-// IPC-F22-D) never answer a request that carries it, although the password is
-// right, and then ignore every request for the next 20 to 30 seconds, so the
-// login cannot be tried first. A device that wants the login refuses at once
-// and gets it. Without it here, the camera still checks the password itself,
-// on HTTP and RTSP through the tunnel.
-func handshake[T any](needsLogin bool, open func(withLogin bool) (T, error)) (c T, withLogin bool, err error) {
-	withLogin = needsLogin
-	for i := 0; i < handshakeAttempts; i++ {
-		c, err = open(withLogin)
-		if err == nil || errors.Is(err, dh.ErrDeviceNotFound) || errors.Is(err, dahua.ErrSessionManagerClosed) {
-			break
-		}
-		refused := errors.Is(err, dh.ErrAuthenticationFailed)
-		if withLogin && refused {
-			break // a wrong password
-		}
-		// Refused without the login: send it. Silence twice (one lost packet
-		// is common): the last attempt sends it too.
-		if refused || i == handshakeAttempts-2 {
-			withLogin = true
-		}
-	}
-	return c, withLogin, err
 }
 
 // serve joins the listener's connections to a port of the device (0: its RTSP port).
