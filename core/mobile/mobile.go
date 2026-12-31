@@ -176,7 +176,7 @@ var errCodes = map[string]error{
 	// Direct devices.
 	"device_auth": ErrDeviceAuth, "device_locked": ErrDeviceLocked, "unreachable": ErrUnreachable,
 	"unsupported": ErrUnsupported, "device_not_found": ErrDeviceNotFound, "channel_not_found": ErrChannelNotFound,
-	"track_not_found": ErrTrackNotFound, "p2p_not_found": ErrP2PNotFound, "p2p_no_path": ErrP2PNoPath, "p2p_refused": ErrP2PRefused, "talk_own": ErrTalkOwn,
+	"track_not_found": ErrTrackNotFound, "p2p_not_found": ErrP2PNotFound, "p2p_no_path": ErrP2PNoPath, "p2p_refused": ErrP2PRefused, "p2p_login": ErrP2PLogin, "p2p_sign_in": ErrP2PSignIn, "talk_own": ErrTalkOwn,
 	"invalid": ErrInvalid,
 	// Installer tools (their check messages start with "Invalid" too).
 	"store_unreadable": installer.ErrRead, "store_save": installer.ErrSave, "store_closed": installer.ErrNotOpen,

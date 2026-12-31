@@ -51,6 +51,8 @@ var (
 	ErrTrackNotFound   = errors.New("Track not found")
 	ErrP2PNotFound     = errors.New("The vendor cloud does not know this serial number, or the device is offline. Check the serial number and that P2P is on in the device.")
 	ErrP2PRefused      = errors.New("The vendor cloud knows this device but does not let other apps connect to it. Add it by its IP address instead.")
+	ErrP2PLogin        = errors.New("The camera did not answer. It checks the password before it connects: check the user name and password (the safety code on the label, unless you changed it), and that the camera is online.")
+	ErrP2PSignIn       = errors.New("The device is not taking sign-ins through P2P at the moment. This does not mean that the password is wrong. Wait a minute, then try again.")
 	ErrP2PNoPath       = errors.New("Could not connect to the device through P2P. Try again, or from another network.")
 	ErrTalkOwn         = errors.New("The recorder does not pass sound on to this camera. Add the camera by its own IP address to talk.")
 	// ErrInvalid prefixes every "Invalid …" message.
@@ -108,6 +110,7 @@ type directDevice struct {
 	creds    model.Credentials
 	drv      drivers.Driver
 	rtspPort int
+	known    bool // the app has its details from before: it worked already
 
 	// Of a recorder: the addresses of the cameras behind its channels, once
 	// asked. Guarded by Direct.mu.
@@ -126,6 +129,7 @@ type Direct struct {
 	listener Listener
 	codecs   string
 	p2p      *dahuap2p.Manager
+	p2pFile  string // see RememberP2P
 	speed    *rtspscale.Proxy
 	closed   bool
 	stopNet  chan struct{}
@@ -245,6 +249,18 @@ func validID(id string) bool {
 	return true
 }
 
+// RememberP2P names the file that keeps how each P2P device wants to be asked
+// (by a hash of its serial number; no login). Call it before the first Add.
+// Without it a device is asked anew each time the app starts.
+func (d *Direct) RememberP2P(path string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.p2pFile = path
+	if d.p2p != nil {
+		d.p2p.RememberIn(path)
+	}
+}
+
 func (d *Direct) p2pManager() (*dahuap2p.Manager, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -253,6 +269,9 @@ func (d *Direct) p2pManager() (*dahuap2p.Manager, error) {
 	}
 	if d.p2p == nil {
 		d.p2p = dahuap2p.New(d.log)
+		if d.p2pFile != "" {
+			d.p2p.RememberIn(d.p2pFile)
+		}
 		d.startNetWatch()
 	}
 	return d.p2p, nil
@@ -273,6 +292,7 @@ func (d *Direct) target(dd *directDevice) (drivers.Target, error) {
 // normalize checks the add request and returns the device skeleton.
 func normalize(in *directInput) (*directDevice, error) {
 	dd := &directDevice{creds: model.Credentials{Username: in.User, Password: in.Password}}
+	dd.known = in.Cached != nil && in.Cached.Info.Vendor != ""
 	dd.dev.Name = strings.TrimSpace(in.Name)
 	if utf8.RuneCountInString(dd.dev.Name) > 100 || len(in.User) > 128 || len(in.Password) > 256 {
 		return nil, invalidf("parameters")
@@ -431,6 +451,38 @@ func (d *Direct) hasSerial(serial, id string) bool {
 	return false
 }
 
+type p2pChecker interface {
+	Check(serial string, c model.Credentials) error
+	Recheck(serial string, c model.Credentials) error
+}
+
+// checkP2P opens a tunnel to the device. The app adds its devices again at
+// each start: those are asked in the order they worked with.
+func checkP2P(m p2pChecker, dd *directDevice) error {
+	check := m.Check
+	if dd.known {
+		check = m.Recheck
+	}
+	err := check(dd.dev.CloudSerial, dd.creds)
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, drivers.ErrAuth):
+		return ErrDeviceAuth
+	case errors.Is(err, drivers.ErrLocked):
+		return ErrDeviceLocked
+	case errors.Is(err, link.ErrNotFound):
+		return ErrP2PNotFound
+	case errors.Is(err, link.ErrRefused):
+		return ErrP2PRefused
+	case errors.Is(err, link.ErrLogin):
+		return ErrP2PLogin
+	case errors.Is(err, link.ErrSignIn):
+		return ErrP2PSignIn
+	}
+	return ErrP2PNoPath
+}
+
 // probe reaches the device, identifies it and lists its channels, the way
 // the desktop's devices.add does.
 func (d *Direct) probe(dd *directDevice) error {
@@ -441,18 +493,8 @@ func (d *Direct) probe(dd *directDevice) error {
 		if err != nil {
 			return err
 		}
-		if err := m.Check(dd.dev.CloudSerial, dd.creds); err != nil {
-			switch {
-			case errors.Is(err, drivers.ErrAuth):
-				return ErrDeviceAuth
-			case errors.Is(err, drivers.ErrLocked):
-				return ErrDeviceLocked
-			case errors.Is(err, link.ErrNotFound):
-				return ErrP2PNotFound
-			case errors.Is(err, link.ErrRefused):
-				return ErrP2PRefused
-			}
-			return ErrP2PNoPath
+		if err := checkP2P(m, dd); err != nil {
+			return err
 		}
 	}
 	t, err := d.target(dd)
