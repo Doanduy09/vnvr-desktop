@@ -920,6 +920,9 @@ export interface NotifyIdentity {
   /** "HH:MM" local time; both empty means no quiet hours. */
   quietStart?: string;
   quietEnd?: string;
+  /** Allows linked private chats of this Telegram bot to control VNVR. */
+  control?: boolean;
+  mutedUntil?: string;
   /** The bot's or the Zalo account's own name. */
   account?: string;
   /** Bot id and the last characters only, e.g. "123456:••••abcd". */
@@ -930,7 +933,7 @@ export interface NotifyIdentity {
   usedBy: string[];
 }
 /** notify.identity.set: without id a new bot (provider and token needed); token omitted keeps the saved one. */
-export interface NotifyIdentitySet extends Pick<NotifyIdentity, 'name' | 'enabled' | 'chats' | 'quietStart' | 'quietEnd'> {
+export interface NotifyIdentitySet extends Pick<NotifyIdentity, 'name' | 'enabled' | 'chats' | 'quietStart' | 'quietEnd' | 'control'> {
   id?: string;
   provider?: IdentityProvider;
   token?: string;

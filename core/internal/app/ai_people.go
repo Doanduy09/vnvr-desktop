@@ -355,30 +355,25 @@ func (a *App) peopleLearn(ctx context.Context, _ *rpc.Session, raw json.RawMessa
 	return res, nil
 }
 
-func (a *App) peopleReview(ctx context.Context, _ *rpc.Session, raw json.RawMessage) (any, error) {
-	var p rpc.AIPeopleReviewParams
-	h, err := a.peopleParams(raw, &p)
-	if err != nil {
-		return nil, err
-	}
+func (a *App) applyPeopleReview(ctx context.Context, h *peopleHost, id int64, right, learn bool) (rpc.AIFaceAddResult, error) {
 	var res rpc.AIFaceAddResult
-	if p.Right && p.Learn {
-		l, err := h.store.Seen(ctx, people.Query{ID: p.ID, Limit: 1})
+	if right && learn {
+		l, err := h.store.Seen(ctx, people.Query{ID: id, Limit: 1})
 		if err != nil {
-			return nil, err
+			return res, err
 		}
 		if len(l) == 0 {
-			return nil, peopleErr(people.ErrNotFound)
+			return res, peopleErr(people.ErrNotFound)
 		}
 		if res, err = a.enrol(ctx, h, l[0].PersonID, l[0].Picture, cameraReason); err != nil {
-			return nil, err
+			return res, err
 		}
 	}
-	if err := h.store.Answer(ctx, p.ID, p.Right); err != nil {
-		return nil, peopleErr(err)
+	if err := h.store.Answer(ctx, id, right); err != nil {
+		return res, peopleErr(err)
 	}
-	if l, err := h.store.Seen(ctx, people.Query{ID: p.ID, Limit: 1}); err == nil && len(l) == 1 {
-		if p.Right {
+	if l, err := h.store.Seen(ctx, people.Query{ID: id, Limit: 1}); err == nil && len(l) == 1 {
+		if right {
 			a.linkEvent(ctx, h, l[0].PersonID, l[0].DeviceID, l[0].Channel, l[0].At)
 		} else if e, err := h.emb.Embed(ctx, l[0].Picture); err == nil && e.Faces == 1 {
 			if err := h.store.AddWrong(ctx, l[0].PersonID, e.Model, e.Vector); err != nil {
@@ -390,6 +385,15 @@ func (a *App) peopleReview(ctx context.Context, _ *rpc.Session, raw json.RawMess
 	}
 	a.notify(rpc.NotifyAIPeople, struct{}{})
 	return res, nil
+}
+
+func (a *App) peopleReview(ctx context.Context, _ *rpc.Session, raw json.RawMessage) (any, error) {
+	var p rpc.AIPeopleReviewParams
+	h, err := a.peopleParams(raw, &p)
+	if err != nil {
+		return nil, err
+	}
+	return a.applyPeopleReview(ctx, h, p.ID, p.Right, p.Learn)
 }
 
 // People gives the AI manager everybody's vectors, and a revision that

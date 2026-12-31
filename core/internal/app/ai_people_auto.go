@@ -129,6 +129,29 @@ func (a *App) buildPeopleList(ctx context.Context, h *peopleHost, ps []people.Pe
 	return list
 }
 
+func (a *App) setAutoLearnHours(ctx context.Context, h *peopleHost, hours int) (time.Time, error) {
+	var until time.Time
+	val := ""
+	if hours > 0 {
+		until = time.Now().Add(time.Duration(hours) * time.Hour)
+		val = until.UTC().Format(time.RFC3339)
+	}
+	if a.d.Store != nil {
+		if err := a.d.Store.SetSetting(ctx, autoLearnSettingKey, val); err != nil {
+			return time.Time{}, err
+		}
+	}
+	h.mu.Lock()
+	h.autoLearnUntil = until
+	h.autoLearnRead = true
+	if hours == 0 {
+		h.candidates = nil
+	}
+	h.mu.Unlock()
+	a.peopleChanged()
+	return until, nil
+}
+
 func (a *App) peopleAutoLearn(ctx context.Context, _ *rpc.Session, raw json.RawMessage) (any, error) {
 	var p rpc.AIPeopleAutoLearnParams
 	h, err := a.peopleParams(raw, &p)
@@ -138,25 +161,9 @@ func (a *App) peopleAutoLearn(ctx context.Context, _ *rpc.Session, raw json.RawM
 	if p.Hours != 0 && (p.Hours < 1 || p.Hours > 72 || !p.Agreed) {
 		return nil, invalid("Invalid parameters")
 	}
-	var until time.Time
-	val := ""
-	if p.Hours > 0 {
-		until = time.Now().Add(time.Duration(p.Hours) * time.Hour)
-		val = until.UTC().Format(time.RFC3339)
+	if _, err := a.setAutoLearnHours(ctx, h, p.Hours); err != nil {
+		return nil, err
 	}
-	if a.d.Store != nil {
-		if err := a.d.Store.SetSetting(ctx, autoLearnSettingKey, val); err != nil {
-			return nil, err
-		}
-	}
-	h.mu.Lock()
-	h.autoLearnUntil = until
-	h.autoLearnRead = true
-	if p.Hours == 0 {
-		h.candidates = nil
-	}
-	h.mu.Unlock()
-	a.peopleChanged()
 	ps, err := h.store.List(ctx, face.ModelName)
 	if err != nil {
 		return nil, err

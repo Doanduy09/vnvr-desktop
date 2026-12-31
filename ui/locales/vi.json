@@ -5116,5 +5116,8 @@
   "48 hours": "48 giờ",
   "Security rule: night/IR alerts still require a verified face (or short 3-minute door continuity). Review and rename discovered profiles afterward.": "Quy tắc an ninh: ban đêm/hồng ngoại vẫn bắt buộc xác thực khuôn mặt (hoặc nối tiếp trong 3 phút). Sau khi xong hãy duyệt và đặt tên.",
   "Everyone in this home agrees to temporary auto-discovery": "Mọi người trong nhà đồng ý bật tự học tạm thời",
-  "Start Auto-Learn": "Bắt đầu tự học"
+  "Start Auto-Learn": "Bắt đầu tự học",
+  "Allow control from Telegram": "Cho phép điều khiển từ Telegram",
+  "Private chats connected above can send /menu, take camera pictures, pause AI, toggle scenarios, and confirm faces.": "Các cuộc trò chuyện riêng đã kết nối phía trên có thể gửi /menu, chụp ảnh camera, tạm dừng AI, bật/tắt kịch bản và xác nhận khuôn mặt.",
+  "Telegram control": "Điều khiển qua Telegram"
 }
