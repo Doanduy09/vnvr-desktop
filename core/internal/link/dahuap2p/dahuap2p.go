@@ -477,7 +477,9 @@ func handshake[T any](known way, open func(withLogin bool) (T, error)) (c T, wor
 		switch {
 		case refused:
 			withLogin = true
-		case known == wayUnknown && withLogin && errors.Is(err, dh.ErrNoAnswerToLogin):
+		// Silence after a first sign of life is mostly a lost packet: the
+		// login gets a second try.
+		case known == wayUnknown && withLogin && (errors.Is(err, dh.ErrNoAnswerToLogin) || i == 1 && silent(err)):
 			withLogin = false
 			attempts = i + 1 + handshakeAttempts // the camera may stay silent for 30 s
 		case known != wayUnknown && i == attempts-2:
@@ -485,6 +487,11 @@ func handshake[T any](known way, open func(withLogin bool) (T, error)) (c T, wor
 		}
 	}
 	return c, known, err
+}
+
+func silent(err error) bool {
+	var ne net.Error
+	return errors.Is(err, dh.ErrTimeout) || errors.As(err, &ne) && ne.Timeout()
 }
 
 // notPassword: the refusal names another reason than the password. The digest

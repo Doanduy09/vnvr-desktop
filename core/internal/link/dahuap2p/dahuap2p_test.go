@@ -79,6 +79,7 @@ func TestHandshakeLoginOrder(t *testing.T) {
 	}{
 		{"takes the login", wayUnknown, []error{nil}, "L", wayLogin, nil},
 		{"one lost packet", wayUnknown, []error{dh.ErrTimeout, nil}, "LL", wayLogin, nil},
+		{"silent twice after a sign of life", wayUnknown, []error{dh.ErrTimeout, dh.ErrTimeout, nil}, "LLn", wayNoLogin, nil},
 		{"wrong password", wayUnknown, []error{wrong}, "L", wayUnknown, drivers.ErrAuth},
 		{"never answers the login", wayUnknown, []error{silent, nil}, "Ln", wayNoLogin, nil},
 		{"silent for 30 s after it", wayUnknown, []error{silent, silent, silent, nil}, "Lnnn", wayNoLogin, nil},
