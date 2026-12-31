@@ -27,6 +27,7 @@ export const seedStrings = () => [
   // Core messages shown as they are (lib/errors.ts)
   t('The vendor cloud does not know this serial number, or the device is offline. Check the serial number and that P2P is on in the device.'),
   t('Could not connect to the device through P2P. Try again, or from another network.'),
+  t('The device refused the P2P sign-in, but did not say that the password is wrong. Add it over the local network if you can, and send the report so that this can be fixed.'),
   t('The camera only accepts SHA-256 sign-in for video, which VNVR cannot play yet. In the camera\'s settings, set RTSP authentication to MD5 (digest), then try again.'),
   t('The camera did not answer. It checks the password before it connects: check the user name and password (the safety code on the label, unless you changed it), and that the camera is online.'),
   // Why a recording folder was refused (lib/errors.ts)

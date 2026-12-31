@@ -40,6 +40,10 @@ type HandshakeOptions struct {
 	// punch through), which saves the stunWait of a punch that cannot work.
 	SkipDirect bool
 
+	// App asks the way the vendor's current phone app does. VNVR fork, see
+	// app.go; it needs the credentials.
+	App bool
+
 	// Trace reports handshake progress. This package owns no logger, so the
 	// caller wires it to one; while nil, nothing is formatted. Failures are
 	// reported through the returned error, not here.
@@ -69,6 +73,9 @@ func (o HandshakeOptions) trace(format string, v ...any) {
 func Handshake(opts HandshakeOptions) (result *HandshakeResult, err error) {
 	if opts.Timeout == 0 {
 		opts.Timeout = DefaultTimeout
+	}
+	if opts.App {
+		return handshakeApp(opts)
 	}
 
 	var mainClient, p2pClient, deviceClient *UDPClient
@@ -195,6 +202,16 @@ func Handshake(opts HandshakeOptions) (result *HandshakeResult, err error) {
 
 	needsAuth := opts.DeviceUsername != "" && opts.DevicePassword != "" && randsalt != ""
 
+	// VNVR fork: a report must tell a refused login from one never sent.
+	switch {
+	case needsAuth:
+		opts.trace("step 4: login sent")
+	case opts.DevicePassword != "":
+		opts.trace("step 4: login not sent, the device gave no salt for it")
+	default:
+		opts.trace("step 4: asking without a login")
+	}
+
 	if needsAuth {
 		deviceKey = GetDeviceKey(opts.DeviceUsername, opts.DevicePassword, randsalt)
 		deviceNonce = GetDeviceNonce()
@@ -287,16 +304,7 @@ func Handshake(opts HandshakeOptions) (result *HandshakeResult, err error) {
 		}
 	}
 
-	if channelResp.Code >= 400 {
-		if channelResp.Code == 403 {
-			err = ErrAuthenticationFailed
-			return nil, err
-		}
-		if channelResp.Code == 404 {
-			err = fmt.Errorf("%w: %s", ErrChannelRefused, channelResp.Status)
-			return nil, err
-		}
-		err = fmt.Errorf("p2p channel error: %s", channelResp.Status)
+	if err = channelError(channelResp, needsAuth, opts); err != nil {
 		return nil, err
 	}
 
@@ -475,6 +483,33 @@ func Handshake(opts HandshakeOptions) (result *HandshakeResult, err error) {
 	return result, nil
 }
 
+// syncSession opens a PTCP session: SYNC, and the peer's SYNC.
+func syncSession(client *UDPClient, session *ptcp.Session, timeout time.Duration) error {
+	syncPacket := session.Send(ptcp.NewSyncBody())
+	if err := client.Send(syncPacket.Serialize()); err != nil {
+		return fmt.Errorf("failed to send PTCP sync: %w", err)
+	}
+
+	// Read SYNC response, skipping late STUN packets (not PTCP).
+	deadline := time.Now().Add(timeout)
+	for {
+		left := time.Until(deadline)
+		if left <= 0 {
+			return fmt.Errorf("failed to read PTCP sync response: %w", ErrTimeout)
+		}
+		syncResp, err := client.ReadRaw(left)
+		if err != nil {
+			return fmt.Errorf("failed to read PTCP sync response: %w", err)
+		}
+		p, err := ptcp.ParsePacket(syncResp)
+		if err != nil || p.Body.Type != ptcp.BodyTypeSync {
+			continue
+		}
+		session.Recv(p)
+		return nil
+	}
+}
+
 // performDirectHandshake performs the STUN-like handshake and PTCP authentication with the device
 func performDirectHandshake(client *UDPClient, cid []byte, devicePubAddr, deviceLAddr string, sign []byte, opts HandshakeOptions) (*ptcp.Session, error) {
 	// Invert CID
@@ -563,6 +598,16 @@ func performDirectHandshake(client *UDPClient, cid []byte, devicePubAddr, device
 		return nil, ErrInvalidResponse
 	}
 
+	// VNVR fork: in the phone app's way the device may punch first; answer it.
+	if sign == nil && len(resp) >= 40 && resp[0] == 0xff && resp[1] == 0xfe && resp[3] == 0xe7 {
+		answer := append([]byte{0xfe, 0xfe, 0xff, 0xe7}, resp[4:20]...)
+		answer = append(answer, 0x7f, 0xd6, 0xff, 0xf7)
+		answer = append(answer, invertedCID...)
+		answer = append(answer, 0xff, 0xfb, 0xff, 0xf7, 0xff, 0xfe)
+		answer = append(answer, resp[34:40]...)
+		_ = client.Send(answer)
+	}
+
 	// Extract remote transaction ID
 	rtransID := resp[8:20]
 
@@ -589,32 +634,12 @@ func performDirectHandshake(client *UDPClient, cid []byte, devicePubAddr, device
 
 	// Now perform PTCP handshake
 	session := ptcp.NewSession()
-
-	// Send SYNC
-	syncPacket := session.Send(ptcp.NewSyncBody())
-	if err := client.Send(syncPacket.Serialize()); err != nil {
-		return nil, fmt.Errorf("failed to send PTCP sync: %w", err)
+	if err := syncSession(client, session, opts.Timeout); err != nil {
+		return nil, err
 	}
-
-	// Read SYNC response, skipping late STUN packets (not PTCP).
-	var packet *ptcp.Packet
-	syncDeadline := time.Now().Add(opts.Timeout)
-	for packet == nil {
-		left := time.Until(syncDeadline)
-		if left <= 0 {
-			return nil, fmt.Errorf("failed to read PTCP sync response: %w", ErrTimeout)
-		}
-		syncResp, err := client.ReadRaw(left)
-		if err != nil {
-			return nil, fmt.Errorf("failed to read PTCP sync response: %w", err)
-		}
-		p, err := ptcp.ParsePacket(syncResp)
-		if err != nil || p.Body.Type != ptcp.BodyTypeSync {
-			continue
-		}
-		packet = p
+	if sign == nil {
+		return session, nil // VNVR fork: the phone app's way ends here (app.go)
 	}
-	session.Recv(packet)
 
 	// Send authentication with sign (command 0x19)
 	authCmd := []byte{0x19, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}

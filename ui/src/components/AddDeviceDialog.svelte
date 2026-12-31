@@ -522,10 +522,10 @@
           <input id="dev-user" class="vn-input" bind:value={form.username} aria-invalid={!!errors.username} aria-describedby="dev-user-help" autocomplete="off" spellcheck="false" />
           {#if errors.username}<span class="vn-field__help" id="dev-user-help">{fieldError('username')}</span>{/if}
         </div>
-        <div class="vn-field">
+        <div class="vn-field" class:vn-field--error={errors.password}>
           <label for="dev-password">{t('Password')}</label>
           <PasswordInput id="dev-password" bind:value={form.password} autocomplete="new-password" aria-describedby="dev-password-help" />
-          <span class="vn-field__help" id="dev-password-help">{@render passwordHelp()}</span>
+          <span class="vn-field__help" id="dev-password-help">{fieldError('password') || t("The device's own password, not the one of the vendor's app account.")} {@render passwordHelp()}</span>
         </div>
         <div class="vn-field">
           <label for="dev-name">{t('Name')}</label>

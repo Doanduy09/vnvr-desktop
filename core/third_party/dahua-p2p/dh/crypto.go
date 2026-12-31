@@ -66,7 +66,9 @@ func GetDeviceKey(username, password, randsalt string) []byte {
 // GetDeviceNonce generates a random nonce for device authentication
 func GetDeviceNonce() int {
 	b := RandomBytes(4)
-	return int(b[0])<<24 | int(b[1])<<16 | int(b[2])<<8 | int(b[3])
+	// VNVR fork: 31 bits. A device that reads the nonce as a signed 32-bit
+	// number would compute another signature for a larger one.
+	return int(b[0]&0x7f)<<24 | int(b[1])<<16 | int(b[2])<<8 | int(b[3])
 }
 
 // EncryptAddr encrypts a local address using PBKDF2 + AES-OFB

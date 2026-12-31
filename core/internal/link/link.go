@@ -31,7 +31,10 @@ var (
 	ErrRefused = fmt.Errorf("%w: the service refused it", ErrNoPath)
 	// ErrLogin is an ErrNoPath of a device that wants the right login before it
 	// connects and did not answer: wrong password, or offline.
-	ErrLogin   = fmt.Errorf("%w: the device did not answer the login", ErrNoPath)
+	ErrLogin = fmt.Errorf("%w: the device did not answer the login", ErrNoPath)
+	// ErrSignIn is an ErrNoPath of a device that refused the sign-in for
+	// another reason than the password.
+	ErrSignIn  = fmt.Errorf("%w: the device refused the sign-in, not the password", ErrNoPath)
 	ErrInvalid = errors.New("link: invalid serial number")
 	ErrClosed  = errors.New("link: closed")
 )

@@ -42,7 +42,8 @@ describe('add-device form', () => {
     expect(validateCloud({ ...emptyForm() }).serial).toBeTruthy();
     expect(validateCloud({ ...emptyForm(), serial: 'abc' }).serial).toBeTruthy();
     expect(validateCloud({ ...emptyForm(), serial: 'ABCD-1234-EFGH' }).serial).toBeTruthy();
-    expect(validateCloud({ ...emptyForm(), serial: ' abcd 1234 efgh 5678 ' })).toEqual({});
+    expect(validateCloud({ ...emptyForm(), serial: ' abcd 1234 efgh 5678 ', password: 'x' })).toEqual({});
+    expect(validateCloud({ ...emptyForm(), serial: 'ABCD1234EFGH5678' }).password).toBeTruthy();
   });
 
   it('builds Dahua P2P parameters without a host', () => {

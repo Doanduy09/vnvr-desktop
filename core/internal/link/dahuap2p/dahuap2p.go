@@ -163,6 +163,10 @@ type endpoint struct {
 	// The device refused a channel without a login, or opened one only with
 	// it: later handshakes send the login first-hand. Guarded by mu.
 	needsLogin bool
+
+	// The device was reached only the way the phone app asks: later handshakes
+	// start with that. Guarded by mu.
+	app bool
 }
 
 // relayMemory is how long a failed direct path is remembered for a route.
@@ -284,6 +288,10 @@ func failure(err error) string {
 	switch {
 	case errors.Is(err, dh.ErrDeviceNotFound):
 		return "the service does not know this device"
+	case locked(err):
+		return "account locked"
+	case notPassword(err):
+		return "sign-in refused, not the password"
 	case errors.Is(err, dh.ErrAuthenticationFailed):
 		return "login refused"
 	case errors.Is(err, dh.ErrNoAnswerToLogin):
@@ -301,6 +309,10 @@ func checkErr(err error) error {
 	switch {
 	case errors.Is(err, dh.ErrDeviceNotFound):
 		return ErrNotFound
+	case locked(err):
+		return fmt.Errorf("%w: %w", drivers.ErrLocked, err)
+	case notPassword(err):
+		return fmt.Errorf("%w: %w", link.ErrSignIn, err)
 	case errors.Is(err, dh.ErrAuthenticationFailed):
 		return fmt.Errorf("%w: %w", drivers.ErrAuth, err)
 	case errors.Is(err, dahua.ErrSessionManagerClosed):
@@ -380,12 +392,13 @@ func (ep *endpoint) acquire() (*dahua.Client, error) {
 	route := LocalRoute()
 	ep.mu.Lock()
 	cfg.SkipDirect = route != "" && route == ep.relayRoute && time.Now().Before(ep.relayUntil)
-	needsLogin := ep.needsLogin
+	needsLogin, app := ep.needsLogin, ep.app
 	ep.mu.Unlock()
 	var opened time.Duration
 	var attempt int
-	c, withLogin, err := handshake(needsLogin, func(withLogin bool) (*dahua.Client, error) {
+	c, withLogin, app, err := handshakeAny(needsLogin, app, cfg.Password != "", func(withLogin, app bool) (*dahua.Client, error) {
 		try := cfg
+		try.App = app
 		if !withLogin {
 			try.Username, try.Password = "", ""
 		}
@@ -411,10 +424,13 @@ func (ep *endpoint) acquire() (*dahua.Client, error) {
 	if !withLogin {
 		path += ", channel without login"
 	}
-	ep.m.log.Info("dahua p2p: tunnel ready", "serial", Mask(ep.serial), "ms", opened.Milliseconds(), "attempt", attempt, "relayed", c.Relayed(), "login", withLogin)
+	if app {
+		path += ", asked as the phone app"
+	}
+	ep.m.log.Info("dahua p2p: tunnel ready", "serial", Mask(ep.serial), "ms", opened.Milliseconds(), "attempt", attempt, "relayed", c.Relayed(), "login", withLogin, "app", app)
 	ep.m.remember(ep.serial, fmt.Sprintf("%d ms tunnel ready (%s), attempt %d", opened.Milliseconds(), path, attempt))
 	ep.mu.Lock()
-	ep.needsLogin = withLogin
+	ep.needsLogin, ep.app = withLogin, app
 	if c.Relayed() && !cfg.SkipDirect {
 		ep.relayRoute, ep.relayUntil = route, time.Now().Add(relayMemory)
 	} else if !c.Relayed() {
@@ -422,6 +438,60 @@ func (ep *endpoint) acquire() (*dahua.Client, error) {
 	}
 	ep.mu.Unlock()
 	return c, nil
+}
+
+// handshakeAny is handshake, then one more try the way the vendor's phone app
+// asks when the device or the service refused the older way: newer firmware
+// refuses it although the password is right. One try only, since each wrong
+// login counts towards locking the account. A device reached that way before
+// (app) is asked that way at once.
+func handshakeAny[T any](needsLogin, app, hasPassword bool, open func(withLogin, app bool) (T, error)) (c T, withLogin, viaApp bool, err error) {
+	if app && hasPassword {
+		if c, err = open(true, true); err == nil {
+			return c, true, true, nil
+		}
+		if !refusedOld(err) {
+			c, err = open(true, true) // one lost packet
+		}
+		return c, true, true, err
+	}
+	c, withLogin, err = handshake(needsLogin, func(login bool) (T, error) { return open(login, false) })
+	if !hasPassword && errors.Is(err, dh.ErrAuthenticationFailed) {
+		return c, withLogin, false, dh.ErrAuthenticationFailed // it wants a password
+	}
+	if err == nil || !hasPassword || !refusedOld(err) {
+		return c, withLogin, false, err
+	}
+	old := err
+	if c, err = open(true, true); err == nil {
+		return c, true, true, nil
+	}
+	// The phone app's service not knowing the device says nothing about the
+	// refusal before it.
+	if errors.Is(err, dh.ErrDeviceNotFound) || errors.Is(err, dh.ErrChannelRefused) {
+		err = old
+	}
+	return c, true, false, err
+}
+
+// refusedOld: the device or the service answered, with a no.
+func refusedOld(err error) bool {
+	return errors.Is(err, dh.ErrAuthenticationFailed) || errors.Is(err, dh.ErrChannelRefused) || errors.Is(err, dh.ErrDeviceNotFound)
+}
+
+// notPassword: the refusal names another reason than the password, or no
+// password was sent.
+func notPassword(err error) bool {
+	var r *dh.RefusedError
+	if !errors.As(err, &r) {
+		return false
+	}
+	return !r.LoginSent || r.Reason != "" && !strings.Contains(r.Reason, "Digest")
+}
+
+func locked(err error) bool {
+	var r *dh.RefusedError
+	return errors.As(err, &r) && strings.Contains(strings.ToLower(r.Reason), "lock")
 }
 
 // handshake runs open up to handshakeAttempts times and reports whether the

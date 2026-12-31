@@ -277,6 +277,8 @@ func (a *App) devicesAdd(ctx context.Context, x *rpc.Session, raw json.RawMessag
 				return nil, errCloudNotFound
 			case errors.Is(err, link.ErrLogin):
 				return nil, errCloudLogin
+			case errors.Is(err, link.ErrSignIn):
+				return nil, errCloudSignIn
 			}
 			return nil, errCloudNoPath
 		}

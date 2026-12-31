@@ -29,6 +29,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -38,6 +39,7 @@ import (
 	dahuap2p "github.com/blackjid/dahua-p2p"
 	"github.com/blackjid/dahua-p2p/dh"
 
+	"github.com/vnvr-app/vnvr-desktop/core/internal/diag"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/drivers"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/drivers/dahua"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/model"
@@ -50,6 +52,7 @@ func main() {
 	skipMedia := flag.Bool("skip-media", false, "skip the live/playback reads with ffmpeg")
 	forceHTTP := flag.Bool("http", false, "run the CGI checks even if the raw HTTP request fails")
 	realmTest := flag.Duration("realm-test", 0, "only open HTTP realms one after another at this interval and count how many the device accepts (e.g. 1s)")
+	loginOnly := flag.Bool("login", false, "only check the P2P login, the older way and then the phone app's way, and stop")
 	flag.Parse()
 
 	in := bufio.NewReader(os.Stdin)
@@ -64,6 +67,11 @@ func main() {
 	}
 	creds := model.Credentials{Username: user, Password: pass}
 	secrets = []string{pass, url.QueryEscape(pass), url.PathEscape(pass), serial}
+
+	if *loginOnly {
+		loginCheck(serial, user, pass)
+		return
+	}
 
 	// 1. Handshake.
 	step("P2P handshake via easy4ipcloud.com")
@@ -244,6 +252,51 @@ func main() {
 	fmt.Printf("\nTunnel realms open now: %d, bind failures: %d, HTTP realms opened: %d\n", client.ActiveRealms(), client.BindFailures(), httpRealms.Load())
 
 	serveOrExit(*serve, rtspLoop, httpPort, *channel)
+}
+
+// loginCheck shows whether the device takes the login, and what it says when
+// it does not. It prints no serial, address or password. At most two logins
+// are sent, so that a wrong password does not lock the account.
+func loginCheck(serial, user, pass string) {
+	fmt.Printf("\np2pprobe %s, %s. Nothing below names the device; it can be sent as it is.\n", runtime.GOOS, time.Now().Format("2006-01-02 15:04"))
+	for _, way := range []struct {
+		name string
+		app  bool
+	}{{"Older way (SmartPSS), used by VNVR until now", false}, {"New way (DMSS phone app)", true}} {
+		step(way.name)
+		cfg := dahuap2p.Config{Serial: serial, Username: user, Password: pass, Timeout: 10 * time.Second, App: way.app}
+		cfg.Trace = func(f string, v ...any) {
+			msg := fmt.Sprintf(f, v...)
+			for _, p := range []string{"step 1:", "step 4:", "step 7: channel refused", "step 12:", "step 13:"} {
+				if strings.HasPrefix(msg, p) {
+					fmt.Println("  " + msg)
+				}
+			}
+		}
+		t0 := time.Now()
+		c, err := dahuap2p.ConnectWithConfig(cfg)
+		var refused *dh.RefusedError
+		switch {
+		case err == nil:
+			ok("connected in %s, through the vendor relay: %t", since(t0), c.Relayed())
+			if rawHTTP(c, 80) {
+				ok("the device answers through the tunnel")
+			}
+			c.Close()
+		case errors.As(err, &refused):
+			bad("refused after %s, reason %q, login sent: %t", since(t0), refused.Reason, refused.LoginSent)
+		case errors.Is(err, dh.ErrDeviceNotFound):
+			bad("this service does not know the device")
+		case errors.Is(err, dh.ErrChannelRefused):
+			bad("the service opens no channel to the device")
+		case errors.Is(err, dh.ErrNoAnswerToLogin):
+			bad("no answer to the login after %s", since(t0))
+		case errors.Is(err, dh.ErrRelayFailed):
+			bad("the login was taken, but no path opened (%s)", since(t0))
+		default:
+			bad("failed after %s: %s", since(t0), diag.Class(err))
+		}
+	}
 }
 
 func serveOrExit(serve bool, rtspLoop, httpPort, channel int) {

@@ -13,3 +13,6 @@ Found with `core/cmd/p2pprobe` on a real NVR.
 - `dh/handshake.go`: no answer to the channel request of a device with a randsalt is `ErrNoAnswerToLogin` (seen on an IPC-F22-D with no login at all), so the app can name the password.
 - `dh/handshake.go`: a 404 to the P2P channel request is `ErrChannelRefused`, so the app can say that the network is not at fault.
 - Some IPC-F22-D cameras never answer a channel request that carries the right login, and then ignore all requests for 20 to 30 s; they answer at once without one (measured 26/12/2026). No library change: `core/internal/link/dahuap2p` asks without the login first and sends it only when refused (403) or after two silences.
+- `dh/app.go`: a second way to ask, as the vendor's current phone app (DMSS) does, behind `HandshakeOptions.App`. Newer firmware refuses the older way with 403 although the password is right, and devices set up in the phone app answer the older identity with 404. Learned from undervolter/dh-fwd (MIT) and the notes of rajpdus/cammob; not yet confirmed by VNVR on a real device.
+- `dh/protocol.go`: a refused channel is a `RefusedError` (still an `ErrAuthenticationFailed`) that keeps the device's reason, such as `DevPwd_InvalidSalt`, and whether a login was sent at all.
+- `dh/crypto.go`: device nonces have 31 bits.

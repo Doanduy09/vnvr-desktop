@@ -10,6 +10,7 @@ import (
 
 	"github.com/blackjid/dahua-p2p/dh"
 
+	"github.com/vnvr-app/vnvr-desktop/core/internal/drivers"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/link"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/model"
 )
@@ -89,5 +90,61 @@ func TestHandshakeLoginOrder(t *testing.T) {
 		if fmt.Sprint(tries) != fmt.Sprint(c.tries) || !errors.Is(err, c.err) || withLogin != c.withLogin {
 			t.Errorf("%s: tries %v, with login %t, err %v", c.name, tries, withLogin, err)
 		}
+	}
+}
+
+// After a refusal of the older way the phone app's way is tried once, and
+// remembered when it works.
+func TestHandshakePhoneApp(t *testing.T) {
+	salt := &dh.RefusedError{Reason: "DevPwd_InvalidSalt", LoginSent: true}
+	digest := &dh.RefusedError{Reason: "DevPwd_InvalidDigest", LoginSent: true}
+	anon := &dh.RefusedError{}
+	gone := fmt.Errorf("%w: Not Found", dh.ErrChannelRefused)
+	for _, c := range []struct {
+		name          string
+		app, password bool
+		answers       []error
+		tries         string // o: older without login, O: older with it, A: phone app
+		viaApp        bool
+		err           error
+	}{
+		{"older way works", false, true, []error{anon, nil}, "oO", false, nil},
+		{"right password refused", false, true, []error{anon, salt, nil}, "oOA", true, nil},
+		{"wrong password", false, true, []error{anon, digest, digest}, "oOA", false, drivers.ErrAuth},
+		{"refused both ways", false, true, []error{anon, salt, salt}, "oOA", false, link.ErrSignIn},
+		{"refused, app unaware", false, true, []error{anon, salt, dh.ErrDeviceNotFound}, "oOA", false, link.ErrSignIn},
+		{"set up in the app", false, true, []error{dh.ErrDeviceNotFound, nil}, "oA", true, nil},
+		{"unknown everywhere", false, true, []error{dh.ErrDeviceNotFound, dh.ErrDeviceNotFound}, "oA", false, link.ErrNotFound},
+		{"404 then works", false, true, []error{gone, gone, gone, nil}, "ooOA", true, nil},
+		{"no password typed", false, false, []error{anon, anon}, "oO", false, drivers.ErrAuth},
+		{"remembered", true, true, []error{nil}, "A", true, nil},
+		{"remembered, one lost packet", true, true, []error{dh.ErrTimeout, nil}, "AA", true, nil},
+		{"remembered, password changed", true, true, []error{digest}, "A", true, drivers.ErrAuth},
+		{"network", false, true, []error{dh.ErrTimeout, dh.ErrTimeout, dh.ErrTimeout}, "ooO", false, link.ErrNoPath},
+	} {
+		tries := ""
+		_, _, viaApp, err := handshakeAny(false, c.app, c.password, func(login, app bool) (int, error) {
+			switch {
+			case app:
+				tries += "A"
+			case login:
+				tries += "O"
+			default:
+				tries += "o"
+			}
+			return 0, c.answers[len(tries)-1]
+		})
+		if err != nil {
+			err = checkErr(err)
+		}
+		if tries != c.tries || viaApp != c.viaApp || !errors.Is(err, c.err) {
+			t.Errorf("%s: tries %s, via app %t, err %v", c.name, tries, viaApp, err)
+		}
+		if c.err == link.ErrSignIn && errors.Is(err, drivers.ErrAuth) {
+			t.Errorf("%s: blamed on the password", c.name)
+		}
+	}
+	if err := checkErr(&dh.RefusedError{Reason: "DevPwd_AccountLocked", LoginSent: true}); !errors.Is(err, drivers.ErrLocked) {
+		t.Errorf("locked: %v", err)
 	}
 }

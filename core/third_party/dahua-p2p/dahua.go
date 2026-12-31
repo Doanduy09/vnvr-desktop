@@ -87,6 +87,8 @@ type Config struct {
 	MaxRealms int // Max concurrent realms per tunnel (0 = DefaultMaxRealmsPerTunnel)
 	// SkipDirect goes straight to the vendor relay (VNVR fork, see dh).
 	SkipDirect bool
+	// App asks the way the phone app does (VNVR fork, see dh).
+	App bool
 
 	// Trace and Error report protocol activity. This package owns no logger,
 	// so the caller wires them to one; while nil, nothing is formatted.
@@ -107,6 +109,7 @@ func ConnectWithConfig(cfg Config) (*Client, error) {
 		Timeout:    cfg.Timeout,
 		P2PPort:    cfg.P2PPort,
 		SkipDirect: cfg.SkipDirect,
+		App:        cfg.App,
 		Trace:      cfg.Trace,
 		Error:      cfg.Error,
 	})
@@ -265,6 +268,7 @@ type sessionKey struct {
 	password  string
 	p2pPort   int
 	maxRealms int
+	app       bool
 }
 
 type managedSession struct {
@@ -297,7 +301,7 @@ func sessionKeyFor(cfg Config) sessionKey {
 	}
 	return sessionKey{
 		serial: cfg.Serial, username: cfg.Username, password: cfg.Password,
-		p2pPort: cfg.P2PPort, maxRealms: maxRealms,
+		p2pPort: cfg.P2PPort, maxRealms: maxRealms, app: cfg.App,
 	}
 }
 
