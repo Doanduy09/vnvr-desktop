@@ -152,6 +152,7 @@ type Seen struct {
 	Answer
 	At       time.Time   // the best face
 	Portrait *vision.RGB // that face, unaltered
+	Vector   Vector      // denoised L2 face centroid, when available
 	// How well the person was seen, for telling the user why nobody was
 	// recognised: looks, usable faces, and their mean eye distance and turn.
 	Looks, Found int
@@ -361,6 +362,9 @@ func (p *passer) seen(id uint64, a Answer) Seen {
 // (Answer.ID and Score), if anybody.
 func (p *passer) passed(id uint64) Seen {
 	s := Seen{TrackID: id, Answer: Answer{ID: p.near.ID, Score: max(p.near.Score, 0)}, At: p.last, Looks: p.tries, Found: len(p.vote.ms)}
+	if p.centN > 0 {
+		s.Vector = normVec(p.sum)
+	}
 	if n := float64(s.Found); n > 0 {
 		s.Eyes, s.Turn, s.At, s.Portrait = p.eyes/n, p.turn/n, p.faceAt, p.face
 	}

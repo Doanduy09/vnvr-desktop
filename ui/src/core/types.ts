@@ -1147,6 +1147,7 @@ export interface Methods {
   'ai.people.actions.test': [{ id: string; actions: PersonActions }, { sent: string[] }];
   'ai.people.recent': [Record<string, never>, { recent: Passer[]; minutes: number }];
   'ai.people.learn': [{ id: number; personId: string }, FaceAddResult];
+  'ai.people.autolearn.set': [{ hours: number; agreed?: boolean }, PeopleList];
   'ai.people.rename': [{ id: string; name: string }, Record<string, never>];
   'ai.people.remove': [{ id: string }, Record<string, never>];
   'ai.people.face.add': [{ personId: string; data: string }, FaceAddResult];
@@ -2781,6 +2782,8 @@ export interface PeopleList {
   maxPeople: number;
   maxFaces: number;
   goodFaces: number;
+  autoLearnUntil?: string;
+  bodyProfiles?: number;
 }
 export interface PeopleSeen {
   seen: PersonSeen[];

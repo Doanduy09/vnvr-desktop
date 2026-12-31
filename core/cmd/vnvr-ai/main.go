@@ -419,7 +419,7 @@ func setup(modelsDir, lib, which string, accel bool, threads int) (*pipeline.Eng
 		return nil, info, nil, err
 	}
 	if fc != nil {
-		eng.Faces, info.faces = fc.collector, fc
+		eng.Faces, eng.Bodies, info.faces = fc.collector, fc.bodies, fc
 	}
 	cleanup := func() {
 		fc.close()

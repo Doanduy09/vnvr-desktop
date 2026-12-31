@@ -93,6 +93,20 @@
     }
   }
 
+  // ---- home auto-learn ----
+  let autoLearnOpen = $state(false);
+  let autoLearnHours = $state(24);
+  let autoLearnAgreed = $state(false);
+  async function setAutoLearn(hours: number, agreed = false) {
+    if (!app.core) return;
+    if (await run(async () => {
+      data = await app.core!.setPeopleAutoLearn(hours, agreed);
+    })) {
+      autoLearnOpen = false;
+      autoLearnAgreed = false;
+    }
+  }
+
   // ---- add somebody ----
   let adding = $state(false);
   let name = $state('');
@@ -369,6 +383,26 @@
         <div class="vn-banner vn-banner--warn" role="status"><TriangleAlert /><div>{t('No camera looks for these people yet.')}</div>
           <button class="vn-btn vn-btn--soft" onclick={() => (app.aiPeopleTab = 'cameras')}>{t('Choose cameras')}</button></div>
       {/if}
+      <div class="vn-card pp-autolearn">
+        <div class="pp-log__body">
+          <b class="pp-name">{t('Home Auto-Learn (Face & Same-Day Body)')}</b>
+          {#if data.autoLearnUntil}
+            <span class="pp-small">{t('Auto-discovering recurring faces until {when}. Confirm names and lock afterward so strangers never enroll.', { when: when(data.autoLearnUntil) })}</span>
+          {:else}
+            <span class="pp-small">{t('Turn on for 24–48 hours while family is home: cameras auto-cluster recurring faces, capture extra angles, and link same-day body build for daytime back-turned recognition. Locks automatically when time is up.')}</span>
+          {/if}
+          {#if data.bodyProfiles}
+            <span class="vn-badge vn-badge--ok">{t('Remembering daytime body profile of {count} family member(s)', { count: data.bodyProfiles })}</span>
+          {/if}
+        </div>
+        <div class="pp-actions">
+          {#if data.autoLearnUntil}
+            <button class="vn-btn vn-btn--danger" disabled={busy} onclick={() => void setAutoLearn(0)}>{t('Lock now')}</button>
+          {:else}
+            <button class="vn-btn vn-btn--soft" disabled={busy} onclick={() => { autoLearnAgreed = false; autoLearnHours = 24; autoLearnOpen = true; }}>{t('Start Home Auto-Learn')}</button>
+          {/if}
+        </div>
+      </div>
       {#if !data.people.length}
         <div class="vn-card pp-empty">
           <UserCheck />
@@ -521,6 +555,25 @@
     </section>
   {/if}
 {/if}
+
+<Dialog open={autoLearnOpen} title={t('Start Home Auto-Learn')} size="sm" onclose={() => (autoLearnOpen = false)}>
+  <div class="pp-form">
+    <p>{t('Cameras with Recognise People enabled will automatically cluster recurring clear faces into "Người nhà #1, #2…" during this window, then lock automatically.')}</p>
+    <div class="vn-field">
+      <label for="pp-auto-hours">{t('Duration')}</label>
+      <select id="pp-auto-hours" class="vn-input pp-select" bind:value={autoLearnHours}>
+        <option value={24}>{t('24 hours')}</option>
+        <option value={48}>{t('48 hours')}</option>
+      </select>
+    </div>
+    <p class="pp-small">{t('Security rule: night/IR alerts still require a verified face (or short 3-minute door continuity). Review and rename discovered profiles afterward.')}</p>
+    <label class="pp-agree"><input type="checkbox" bind:checked={autoLearnAgreed} /><span>{t('Everyone in this home agrees to temporary auto-discovery')}</span></label>
+  </div>
+  {#snippet footer()}
+    <button class="vn-btn vn-btn--ghost" onclick={() => (autoLearnOpen = false)}>{t('Cancel')}</button>
+    <button class="vn-btn vn-btn--primary" disabled={busy || !autoLearnAgreed} onclick={() => void setAutoLearn(autoLearnHours, true)}>{t('Start Auto-Learn')}</button>
+  {/snippet}
+</Dialog>
 
 <Dialog open={adding} title={t('Add person')} onclose={() => (adding = false)}>
   <div class="pp-form">
@@ -696,4 +749,5 @@
   .pp-shot { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--line-100); border-radius: var(--radius-md); }
   .pp-shot__img { width: 100%; max-width: 480px; border-radius: var(--radius-sm); }
   .pp-rename { flex: 1; min-width: 180px; width: auto; }
+  .pp-autolearn { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
 </style>

@@ -32,10 +32,16 @@ type peopleHost struct {
 	store *people.Store
 	emb   Embedder
 
-	mu     sync.Mutex
-	recent []rpc.AIPasser // not recognised, newest last; never on disk
-	nextID int64
-	seen   seenPeople
+	mu             sync.Mutex
+	recent         []rpc.AIPasser // not recognised, newest last; never on disk
+	nextID         int64
+	seen           seenPeople
+	autoLearnUntil time.Time
+	autoLearnRead  bool
+	candidates     []faceCandidate
+	lastSelfCap    map[string]time.Time
+	bodyProfiles   map[string]*bodyProfile
+	lastFaceCam    map[string]time.Time // "<device>:<ch>:<personID>" -> last verified face time
 }
 
 // maxRecent bounds the people kept who were not recognised.
@@ -83,6 +89,7 @@ func (a *App) registerPeople(s *rpc.Server) {
 	s.Handle(rpc.MethodAIPeopleLearn, a.peopleLearn)
 	s.Handle(rpc.MethodAIPeopleActions, a.peopleActions)
 	s.Handle(rpc.MethodAIPeopleActionsTest, a.peopleActionsTest)
+	s.Handle(rpc.MethodAIPeopleAutoLearn, a.peopleAutoLearn)
 }
 
 func peopleErr(err error) error {
@@ -126,7 +133,7 @@ func (a *App) peopleList(ctx context.Context, _ *rpc.Session, raw json.RawMessag
 	if err != nil {
 		return nil, err
 	}
-	return rpc.AIPeopleList{People: ps, Review: n, Available: true, MaxPeople: people.MaxPeople, MaxFaces: people.MaxFaces, GoodFaces: people.GoodFaces}, nil
+	return a.buildPeopleList(ctx, h, ps, n), nil
 }
 
 func (a *App) peopleAdd(ctx context.Context, _ *rpc.Session, raw json.RawMessage) (any, error) {
@@ -418,10 +425,16 @@ func (a *App) RecordPerson(deviceID string, channel int, msg proto.Message) {
 	}
 	if msg.Type == proto.TypeStranger { // still in view: only scenarios need to know now
 		a.flowFace(deviceID, channel, msg, "")
+		a.tryAutoDiscover(deviceID, channel, msg)
 		return
 	}
 	if msg.Type == proto.TypePasser {
+		if matched, ok := a.matchBodyProfile(deviceID, channel, msg); ok {
+			a.recordBodyMatch(deviceID, channel, msg, matched)
+			return
+		}
 		a.flowFace(deviceID, channel, msg, "")
+		a.tryAutoDiscover(deviceID, channel, msg)
 		h.mu.Lock()
 		h.nextID++
 		h.recent = append(h.recent, rpc.AIPasser{ID: h.nextID, DeviceID: deviceID, Channel: channel, At: msg.At, Picture: msg.JPEG, Why: whyNot(msg),
@@ -447,6 +460,8 @@ func (a *App) RecordPerson(deviceID string, channel int, msg proto.Message) {
 		return
 	}
 	if x.Status == people.Sure {
+		h.learnBodyProfile(deviceID, channel, x.PersonID, msg)
+		a.tryAnchorSelfCapture(x.PersonID, msg)
 		h.recognised(deviceID, channel, msg.Key, model.PersonRef{ID: x.PersonID, Name: x.Name})
 		a.flowFace(deviceID, channel, msg, x.Name)
 		a.linkEvent(ctx, h, x.PersonID, deviceID, channel, msg.At)

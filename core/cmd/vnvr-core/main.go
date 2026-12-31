@@ -429,7 +429,7 @@ func run(ctx context.Context, c config, log *slog.Logger) error {
 		}
 		opts := ai.Options{Binary: bin, Store: st, Streams: a.AIStreams(), EventDir: deps.EventDir, Notify: a.NotifyEvent, Logger: log, OnChange: a.NotifyAIStatus,
 			FPS: c.AIFPS,
-			Objects: a.RecordObject, Violation: a.RecordViolation, People: a.People, Person: a.RecordPerson, Away: a.Away, Tracks: a.LiveTracks, Appear: a.FlowAppear, Plates: a.FlowTracks}
+			Objects: a.RecordObject, Violation: a.RecordViolation, People: a.People, DiscoverPeople: a.DiscoverPeople, Person: a.RecordPerson, Away: a.Away, Tracks: a.LiveTracks, Appear: a.FlowAppear, Plates: a.FlowTracks}
 		if c.AIThreads > 0 {
 			opts.Args = append(opts.Args, "-threads", strconv.Itoa(c.AIThreads))
 		}
