@@ -201,10 +201,11 @@ func (r *Registry) download(ctx context.Context, link, dst string) error {
 	if cerr := out.Close(); err == nil {
 		err = cerr
 	}
+	// Stopped: the server may still have ended the download in order.
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
 	if err != nil {
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
 		return problem("The file could not be downloaded: {error}", "error", trimErr(err))
 	}
 	if n > maxZipBytes {
