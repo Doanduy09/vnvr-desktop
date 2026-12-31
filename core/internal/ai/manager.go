@@ -101,12 +101,16 @@ type Options struct {
 	Plates func(deviceID string, channel int, msg proto.Message)
 	Logger *slog.Logger
 	// FPS is how many frames per second are analysed (5). Channels with a
-	// counting line get at least CountFPS.
+	// counting line get at least CountFPS; channels recognising enrolled
+	// people get at least PeopleFPS.
 	FPS int
 	// CountFPS is the least rate of a channel with a counting line (10):
 	// at 5 fps a motorbike close to the camera moves too far between frames
 	// for the tracker, and most go uncounted (street videos, 2026-12-20).
 	CountFPS int
+	// PeopleFPS is the least rate of a channel recognising enrolled people (5),
+	// so VM deployments using a low default --ai-fps do not starve face capture.
+	PeopleFPS int
 	// Format is the video format sent to the sidecar ("" = fMP4; tests use
 	// "ppm"), and Clock how it stamps frames ("" = wall clock; tests use
 	// "media" with the frames' count).
@@ -180,6 +184,9 @@ func New(o Options) *Manager {
 	}
 	if o.FPS <= 0 {
 		o.FPS = 5
+	}
+	if o.PeopleFPS <= 0 {
+		o.PeopleFPS = 5
 	}
 	if o.Reconcile <= 0 {
 		o.Reconcile = 30 * time.Second
@@ -929,6 +936,9 @@ func (m *Manager) session(ctx context.Context, k chanKey, f *feeder) error {
 		clock = "wall"
 	}
 	fps := m.o.FPS
+	if len(people) > 0 {
+		fps = max(fps, m.o.PeopleFPS)
+	}
 	if len(zone.Lines(cs.Zones)) > 0 {
 		fps = max(fps, m.o.CountFPS)
 	}

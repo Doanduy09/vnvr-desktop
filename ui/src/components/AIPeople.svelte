@@ -198,11 +198,13 @@
     await load();
   }
 
-  // From a camera: the picture as it is now.
+  // From a camera: the picture as it is now, or a guided 5-angle burst.
   const cams = $derived(app.devices.filter((d) => !d.remote).flatMap((d) => d.channels.filter((c) => c.online).map((c) => ({ key: keyOf(d.id, c.index), deviceId: d.id, channel: c.index, name: `${d.name} · ${c.name}` }))));
   let shotOpen = $state(false);
   let shotCam = $state('');
   let shot = $state<string | null>(null);
+  let burstStep = $state('');
+  let bursting = $state(false);
   async function takeShot() {
     const c = cams.find((x) => x.key === shotCam);
     if (!app.core || !c) return;
@@ -221,6 +223,56 @@
     busy = false;
     shot = null;
     await load();
+  }
+  async function burstShots() {
+    const c = cams.find((x) => x.key === shotCam);
+    if (!app.core || !c || !person || !data) return;
+    const prompts = [
+      t('Angle 1/5: Look straight at the camera'),
+      t('Angle 2/5: Turn slightly left'),
+      t('Angle 3/5: Turn slightly right'),
+      t('Angle 4/5: Tilt chin slightly up or down'),
+      t('Angle 5/5: Step back to normal door distance'),
+    ];
+    const targetId = person.id;
+    const targetName = person.name;
+    const maxSlots = data.maxFaces - person.faces.length;
+    const total = Math.min(prompts.length, Math.max(0, maxSlots));
+    if (!total) return;
+    bursting = true;
+    busy = true;
+    notes = [];
+    let added = 0;
+    try {
+      for (let i = 0; i < total; i++) {
+        if (openId !== targetId || !shotOpen) break;
+        burstStep = prompts[i]!;
+        await new Promise((resolve) => setTimeout(resolve, 1300));
+        if (openId !== targetId || !shotOpen) break;
+        try {
+          const s = await app.core.snapshot(c.deviceId, c.channel);
+          shot = `data:${s.mime};base64,${s.data}`;
+          const b64 = await readPicture(await (await fetch(shot)).blob());
+          if (openId !== targetId || !shotOpen) break;
+          const r = await app.core.addFace(targetId, b64);
+          if (r.reason) {
+            notes = [...notes, { ok: false, text: `${c.name} (#${i + 1}): ${faceReason(r.reason)}` }];
+          } else {
+            added++;
+            const w = faceWarning(r, targetName);
+            if (w) notes = [...notes, { ok: false, text: `${c.name} (#${i + 1}): ${w}` }];
+          }
+        } catch (e) {
+          notes = [...notes, { ok: false, text: `${c.name} (#${i + 1}): ${errorText(e)}` }];
+        }
+      }
+      notes = [...notes, { ok: added > 0, text: t('Added {added} of {total} camera pictures.', { added, total }) }];
+    } finally {
+      burstStep = '';
+      bursting = false;
+      busy = false;
+      await load();
+    }
   }
 
   // ---- cameras ----
@@ -516,12 +568,14 @@
             <div class="pp-actions">
               <select class="vn-input pp-select" aria-label={t('Camera')} bind:value={shotCam} onchange={() => (shot = null)}>{#each cams as c (c.key)}<option value={c.key}>{c.name}</option>{/each}</select>
               <button class="vn-btn" disabled={busy} onclick={() => void takeShot()}><Camera />{shot ? t('Take again') : t('Take picture')}</button>
-              {#if shot}<button class="vn-btn vn-btn--primary" disabled={busy} onclick={() => void useShot()}><Check />{t('Use this picture')}</button>{/if}
+              <button class="vn-btn vn-btn--primary" disabled={busy || person.faces.length >= data.maxFaces} onclick={() => void burstShots()}>{#if bursting}<LoaderCircle class="app-spin" />{:else}<Camera />{/if}{t('Capture 5 angles')}</button>
+              {#if shot && !bursting}<button class="vn-btn vn-btn--primary" disabled={busy} onclick={() => void useShot()}><Check />{t('Use this picture')}</button>{/if}
             </div>
+            {#if burstStep}<p class="pp-small" role="status"><b>{burstStep}</b></p>{/if}
             {#if shot}<img class="pp-shot__img" src={shot} alt={t('The camera now')} />{/if}
           </div>
         {/if}
-        {#each notes as m, i (i)}<div class="vn-banner vn-banner--warn" role="status"><TriangleAlert /><div>{m.text}</div></div>{/each}
+        {#each notes as m, i (i)}<div class="vn-banner {m.ok ? '' : 'vn-banner--warn'}" role="status">{#if m.ok}<Check />{:else}<TriangleAlert />{/if}<div>{m.text}</div></div>{/each}
       </section>
       <section class="pp-block">
         <div class="pp-block__head"><BellRing class="vn-ico--lg" /><b>{t('When {name} is seen', { name: person.name })}</b></div>

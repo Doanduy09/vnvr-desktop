@@ -180,7 +180,7 @@ func pictureReason(e proto.Embedding) string {
 		return "no_face"
 	case e.Faces > 1:
 		return "many_faces"
-	case e.Eyes < 24:
+	case e.Eyes < 16: // 16 px accepts 1080p door-camera snapshots while keeping SFace alignment reliable
 		return "small"
 	case e.Turn > 0.75:
 		return "turned"

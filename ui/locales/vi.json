@@ -5087,5 +5087,21 @@
   "Counters, reception, guard posts": "Quầy hàng, lễ tân, chốt bảo vệ",
   "Is the work place in the picture empty, with nobody at it?": "Vị trí làm việc trong ảnh có đang trống, không có ai không?",
   "Nobody at {camera}, {time}. {answer}": "Không có ai ở {camera}, {time}. {answer}",
-  "Look at whether somebody is there": "Cần xem lại có người hay không"
+  "Look at whether somebody is there": "Cần xem lại có người hay không",
+  "Capture 5 angles": "Chụp liên tiếp 5 góc",
+  "Angle 1/5: Look straight at the camera": "Góc 1/5: Nhìn thẳng vào camera",
+  "Angle 2/5: Turn slightly left": "Góc 2/5: Nghiêng nhẹ sang trái",
+  "Angle 3/5: Turn slightly right": "Góc 3/5: Nghiêng nhẹ sang phải",
+  "Angle 4/5: Tilt chin slightly up or down": "Góc 4/5: Ngẩng hoặc cúi nhẹ cằm",
+  "Angle 5/5: Step back to normal door distance": "Góc 5/5: Lùi về khoảng cách ra vào bình thường",
+  "Added {added} of {total} camera pictures.": "Đã thêm {added} / {total} ảnh từ camera.",
+  "24/7 Family Guard: family, stranger & covered face": "Cảnh vệ gia đình 24/7: người nhà, người lạ & che mặt",
+  "Family member arrived": "Người nhà về",
+  "ALERT: Stranger detected at {camera}, {time}!": "CẢNH BÁO: Phát hiện NGƯỜI LẠ tại {camera}, {time}!",
+  "Stranger detected at {camera}, {time}": "Phát hiện người lạ tại {camera}, {time}",
+  "Is this person covering their face (mask, helmet, hood), lurking, climbing the gate, or peering into the house?": "Người trong ảnh có đang che mặt (khẩu trang, mũ bảo hiểm kín, trùm đầu), rình mò, trèo cổng hoặc nhìn lén vào nhà không?",
+  "ALERT: Covered-face or suspicious person at {camera}, {time}. {answer}": "CẢNH BÁO: Người CHE MẶT hoặc khả nghi tại {camera}, {time}. {answer}",
+  "Covered-face or suspicious person at {camera}, {time}": "Người che mặt hoặc khả nghi tại {camera}, {time}",
+  "Passer-by, face not clear": "Người đi qua, không rõ mặt",
+  "Check {camera} at {time}: person seen, face hidden or unclear.": "Kiểm tra {camera} lúc {time}: có người nhưng bị che mặt hoặc không rõ."
 }
