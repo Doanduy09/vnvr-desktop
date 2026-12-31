@@ -60,7 +60,7 @@ A camera added by RTSP plays live and can be recorded on this computer, but cann
 | Wrong user name or password | Use `admin` and the verification code. If you changed the encryption password in the EZVIZ app, try that one. |
 | The camera has no video stream at this path | Your model uses another path. Check the model's documentation, then change the part after `:554/`. |
 
-## Via vendor cloud (serial)
+## Via vendor cloud (P2P)
 
 Use this when the recorder is **not on this network** but has the **vendor P2P** turned on, that is, you can already watch it with the vendor's phone app. Available now: **Dahua / KBVision through P2P, by serial number**.
 

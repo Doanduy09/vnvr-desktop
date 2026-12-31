@@ -60,7 +60,7 @@ Thêm bằng RTSP thì xem trực tiếp được và ghi được trên máy n�
 | Sai tên đăng nhập hoặc mật khẩu | Dùng tên `admin` và mã xác minh. Nếu bạn đã đổi mật khẩu mã hóa trong app EZVIZ, thử mật khẩu mới đó. |
 | Camera không có luồng video ở đường dẫn này | Mẫu của bạn dùng đường dẫn khác. Xem tài liệu của mẫu camera, rồi sửa phần sau `:554/`. |
 
-## Qua cloud của hãng (số serial)
+## Qua đám mây hãng (P2P)
 
 Dùng khi đầu ghi **không ở trong mạng này** nhưng đang bật **P2P của hãng**, tức là bạn vẫn xem được nó qua ứng dụng điện thoại của hãng. Hiện có **Dahua / KBVision qua P2P, bằng số serial**.
 
