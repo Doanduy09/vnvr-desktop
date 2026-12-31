@@ -273,7 +273,7 @@ func (m *Manager) Check(serial string, c model.Credentials) error {
 	if ep == nil {
 		return ErrClosed
 	}
-	client, err := ep.acquire()
+	client, err := ep.acquire(true)
 	if err == nil {
 		m.sm.Release(ep.serial, client)
 		return nil
@@ -384,14 +384,15 @@ func (ep *endpoint) config() dahua.Config {
 	}
 }
 
-// acquire returns a tunnel to the device, retrying the handshake.
-func (ep *endpoint) acquire() (*dahua.Client, error) {
+// acquire returns a tunnel to the device, retrying the handshake. adding: the
+// device is being added, or checked, and is not one that already worked.
+func (ep *endpoint) acquire(adding bool) (*dahua.Client, error) {
 	cfg := ep.config()
 	route := LocalRoute()
 	ep.mu.Lock()
 	cfg.SkipDirect = route != "" && route == ep.relayRoute && time.Now().Before(ep.relayUntil)
 	ep.mu.Unlock()
-	known, resting := ep.m.ways.get(ep.serial)
+	known, resting := ep.m.ways.get(ep.serial, adding)
 	if resting != nil {
 		ep.m.remember(ep.serial, "not asked: the device refused a moment ago")
 		return nil, resting
@@ -445,15 +446,18 @@ func (ep *endpoint) acquire() (*dahua.Client, error) {
 // handshake asks for the tunnel up to handshakeAttempts times, in the way that
 // worked for this device before (known), and returns the way that worked.
 //
-// A device not met yet is asked with the login first. Asked without it, some
+// A device being added is asked with the login first. Asked without it, some
 // devices refuse, and then refuse the right login as well for up to 40
 // seconds. A few cameras (seen on an IPC-F22-D) never answer a request that
 // carries the login, although the password is right, and ignore everything for
 // the next 20 to 30 seconds: only silence leads to asking without it. The
 // camera then still checks the password itself, on HTTP and RTSP through the
 // tunnel.
+//
+// A device added by an earlier version (wayBefore) is asked in the order of
+// that version, which it worked with: without the login first.
 func handshake[T any](known way, open func(withLogin bool) (T, error)) (c T, worked way, err error) {
-	withLogin := known != wayNoLogin
+	withLogin := known == wayUnknown || known == wayLogin
 	attempts := handshakeAttempts
 	for i := 0; i < attempts; i++ {
 		c, err = open(withLogin)
@@ -463,14 +467,20 @@ func handshake[T any](known way, open func(withLogin bool) (T, error)) (c T, wor
 			}
 			return c, wayNoLogin, nil
 		}
-		if errors.Is(err, dh.ErrDeviceNotFound) || errors.Is(err, dahua.ErrSessionManagerClosed) || errors.Is(err, dh.ErrAuthenticationFailed) {
-			break // another request now would only make a refusal last longer
+		if errors.Is(err, dh.ErrDeviceNotFound) || errors.Is(err, dahua.ErrSessionManagerClosed) {
+			break
+		}
+		refused := errors.Is(err, dh.ErrAuthenticationFailed)
+		if refused && withLogin {
+			break // a wrong password, or a device that needs a rest
 		}
 		switch {
+		case refused:
+			withLogin = true
 		case known == wayUnknown && withLogin && errors.Is(err, dh.ErrNoAnswerToLogin):
 			withLogin = false
 			attempts = i + 1 + handshakeAttempts // the camera may stay silent for 30 s
-		case known == wayNoLogin && i == attempts-2:
+		case known != wayUnknown && i == attempts-2:
 			withLogin = true
 		}
 	}
@@ -510,7 +520,7 @@ func (ep *endpoint) handle(conn net.Conn, port uint32) {
 	rtsp := port == 0
 	defer conn.Close()
 	start := time.Now()
-	client, err := ep.acquire()
+	client, err := ep.acquire(false)
 	if err != nil {
 		return
 	}

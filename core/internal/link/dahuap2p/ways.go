@@ -20,6 +20,7 @@ const (
 	wayUnknown way = ""
 	wayLogin   way = "login"
 	wayNoLogin way = "no-login"
+	wayBefore  way = "before" // not known, but the device worked with an earlier version; never saved
 )
 
 // refusalRest is how long a device is left alone after it refused for another
@@ -66,35 +67,42 @@ func (w *ways) load(path string) {
 	}
 }
 
-// get returns the known way, and the refusal while the device is left alone.
-func (w *ways) get(serial string) (way, error) {
+// get returns how to ask the device, and the refusal while it is left alone.
+func (w *ways) get(serial string, adding bool) (way, error) {
 	k := diag.SerialHash(serial)
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	known, met := w.by[k]
+	if !met && !adding {
+		known = wayBefore
+	}
 	if r, ok := w.rest[k]; ok {
 		if w.now().Before(r.until) {
-			return w.by[k], r.err
+			return known, r.err
 		}
 		delete(w.rest, k)
 	}
-	return w.by[k], nil
+	return known, nil
 }
 
-// failed notes a refusal. A device that refuses a request without the login
-// wants it from now on.
+// failed draws what it can from a failure. A device that refuses a login does
+// answer it, so it gets the login first from now on. One that no longer
+// answers the login is asked both ways again.
 func (w *ways) failed(serial string, err error) {
-	var r *dh.RefusedError
-	if !errors.As(err, &r) {
-		return
-	}
 	k := diag.SerialHash(serial)
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if notPassword(err) && !locked(err) {
-		w.rest[k] = rest{w.now().Add(refusalRest), err}
-	}
-	if !r.LoginSent && w.by[k] == wayNoLogin {
-		delete(w.by, k)
+	var r *dh.RefusedError
+	switch {
+	case errors.As(err, &r):
+		if r.LoginSent {
+			w.by[k] = wayLogin
+		}
+		if notPassword(err) && !locked(err) {
+			w.rest[k] = rest{w.now().Add(refusalRest), err}
+		}
+	case errors.Is(err, dh.ErrNoAnswerToLogin) && w.by[k] == wayLogin:
+		w.by[k] = wayUnknown
 	}
 }
 
