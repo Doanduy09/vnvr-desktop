@@ -43,6 +43,56 @@ var (
 	ErrInvalidResponse = errors.New("invalid response from server")
 )
 
+// RefusedError, VNVR fork: the channel request was refused (403). It is an
+// ErrAuthenticationFailed, with what the device said about it.
+type RefusedError struct {
+	Reason    string // the device's own word, such as "DevPwd_InvalidDigest"; "" when it gave none
+	LoginSent bool   // the request carried a login
+}
+
+func (e *RefusedError) Error() string {
+	s := ErrAuthenticationFailed.Error()
+	if e.Reason != "" {
+		s += ": " + e.Reason
+	}
+	if !e.LoginSent {
+		s += " (no login sent)"
+	}
+	return s
+}
+
+func (e *RefusedError) Unwrap() error { return ErrAuthenticationFailed }
+
+// refusalWord keeps a refusal reason only when it is one plain word: it goes
+// into logs and reports.
+func refusalWord(s string) string {
+	if len(s) > 40 {
+		return ""
+	}
+	for _, r := range s {
+		if (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9') && r != '_' {
+			return ""
+		}
+	}
+	return s
+}
+
+// channelError reads the answer to a channel request; nil when it is granted.
+func channelError(r *Response, loginSent bool, trace func(string, ...any)) error {
+	if r.Code < 400 {
+		return nil
+	}
+	reason := refusalWord(r.Body["body/Error"])
+	trace("step 7: channel refused, code %d, reason %q", r.Code, reason)
+	switch r.Code {
+	case 403:
+		return &RefusedError{Reason: reason, LoginSent: loginSent}
+	case 404:
+		return fmt.Errorf("%w: %s", ErrChannelRefused, r.Status)
+	}
+	return fmt.Errorf("p2p channel error: %s", r.Status)
+}
+
 // Response represents a parsed DH HTTP response
 type Response struct {
 	Version string

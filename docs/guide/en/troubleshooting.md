@@ -42,6 +42,7 @@ Read the message on the tile, or when adding the device:
 | **The device sends no video.** | The device did not answer, or closed the video connection, several times in a row: it is overloaded, out of connections, or badly reached over the network. Close other apps that watch it, switch to **SD**, then restart the recorder or camera if that does not help. VNVR keeps trying. |
 | Wrong user name or password. | Enter the device account again (remove and add the device again). |
 | The device has locked this account. | Wait a few minutes and try again; many devices lock after a few wrong passwords. |
+| The device is not taking sign-ins through P2P at the moment. | The password may well be right. Wait a minute without trying again and again, then try once more. If it stays, add the device over the local network when you are on it, or send the report. |
 | Cannot connect to the device. | Check the address, the port, and that the computer is on the same network as the device. |
 | This device is not supported yet. | Try adding it as ONVIF, or by RTSP stream address. |
 

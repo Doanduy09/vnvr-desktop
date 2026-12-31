@@ -4,12 +4,16 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"os"
+	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/blackjid/dahua-p2p/dh"
 
+	"github.com/vnvr-app/vnvr-desktop/core/internal/drivers"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/link"
 	"github.com/vnvr-app/vnvr-desktop/core/internal/model"
 )
@@ -59,35 +63,114 @@ func TestCheckErrors(t *testing.T) {
 	}
 }
 
-// The channel is asked for without the login first; the login is sent to a
-// device that refuses that, or stays silent twice.
+// The login goes first; only silence leads to asking without it, and a refusal
+// ends the attempt.
 func TestHandshakeLoginOrder(t *testing.T) {
 	silent := fmt.Errorf("%w: timeout", dh.ErrNoAnswerToLogin)
-	refused := dh.ErrAuthenticationFailed
+	wrong := &dh.RefusedError{Reason: "DevPwd_InvalidDigest", LoginSent: true}
+	salt := &dh.RefusedError{Reason: "DevPwd_InvalidSalt"}
 	for _, c := range []struct {
-		name      string
-		known     bool
-		answers   []error
-		tries     []bool // with the login?
-		withLogin bool
-		err       error
+		name    string
+		known   way
+		answers []error
+		tries   string // L: with the login, n: without
+		worked  way
+		err     error
 	}{
-		{"opens without", false, []error{nil}, []bool{false}, false, nil},
-		{"wants the login", false, []error{refused, nil}, []bool{false, true}, true, nil},
-		{"remembered", true, []error{nil}, []bool{true}, true, nil},
-		{"one lost packet", false, []error{silent, nil}, []bool{false, false}, false, nil},
-		{"silent without", false, []error{silent, silent, nil}, []bool{false, false, true}, true, nil},
-		{"wrong password", false, []error{refused, refused}, []bool{false, true}, true, refused},
-		{"all silent", false, []error{silent, silent, silent}, []bool{false, false, true}, true, dh.ErrNoAnswerToLogin},
-		{"unknown serial", false, []error{dh.ErrDeviceNotFound}, []bool{false}, false, dh.ErrDeviceNotFound},
+		{"takes the login", wayUnknown, []error{nil}, "L", wayLogin, nil},
+		{"one lost packet", wayUnknown, []error{dh.ErrTimeout, nil}, "LL", wayLogin, nil},
+		{"silent twice after a sign of life", wayUnknown, []error{dh.ErrTimeout, dh.ErrTimeout, nil}, "LLn", wayNoLogin, nil},
+		{"wrong password", wayUnknown, []error{wrong}, "L", wayUnknown, drivers.ErrAuth},
+		{"never answers the login", wayUnknown, []error{silent, nil}, "Ln", wayNoLogin, nil},
+		{"silent for 30 s after it", wayUnknown, []error{silent, silent, silent, nil}, "Lnnn", wayNoLogin, nil},
+		{"offline", wayUnknown, []error{silent, silent, silent, silent}, "Lnnn", wayUnknown, link.ErrLogin},
+		{"silent, then wants the login", wayUnknown, []error{silent, salt, nil}, "LnL", wayLogin, nil},
+		{"known to take it, offline", wayLogin, []error{silent, silent, silent}, "LLL", wayLogin, link.ErrLogin},
+		{"known not to answer it", wayNoLogin, []error{nil}, "n", wayNoLogin, nil},
+		{"known not to, now it does", wayNoLogin, []error{silent, silent, nil}, "nnL", wayLogin, nil},
+		{"known not to, now wants it", wayNoLogin, []error{salt, nil}, "nL", wayLogin, nil},
+		// The order of 0.9.0, for the devices it worked with.
+		{"before: open", wayBefore, []error{nil}, "n", wayNoLogin, nil},
+		{"before: wants the login", wayBefore, []error{salt, nil}, "nL", wayLogin, nil},
+		{"before: one lost packet", wayBefore, []error{silent, nil}, "nn", wayNoLogin, nil},
+		{"before: silent", wayBefore, []error{silent, silent, silent}, "nnL", wayBefore, link.ErrLogin},
+		{"before: refuses both", wayBefore, []error{salt, &dh.RefusedError{Reason: "DevPwd_InvalidSalt", LoginSent: true}}, "nL", wayBefore, link.ErrSignIn},
+		{"unknown serial", wayUnknown, []error{dh.ErrDeviceNotFound}, "L", wayUnknown, link.ErrNotFound},
 	} {
-		var tries []bool
-		_, withLogin, err := handshake(c.known, func(login bool) (int, error) {
-			tries = append(tries, login)
+		tries := ""
+		_, worked, err := handshake(c.known, func(login bool) (int, error) {
+			if login {
+				tries += "L"
+			} else {
+				tries += "n"
+			}
 			return 0, c.answers[len(tries)-1]
 		})
-		if fmt.Sprint(tries) != fmt.Sprint(c.tries) || !errors.Is(err, c.err) || withLogin != c.withLogin {
-			t.Errorf("%s: tries %v, with login %t, err %v", c.name, tries, withLogin, err)
+		if err != nil {
+			err = checkErr(err)
 		}
+		if tries != c.tries || worked != c.worked || !errors.Is(err, c.err) {
+			t.Errorf("%s: tries %s, worked %q, err %v", c.name, tries, worked, err)
+		}
+	}
+	if err := checkErr(salt); errors.Is(err, drivers.ErrAuth) {
+		t.Errorf("blamed on the password: %v", err)
+	}
+	if err := checkErr(&dh.RefusedError{Reason: "DevPwd_AccountLocked", LoginSent: true}); !errors.Is(err, drivers.ErrLocked) {
+		t.Errorf("locked: %v", err)
+	}
+}
+
+// What worked survives a restart, without the serial number in the file; a
+// device that refused is left alone for a while.
+func TestWays(t *testing.T) {
+	const serial = "ABCD1234EFGH5678"
+	path := filepath.Join(t.TempDir(), "p2p-ways.json")
+	w := newWays()
+	w.load(path)
+	if err := w.learn(serial, wayNoLogin); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(path); len(b) == 0 || strings.Contains(string(b), serial) {
+		t.Fatalf("file: %s", b)
+	}
+	w = newWays()
+	w.load(path)
+	now := time.Now()
+	w.now = func() time.Time { return now }
+	if got, err := w.get(strings.ToLower(serial), false); got != wayNoLogin || err != nil {
+		t.Fatalf("after a restart: %q, %v", got, err)
+	}
+	if got, _ := w.get("OTHER12345678", false); got != wayBefore {
+		t.Fatalf("a device of an earlier version: %q", got)
+	}
+	if got, _ := w.get("OTHER12345678", true); got != wayUnknown {
+		t.Fatalf("a device being added: %q", got)
+	}
+
+	w.failed(serial, &dh.RefusedError{Reason: "DevPwd_InvalidSalt", LoginSent: true})
+	if got, err := w.get(serial, false); got != wayLogin || !errors.Is(checkErr(err), link.ErrSignIn) {
+		t.Fatalf("refused both ways: %q, %v", got, err)
+	}
+	now = now.Add(refusalRest)
+	if _, err := w.get(serial, false); err != nil {
+		t.Fatalf("after the rest: %v", err)
+	}
+	w.failed(serial, &dh.RefusedError{Reason: "DevPwd_InvalidDigest", LoginSent: true})
+	if _, err := w.get(serial, false); err != nil {
+		t.Fatalf("a corrected password must be tried at once: %v", err)
+	}
+	w.failed(serial, dh.ErrNoAnswerToLogin)
+	if got, _ := w.get(serial, false); got != wayUnknown {
+		t.Fatalf("no longer answers the login: %q", got)
+	}
+
+	if err := os.WriteFile(path, []byte("{broken"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	w = newWays()
+	w.load(path)
+	if got, _ := w.get(serial, true); got != wayUnknown {
+		t.Fatalf("damaged file: %q", got)
 	}
 }

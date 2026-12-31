@@ -212,6 +212,8 @@ func outcome(err, cause error) string {
 		return out + " [P2P: unknown or offline]"
 	case errors.Is(cause, link.ErrLogin):
 		return out + " [P2P: no answer to the login]"
+	case errors.Is(cause, link.ErrSignIn):
+		return out + " [P2P: sign-in refused, not the password]"
 	case errors.Is(cause, link.ErrRefused):
 		return out + " [P2P: refused by the service]"
 	case errors.Is(cause, link.ErrNoPath):

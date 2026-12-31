@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -334,5 +335,29 @@ func TestNewerThan(t *testing.T) {
 		if newerThan(c.a, c.b) != c.want {
 			t.Errorf("%+v", c)
 		}
+	}
+}
+
+// endsClean is a download whose server still ends it in order when the user
+// stops it, before the connection is gone.
+type endsClean struct{ stop context.CancelFunc }
+
+func (e endsClean) RoundTrip(q *http.Request) (*http.Response, error) {
+	return &http.Response{StatusCode: 200, ContentLength: -1, Request: q, Body: io.NopCloser(readerFunc(func([]byte) (int, error) {
+		e.stop()
+		return 0, io.EOF
+	}))}, nil
+}
+
+type readerFunc func([]byte) (int, error)
+
+func (f readerFunc) Read(p []byte) (int, error) { return f(p) }
+
+func TestDownloadStoppedAtItsEnd(t *testing.T) {
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	r := &Registry{Dir: t.TempDir(), HTTP: &http.Client{Transport: endsClean{stop}}}
+	if _, err := r.AddFrom(ctx, "", "https://models.example/a.zip", false); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
 	}
 }

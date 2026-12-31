@@ -60,13 +60,15 @@ A camera added by RTSP plays live and can be recorded on this computer, but cann
 | Wrong user name or password | Use `admin` and the verification code. If you changed the encryption password in the EZVIZ app, try that one. |
 | The camera has no video stream at this path | Your model uses another path. Check the model's documentation, then change the part after `:554/`. |
 
-## Via vendor cloud (serial)
+## Via vendor cloud (P2P)
 
 Use this when the recorder is **not on this network** but has the **vendor P2P** turned on, that is, you can already watch it with the vendor's phone app. Available now: **Dahua / KBVision through P2P, by serial number**.
 
-Enter the **Serial number** (on the device label, or in its menu under system info), the **User name** and the **Password**.
+Enter the **Serial number** (on the device label, or in its menu under system info), the **User name** and the **Password**. The password here is the one of **the device itself** (the one you sign in with on the recorder or camera), not the one of your DMSS account or another vendor app.
 
-**Security:** a device with P2P turned on stays connected to the vendor's servers and can be reached from the internet with its serial number and password. VNVR uses that same connection: the vendor servers only help the two sides find each other, and video goes straight from the device to this computer. This is your choice; VNVR does not force you to turn it off. If you want the device to stay off the internet, turn off P2P on the device and use the [VNVR Hub](hub.md) to watch remotely instead.
+Adding it for the first time can take up to a minute.
+
+**Security:** a device with P2P turned on stays connected to the vendor's servers and can be reached from the internet with its serial number and password. VNVR uses that same connection: video goes straight from the device to this computer when the two networks allow it, otherwise through the vendor servers. This is your choice; VNVR does not force you to turn it off. If you want the device to stay off the internet, turn off P2P on the device and use the [VNVR Hub](hub.md) to watch remotely instead.
 
 ## Webcam/Capture device
 

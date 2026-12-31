@@ -195,6 +195,16 @@ func Handshake(opts HandshakeOptions) (result *HandshakeResult, err error) {
 
 	needsAuth := opts.DeviceUsername != "" && opts.DevicePassword != "" && randsalt != ""
 
+	// VNVR fork: a report must tell a refused login from one never sent.
+	switch {
+	case needsAuth:
+		opts.trace("step 4: with the login")
+	case opts.DevicePassword != "":
+		opts.trace("step 4: login not sent, the device gave no salt for it")
+	default:
+		opts.trace("step 4: without a login")
+	}
+
 	if needsAuth {
 		deviceKey = GetDeviceKey(opts.DeviceUsername, opts.DevicePassword, randsalt)
 		deviceNonce = GetDeviceNonce()
@@ -287,16 +297,7 @@ func Handshake(opts HandshakeOptions) (result *HandshakeResult, err error) {
 		}
 	}
 
-	if channelResp.Code >= 400 {
-		if channelResp.Code == 403 {
-			err = ErrAuthenticationFailed
-			return nil, err
-		}
-		if channelResp.Code == 404 {
-			err = fmt.Errorf("%w: %s", ErrChannelRefused, channelResp.Status)
-			return nil, err
-		}
-		err = fmt.Errorf("p2p channel error: %s", channelResp.Status)
+	if err = channelError(channelResp, needsAuth, opts.trace); err != nil {
 		return nil, err
 	}
 

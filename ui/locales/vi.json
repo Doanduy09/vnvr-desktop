@@ -1,4 +1,7 @@
 {
+  "The device is not taking sign-ins through P2P at the moment. This does not mean that the password is wrong. Wait a minute, then try again.": "Lúc này thiết bị chưa nhận đăng nhập qua P2P. Điều này không có nghĩa là sai mật khẩu. Hãy đợi một phút rồi thử lại.",
+  "Enter the password of the device": "Nhập mật khẩu của thiết bị",
+  "The device's own password, not the one of the vendor's app account.": "Mật khẩu của chính thiết bị, không phải mật khẩu tài khoản app của hãng.",
   "A camera already uses 4 models, the most it can have. Change its models by hand.": "Có camera đã dùng đủ 4 model. Hãy tự đổi model cho camera đó.",
   "A camera is not set up for it": "Có camera chưa được thiết lập",
   "A scenario still uses this AI provider. Change the scenario first.": "Một kịch bản vẫn đang dùng nhà cung cấp AI này. Hãy sửa kịch bản đó trước.",

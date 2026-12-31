@@ -220,6 +220,7 @@ export function validateCloud(f: DeviceForm, provider: CloudProvider = CLOUD_PRO
   if (!serial) e.serial = t('Enter the serial number');
   else if (!provider.serial.test(serial)) e.serial = t('A serial number has 8 to 32 letters and digits');
   if (!f.username.trim()) e.username = t('Enter the user name');
+  if (!f.password) e.password = t('Enter the password of the device');
   return e;
 }
 

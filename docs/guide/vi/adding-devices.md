@@ -60,13 +60,15 @@ Thêm bằng RTSP thì xem trực tiếp được và ghi được trên máy n�
 | Sai tên đăng nhập hoặc mật khẩu | Dùng tên `admin` và mã xác minh. Nếu bạn đã đổi mật khẩu mã hóa trong app EZVIZ, thử mật khẩu mới đó. |
 | Camera không có luồng video ở đường dẫn này | Mẫu của bạn dùng đường dẫn khác. Xem tài liệu của mẫu camera, rồi sửa phần sau `:554/`. |
 
-## Qua cloud của hãng (số serial)
+## Qua đám mây hãng (P2P)
 
 Dùng khi đầu ghi **không ở trong mạng này** nhưng đang bật **P2P của hãng**, tức là bạn vẫn xem được nó qua ứng dụng điện thoại của hãng. Hiện có **Dahua / KBVision qua P2P, bằng số serial**.
 
-Nhập **Số serial** (trên nhãn thiết bị, hoặc trong menu của nó ở mục thông tin hệ thống), **Tên đăng nhập** và **Mật khẩu**.
+Nhập **Số serial** (trên nhãn thiết bị, hoặc trong menu của nó ở mục thông tin hệ thống), **Tên đăng nhập** và **Mật khẩu**. Mật khẩu ở đây là mật khẩu của **chính thiết bị** (loại dùng khi đăng nhập trên đầu ghi hoặc camera), không phải mật khẩu tài khoản DMSS hay app khác của hãng.
 
-**Về bảo mật:** thiết bị đã bật P2P thì luôn giữ kết nối tới máy chủ của hãng và có thể được tiếp cận từ internet bằng số serial và mật khẩu. VNVR dùng chính kết nối đó: máy chủ của hãng chỉ giúp hai bên tìm nhau, còn video đi thẳng từ thiết bị tới máy tính này. Đây là lựa chọn của bạn; VNVR không ép tắt. Nếu muốn thiết bị không ra internet, hãy tắt P2P trên thiết bị và dùng [Hub của VNVR](hub.md) để xem từ xa.
+Lần thêm đầu tiên có thể mất tới một phút.
+
+**Về bảo mật:** thiết bị đã bật P2P thì luôn giữ kết nối tới máy chủ của hãng và có thể được tiếp cận từ internet bằng số serial và mật khẩu. VNVR dùng chính kết nối đó: video đi thẳng từ thiết bị tới máy tính này khi mạng hai đầu cho phép, nếu không thì đi qua máy chủ của hãng. Đây là lựa chọn của bạn; VNVR không ép tắt. Nếu muốn thiết bị không ra internet, hãy tắt P2P trên thiết bị và dùng [Hub của VNVR](hub.md) để xem từ xa.
 
 ## Webcam/Thiết bị ghi hình
 

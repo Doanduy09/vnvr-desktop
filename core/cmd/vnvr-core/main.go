@@ -287,6 +287,7 @@ func run(ctx context.Context, c config, log *slog.Logger) error {
 		// optional: the user chooses per device in Add device.
 		links := &link.Registry{}
 		p2p := dahuap2p.New(log)
+		p2p.RememberIn(filepath.Join(c.DataDir, "p2p-ways.json"))
 		links.Register(p2p)
 		defer links.Close()
 		go p2p.WatchNetwork(ctx.Done())
