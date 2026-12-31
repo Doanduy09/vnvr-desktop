@@ -175,6 +175,96 @@ func (n *Notifier) matchControlIdentity(token, chatID string) (string, bool) {
 	return "", false
 }
 
+// matchDispatchIdentity locates a linked private Telegram identity for an
+// external master gateway (e.g. Hermes) even when i.Control is false so two
+// processes never run competing getUpdates pollers on the same bot token.
+func (n *Notifier) matchDispatchIdentity(identityID, chatID string) (string, string, bool) {
+	if !isPrivateChatID(chatID, "private") {
+		return "", "", false
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	var fallback *identity
+	for _, i := range n.ids {
+		if i.Provider != Telegram || i.Lost || i.secret == "" {
+			continue
+		}
+		if identityID != "" && i.ID != identityID {
+			continue
+		}
+		if !slices.ContainsFunc(i.Chats, func(c Chat) bool { return c.ID == chatID }) {
+			continue
+		}
+		if i.Enabled {
+			return i.ID, i.secret, true
+		}
+		if fallback == nil {
+			fallback = i
+		}
+	}
+	if fallback != nil {
+		return fallback.ID, fallback.secret, true
+	}
+	return "", "", false
+}
+
+// DispatchControl handles one authorized command or inline button callback
+// forwarded by an external master Telegram bot gateway without starting a
+// competing getUpdates poller.
+func (n *Notifier) DispatchControl(ctx context.Context, identityID, chatID, chatName, text, callbackID, data string) error {
+	if n.o.Control == nil {
+		return ErrNoIdentity
+	}
+	bot := n.bots[Telegram]
+	if bot == nil {
+		return ErrNoIdentity
+	}
+	n.load(ctx)
+	id, token, ok := n.matchDispatchIdentity(identityID, chatID)
+	if !ok {
+		return ErrNoIdentity
+	}
+	// Per-chat sliding rate limit: max 25 commands per 10 s.
+	now := n.o.Now()
+	n.dispatchMu.Lock()
+	if n.dispatchWin == nil {
+		n.dispatchWin = map[string][]time.Time{}
+	}
+	win := slices.DeleteFunc(n.dispatchWin[chatID], func(ts time.Time) bool { return now.Sub(ts) > 10*time.Second })
+	if len(win) >= 25 {
+		n.dispatchWin[chatID] = win
+		n.dispatchMu.Unlock()
+		return &RateLimitError{RetryAfter: 2 * time.Second}
+	}
+	n.dispatchWin[chatID] = append(win, now)
+	n.dispatchMu.Unlock()
+
+	cmd := ControlCommand{
+		IdentityID: id,
+		ChatID:     chatID,
+		ChatName:   chatName,
+		Text:       text,
+		CallbackID: callbackID,
+		Data:       data,
+		Reply: func(rctx context.Context, replyText string, photo []byte, rows [][]Button) error {
+			if len(photo) > 0 {
+				if err := bot.SendPhotoMarkup(rctx, token, chatID, replyText, photo, rows); err == nil {
+					return nil
+				}
+			}
+			return bot.SendMessageMarkup(rctx, token, chatID, replyText, rows)
+		},
+		Answer: func(rctx context.Context, toast string) error {
+			if callbackID == "" {
+				return nil
+			}
+			return bot.AnswerCallback(rctx, token, callbackID, toast)
+		},
+	}
+	n.o.Control(ctx, cmd)
+	return nil
+}
+
 func (n *Notifier) runPoller(ctx context.Context, token string, done chan struct{}) {
 	defer close(done)
 	bot := n.bots[Telegram]

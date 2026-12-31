@@ -367,9 +367,11 @@ type Notifier struct {
 	done     chan struct{}
 	loadOnce sync.Once
 	links    map[string]*link        // identity id -> latest chat link
-	pollMu   sync.Mutex
-	pollers  map[string]*tokenPoller // sha256(token) -> active control poller
-	budgets  map[string]*budget      // device:channel:rule type -> this hour's violation alerts
+	pollMu      sync.Mutex
+	pollers     map[string]*tokenPoller // sha256(token) -> active control poller
+	dispatchMu  sync.Mutex
+	dispatchWin map[string][]time.Time // chatID -> recent dispatched timestamps
+	budgets     map[string]*budget     // device:channel:rule type -> this hour's violation alerts
 	after    func(time.Duration, func()) *time.Timer
 }
 

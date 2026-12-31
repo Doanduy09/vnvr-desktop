@@ -63,19 +63,26 @@ func (a *App) tgCameras(ctx context.Context) []tgCamItem {
 	return out
 }
 
+const (
+	tgCallbackPrefix   = "vnvr:"
+	tgMaxCallbackBytes = 64
+)
+
+func tgData(s string) string { return tgCallbackPrefix + s }
+
 func (a *App) tgMenuRows(ctx context.Context, identityID string) [][]notify.Button {
-	aiBtn := notify.Button{Text: "🛡 Tạm dừng AI", Data: "ai:off"}
+	aiBtn := notify.Button{Text: "🛡 Tạm dừng AI", Data: tgData("ai:off")}
 	if ai.Paused(ctx, a.d.Store) {
-		aiBtn = notify.Button{Text: "▶️ Bật lại AI", Data: "ai:on"}
+		aiBtn = notify.Button{Text: "▶️ Bật lại AI", Data: tgData("ai:on")}
 	}
-	muteBtn := notify.Button{Text: "🔕 Tạm im 1h", Data: "mu:60"}
+	muteBtn := notify.Button{Text: "🔕 Tạm im 1h", Data: tgData("mu:60")}
 	if i, ok := a.alerts.Identity(ctx, identityID); ok && i.MutedUntil > time.Now().Unix() {
-		muteBtn = notify.Button{Text: "🔔 Bật cảnh báo", Data: "mu:0"}
+		muteBtn = notify.Button{Text: "🔔 Bật cảnh báo", Data: tgData("mu:0")}
 	}
 	return [][]notify.Button{
-		{{Text: "📊 Trạng thái", Data: "st"}, {Text: "📸 Chụp camera", Data: "cams"}},
-		{aiBtn, {Text: "👨‍👩‍👧 Người quen", Data: "ppl"}},
-		{{Text: "⚡ Kịch bản", Data: "fls"}, muteBtn},
+		{{Text: "📊 Trạng thái", Data: tgData("st")}, {Text: "📸 Chụp camera", Data: tgData("cams")}},
+		{aiBtn, {Text: "👨‍👩‍👧 Người quen", Data: tgData("ppl")}},
+		{{Text: "⚡ Kịch bản", Data: tgData("fls")}, muteBtn},
 	}
 }
 
@@ -171,14 +178,26 @@ func (a *App) handleTelegramControl(ctx context.Context, cmd notify.ControlComma
 		head, _, _ = strings.Cut(head, "@")
 	}
 	args := parts[1:]
+	if head == "/vnvr" || head == "/cam_vnvr" {
+		if len(args) == 0 {
+			head = "/menu"
+		} else {
+			sub := strings.ToLower(args[0])
+			if !strings.HasPrefix(sub, "/") {
+				sub = "/" + sub
+			}
+			head = sub
+			args = args[1:]
+		}
+	}
 
 	switch head {
 	case "/start", "/menu", "/help", "menu":
-		reply("🎛 Bảng điều khiển VNVR\nChọn nút bên dưới hoặc gõ /status, /cams, /snap 1, /ai on|off, /people, /autolearn 24|48|off, /confirm, /flows, /mute 60|off", nil, a.tgMenuRows(cctx, cmd.IdentityID))
+		reply("🎛 Bảng điều khiển VNVR\nChọn nút bên dưới hoặc gõ /vnvr status, /vnvr cams, /vnvr snap 1, /vnvr ai on|off, /vnvr people, /vnvr autolearn 24|48|off, /vnvr confirm, /vnvr flows, /vnvr mute 60|off", nil, a.tgMenuRows(cctx, cmd.IdentityID))
 	case "/status", "status":
 		reply(a.tgStatusText(cctx, cmd.IdentityID), nil, [][]notify.Button{
-			{{Text: "🔄 Làm mới", Data: "st"}, {Text: "📸 Chụp camera", Data: "cams"}},
-			{{Text: "🏠 Menu", Data: "m"}},
+			{{Text: "🔄 Làm mới", Data: tgData("st")}, {Text: "📸 Chụp camera", Data: tgData("cams")}},
+			{{Text: "🏠 Menu", Data: tgData("m")}},
 		})
 	case "/cams", "cams", "camera":
 		a.tgListCams(cctx, reply)
@@ -256,7 +275,7 @@ func (a *App) handleTelegramControl(ctx context.Context, cmd notify.ControlComma
 }
 
 func (a *App) handleTelegramCallback(ctx context.Context, cmd notify.ControlCommand, reply func(string, []byte, [][]notify.Button), answer func(string)) {
-	d := cmd.Data
+	d := strings.TrimPrefix(cmd.Data, tgCallbackPrefix)
 	switch {
 	case d == "m":
 		answer("Menu")
@@ -264,8 +283,8 @@ func (a *App) handleTelegramCallback(ctx context.Context, cmd notify.ControlComm
 	case d == "st":
 		answer("Đã cập nhật")
 		reply(a.tgStatusText(ctx, cmd.IdentityID), nil, [][]notify.Button{
-			{{Text: "🔄 Làm mới", Data: "st"}, {Text: "📸 Chụp camera", Data: "cams"}},
-			{{Text: "🏠 Menu", Data: "m"}},
+			{{Text: "🔄 Làm mới", Data: tgData("st")}, {Text: "📸 Chụp camera", Data: tgData("cams")}},
+			{{Text: "🏠 Menu", Data: tgData("m")}},
 		})
 	case d == "cams":
 		answer("Danh sách camera")
@@ -357,7 +376,7 @@ func (a *App) handleTelegramCallback(ctx context.Context, cmd notify.ControlComm
 func (a *App) tgListCams(ctx context.Context, reply func(string, []byte, [][]notify.Button)) {
 	cams := a.tgCameras(ctx)
 	if len(cams) == 0 {
-		reply("Chưa có camera nào trong hệ thống.", nil, [][]notify.Button{{{Text: "🏠 Menu", Data: "m"}}})
+		reply("Chưa có camera nào trong hệ thống.", nil, [][]notify.Button{{{Text: "🏠 Menu", Data: tgData("m")}}})
 		return
 	}
 	var lines []string
@@ -370,8 +389,8 @@ func (a *App) tgListCams(ctx context.Context, reply func(string, []byte, [][]not
 		}
 		lines = append(lines, fmt.Sprintf("%d. %s %s", i+1, st, c.Name))
 		if len(rows) < 6 {
-			data := fmt.Sprintf("sn:%s:%d", c.DeviceID, c.Channel)
-			if len(data) <= 60 {
+			data := tgData(fmt.Sprintf("sn:%s:%d", c.DeviceID, c.Channel))
+			if len(data) <= tgMaxCallbackBytes {
 				cur = append(cur, notify.Button{Text: fmt.Sprintf("📸 %d. %s", i+1, shortLabel(c.Name, 16)), Data: data})
 				if len(cur) == 2 {
 					rows = append(rows, cur)
@@ -383,7 +402,7 @@ func (a *App) tgListCams(ctx context.Context, reply func(string, []byte, [][]not
 	if len(cur) > 0 {
 		rows = append(rows, cur)
 	}
-	rows = append(rows, []notify.Button{{Text: "🏠 Menu", Data: "m"}})
+	rows = append(rows, []notify.Button{{Text: "🏠 Menu", Data: tgData("m")}})
 	reply("📷 Danh sách camera (chọn nút để chụp ngay):\n"+strings.Join(lines, "\n"), nil, rows)
 }
 
@@ -436,11 +455,11 @@ func (a *App) tgSnapAsync(cmd notify.ControlCommand, devID string, ch int) {
 		}
 		jpg, err := a.cameraPicture(sctx, devID, ch)
 		if err != nil {
-			_ = cmd.Reply(sctx, "⚠️ Không chụp được "+camName+": "+err.Error(), nil, [][]notify.Button{{{Text: "📷 Đổi camera", Data: "cams"}}})
+			_ = cmd.Reply(sctx, "⚠️ Không chụp được "+camName+": "+err.Error(), nil, [][]notify.Button{{{Text: "📷 Đổi camera", Data: tgData("cams")}}})
 			return
 		}
 		cap := fmt.Sprintf("📸 %s · %s", camName, time.Now().Local().Format("15:04:05 02/01/2006"))
-		rows := [][]notify.Button{{{Text: "🔄 Chụp lại", Data: fmt.Sprintf("sn:%s:%d", devID, ch)}, {Text: "📷 Đổi camera", Data: "cams"}}}
+		rows := [][]notify.Button{{{Text: "🔄 Chụp lại", Data: tgData(fmt.Sprintf("sn:%s:%d", devID, ch))}, {Text: "📷 Đổi camera", Data: tgData("cams")}}}
 		_ = cmd.Reply(sctx, cap, jpg, rows)
 	}()
 }
@@ -469,7 +488,7 @@ func (a *App) tgSetAI(ctx context.Context, cmd notify.ControlCommand, paused boo
 func (a *App) tgShowPeople(ctx context.Context, reply func(string, []byte, [][]notify.Button)) {
 	h := a.people.Load()
 	if h == nil {
-		reply("Nhận diện người quen chưa được bật.", nil, [][]notify.Button{{{Text: "🏠 Menu", Data: "m"}}})
+		reply("Nhận diện người quen chưa được bật.", nil, [][]notify.Button{{{Text: "🏠 Menu", Data: tgData("m")}}})
 		return
 	}
 	ps, err := h.store.List(ctx, face.ModelName)
@@ -492,15 +511,15 @@ func (a *App) tgShowPeople(ctx context.Context, reply func(string, []byte, [][]n
 		if t, err := time.Parse(time.RFC3339, lst.AutoLearnUntil); err == nil {
 			fmt.Fprintf(&b, "🤖 Tự học người nhà: đang bật đến %s\n", t.Local().Format("15:04 02/01"))
 		}
-		rows = append(rows, []notify.Button{{Text: "🔒 Khóa sổ tự học ngay", Data: "al:0"}})
+		rows = append(rows, []notify.Button{{Text: "🔒 Khóa sổ tự học ngay", Data: tgData("al:0")}})
 	} else {
 		b.WriteString("🔒 Tự học người nhà: đang khóa\n")
-		rows = append(rows, []notify.Button{{Text: "🤖 Tự học 24h", Data: "al:24"}, {Text: "🤖 Tự học 48h", Data: "al:48"}})
+		rows = append(rows, []notify.Button{{Text: "🤖 Tự học 24h", Data: tgData("al:24")}, {Text: "🤖 Tự học 48h", Data: tgData("al:48")}})
 	}
 	if rev > 0 {
-		rows = append(rows, []notify.Button{{Text: fmt.Sprintf("🧐 Duyệt mặt chờ (%d)", rev), Data: "rv"}})
+		rows = append(rows, []notify.Button{{Text: fmt.Sprintf("🧐 Duyệt mặt chờ (%d)", rev), Data: tgData("rv")}})
 	}
-	rows = append(rows, []notify.Button{{Text: "🏠 Menu", Data: "m"}})
+	rows = append(rows, []notify.Button{{Text: "🏠 Menu", Data: tgData("m")}})
 	reply(strings.TrimSpace(b.String()), nil, rows)
 }
 
@@ -520,12 +539,12 @@ func (a *App) tgSetAutoLearn(ctx context.Context, cmd notify.ControlCommand, hou
 	a.auditTelegram(ctx, cmd, "telegram.autolearn", "people", map[string]any{"hours": hours})
 	if hours == 0 {
 		answer("Đã khóa sổ tự học")
-		reply("🔒 Đã khóa sổ tự học người nhà. Người lạ sẽ không tự lọt vào danh sách.", nil, [][]notify.Button{{{Text: "👨‍👩‍👧 Người quen", Data: "ppl"}, {Text: "🏠 Menu", Data: "m"}}})
+		reply("🔒 Đã khóa sổ tự học người nhà. Người lạ sẽ không tự lọt vào danh sách.", nil, [][]notify.Button{{{Text: "👨‍👩‍👧 Người quen", Data: tgData("ppl")}, {Text: "🏠 Menu", Data: tgData("m")}}})
 		return
 	}
 	msg := fmt.Sprintf("🤖 Đã bật Tự học người nhà trong %d giờ (đến %s). Hết giờ sẽ tự khóa sổ.", hours, until.Local().Format("15:04 02/01"))
 	answer("Đã bật tự học")
-	reply(msg, nil, [][]notify.Button{{{Text: "🔒 Khóa sổ ngay", Data: "al:0"}, {Text: "🏠 Menu", Data: "m"}}})
+	reply(msg, nil, [][]notify.Button{{{Text: "🔒 Khóa sổ ngay", Data: tgData("al:0")}, {Text: "🏠 Menu", Data: tgData("m")}}})
 }
 
 func (a *App) tgSendNextReview(ctx context.Context, reply func(string, []byte, [][]notify.Button), answer func(string)) {
@@ -537,7 +556,7 @@ func (a *App) tgSendNextReview(ctx context.Context, reply func(string, []byte, [
 	l, err := h.store.Seen(ctx, people.Query{Statuses: []string{people.Review}, Likest: true, Limit: 1})
 	if err != nil || len(l) == 0 {
 		answer("Không có mặt chờ duyệt")
-		reply("✅ Không còn khuôn mặt nào chờ xác nhận.", nil, [][]notify.Button{{{Text: "👨‍👩‍👧 Người quen", Data: "ppl"}, {Text: "🏠 Menu", Data: "m"}}})
+		reply("✅ Không còn khuôn mặt nào chờ xác nhận.", nil, [][]notify.Button{{{Text: "👨‍👩‍👧 Người quen", Data: tgData("ppl")}, {Text: "🏠 Menu", Data: tgData("m")}}})
 		return
 	}
 	s := l[0]
@@ -550,8 +569,8 @@ func (a *App) tgSendNextReview(ctx context.Context, reply func(string, []byte, [
 	}
 	cap := fmt.Sprintf("🧐 Đây có phải là %s?\nCamera: %s · %s (điểm %.2f)", s.Name, camName, s.At.Local().Format("15:04 02/01"), s.Score)
 	rows := [][]notify.Button{
-		{{Text: "✅ Đúng + Nhớ góc", Data: fmt.Sprintf("rvl:%d", s.ID)}, {Text: "👍 Đúng", Data: fmt.Sprintf("rvy:%d", s.ID)}},
-		{{Text: "❌ Không phải", Data: fmt.Sprintf("rvn:%d", s.ID)}, {Text: "🏠 Menu", Data: "m"}},
+		{{Text: "✅ Đúng + Nhớ góc", Data: tgData(fmt.Sprintf("rvl:%d", s.ID))}, {Text: "👍 Đúng", Data: tgData(fmt.Sprintf("rvy:%d", s.ID))}},
+		{{Text: "❌ Không phải", Data: tgData(fmt.Sprintf("rvn:%d", s.ID))}, {Text: "🏠 Menu", Data: tgData("m")}},
 	}
 	answer("Đang gửi ảnh…")
 	reply(cap, s.Picture, rows)
@@ -560,14 +579,14 @@ func (a *App) tgSendNextReview(ctx context.Context, reply func(string, []byte, [
 func (a *App) tgListFlows(reply func(string, []byte, [][]notify.Button)) {
 	h := a.flows.Load()
 	if h == nil {
-		reply("Tính năng Kịch bản chưa sẵn sàng.", nil, [][]notify.Button{{{Text: "🏠 Menu", Data: "m"}}})
+		reply("Tính năng Kịch bản chưa sẵn sàng.", nil, [][]notify.Button{{{Text: "🏠 Menu", Data: tgData("m")}}})
 		return
 	}
 	h.mu.Lock()
 	list := slices.Clone(h.list)
 	h.mu.Unlock()
 	if len(list) == 0 {
-		reply("Chưa có kịch bản nào.", nil, [][]notify.Button{{{Text: "🏠 Menu", Data: "m"}}})
+		reply("Chưa có kịch bản nào.", nil, [][]notify.Button{{{Text: "🏠 Menu", Data: tgData("m")}}})
 		return
 	}
 	var b strings.Builder
@@ -579,12 +598,12 @@ func (a *App) tgListFlows(reply func(string, []byte, [][]notify.Button)) {
 			st, act, target = "🟢", "🔴 Tắt: ", "0"
 		}
 		fmt.Fprintf(&b, "%d. %s %s\n", i+1, st, f.Name)
-		data := fmt.Sprintf("fl:%s:%s", f.ID, target)
-		if len(rows) < 8 && len(data) <= 60 {
+		data := tgData(fmt.Sprintf("fl:%s:%s", f.ID, target))
+		if len(rows) < 8 && len(data) <= tgMaxCallbackBytes {
 			rows = append(rows, []notify.Button{{Text: act + shortLabel(f.Name, 22), Data: data}})
 		}
 	}
-	rows = append(rows, []notify.Button{{Text: "🏠 Menu", Data: "m"}})
+	rows = append(rows, []notify.Button{{Text: "🏠 Menu", Data: tgData("m")}})
 	reply(strings.TrimSpace(b.String()), nil, rows)
 }
 
@@ -663,5 +682,5 @@ func (a *App) tgMute(ctx context.Context, cmd notify.ControlCommand, mins int, r
 	}
 	msg := fmt.Sprintf("🔕 Đã tạm im cảnh báo Telegram trong %d phút (đến %s). Lệnh điều khiển vẫn hoạt động bình thường.", mins, until.Local().Format("15:04 02/01"))
 	answer("Đã tạm im cảnh báo")
-	reply(msg, nil, [][]notify.Button{{{Text: "🔔 Bật lại ngay", Data: "mu:0"}, {Text: "🏠 Menu", Data: "m"}}})
+	reply(msg, nil, [][]notify.Button{{{Text: "🔔 Bật lại ngay", Data: tgData("mu:0")}, {Text: "🏠 Menu", Data: tgData("m")}}})
 }
